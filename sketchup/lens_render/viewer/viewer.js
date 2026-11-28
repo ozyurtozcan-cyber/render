@@ -9,6 +9,7 @@ import { Environment, patchMaterial, cleanSettings } from './environment.js';
 import { initEnvPanel } from './env_panel.js';
 import { NorthTool } from './north_tool.js';
 import { initScenes, initGroups } from './modules.js';
+import { initNavigation } from './navigation.js';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 
@@ -44,9 +45,7 @@ const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.12;
 controls.target.set(0, 0, 0.5);
-// Fare: sol tuş döndürür, orta tuş (basılı) ve sağ tuş kaydırır (pan),
-// tekerlek yakınlaştırır. Orta tuş + Shift döndürür.
-controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN };
+// Fare hareketleri SketchUp ile aynı (navigation.js); ek olarak sol tuş kaydırır.
 // Windows'ta orta tuş tarayıcının otomatik kaydırmasını açmasın.
 canvas.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); });
 canvas.addEventListener('auxclick', (e) => { if (e.button === 1) e.preventDefault(); });
@@ -485,6 +484,8 @@ function setFollow(v) {
 }
 
 // Kullanıcı görüntüleyicide kamerayı kendisi oynatırsa izlemeyi bırak.
+const nav = initNavigation({ canvas, controls, getCamera: () => camera, pickables: () => [world, ground], onFit: () => { setFollow(false); fitView(); } });
+
 controls.addEventListener('start', () => { camera.up.set(0, 0, 1); if (follow) { setFollow(false); flash('Kamera serbest. SketchUp kamerasını izlemek için kutuyu işaretleyin.'); } });
 
 window.addEventListener('resize', layoutView);
@@ -676,4 +677,4 @@ function adaptResolution(fps) {
 requestAnimationFrame(frame);
 
 // Test ve hata ayıklama için.
-window.lens = { openModule, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get pixelRatio() { return pixelRatio; } };
+window.lens = { nav, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, openModule, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get pixelRatio() { return pixelRatio; } };

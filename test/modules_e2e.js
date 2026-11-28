@@ -26,15 +26,28 @@ const { chromium } = require('playwright');
   // Sahne: Lens'ten iki sahne ekle, birine geç.
   await page.click('#bar button[data-mod="sahne"]');
   const n0 = await page.evaluate(() => window.lens.scenes.list.length);
-  await page.fill('#sc-name', 'Giriş');
+  const NAME = `Giriş ${Date.now() % 100000}`;
+  await page.fill('#sc-name', NAME);
   await page.click('#sc-add');
   await page.click('#sc-add');
   await page.waitForFunction(() => (n) => window.lens.scenes.list.length === n + 2, n0, { timeout: 5000 });
   r.sahneler = await page.evaluate((n) => ({ list: window.lens.scenes.list.slice(n).map((s) => s.name), secili: window.lens.scenes.selected }), n0);
   await page.click(`#sc-list button.scene[data-i="${n0}"]`);
-  await page.waitForFunction(() => window.lens.scenes.selected === 'Giriş', null, { timeout: 5000 });
+  await page.waitForFunction(() => (n) => window.lens.scenes.selected === n, NAME, { timeout: 5000 });
   r.sahneGecis = await page.evaluate(() => window.lens.scenes.selected);
+  // Uzun sahne listesi: satırlar basılmaz (yazı kesilmez), liste kaydırılır.
+  r.uzunListe = await page.evaluate(() => {
+    const L = window.lens; const keep = { list: L.scenes.list, selected: L.scenes.selected };
+    const names = ['İnce 1', 'İnce 2', 'İnce 4', 'Hürriyet', 'Hürriyet Altlıkları', 'Temel Süzgeç', 'Arka Cephe', '-2 Bodrum', '-1 Bodrum', 'Zemin kat', '1.Kat', '2-3.Kat', '4-5-6.Kat', '7.Kat', '8. Kat', '9.Kat', 'Dubleks Üst', 'Kule'];
+    L.scenes.update({ list: names.map((name) => ({ name })), selected: 'İnce 4' });
+    const btns = [...document.querySelectorAll('#sc-list button.scene')];
+    const box = document.getElementById('sc-list');
+    const res = { satirYuksekligi: Math.min(...btns.map((b) => b.getBoundingClientRect().height)), yaziKesilmiyor: btns.every((b) => b.scrollHeight <= b.clientHeight + 1), kayar: box.scrollHeight > box.clientHeight };
+    window.__keepScenes = keep;
+    return res;
+  });
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}_sahne.png` });
+  await page.evaluate(() => window.lens.scenes.update(window.__keepScenes));
   // Gruplar: Zemin kapat, sonra Yardımcılar grubunu topluca aç.
   await page.click('#bar button[data-mod="gruplar"]');
   await page.click('#gr-list input[data-g="0"][data-i="0"]');
@@ -48,8 +61,8 @@ const { chromium } = require('playwright');
   const p = r.paneller;
   const ok = errs.length === 0 && r.cubuk[1] === 0 && r.cubuk[2] === 1280 && r.acikBaslangic.length === 0 &&
     Object.entries(p).every(([m, v]) => v.sagAlt && v.acik.length === 1 && v.acik[0] === `mod-${m}`) && r.ikinciBasinKapanir &&
-    r.sahneler.list.join('|') === 'Giriş|Lens sahne 1' && r.sahneler.secili === 'Lens sahne 1' && r.sahneGecis === 'Giriş' &&
-    r.zeminKapali && r.yardimcilarAcik && r.yagmurGizli;
+    r.sahneler.list[0] === NAME && /^Lens sahne \d+$/.test(r.sahneler.list[1]) && r.sahneler.secili === r.sahneler.list[1] && r.sahneGecis === NAME &&
+    r.zeminKapali && r.yardimcilarAcik && r.yagmurGizli && r.uzunListe.satirYuksekligi >= 28 && r.uzunListe.yaziKesilmiyor && r.uzunListe.kayar;
   console.log(JSON.stringify({ ...r, hatalar: errs, ok }, null, 1));
   await browser.close();
   process.exit(ok ? 0 : 1);

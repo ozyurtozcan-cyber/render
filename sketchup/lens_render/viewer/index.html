@@ -72,8 +72,8 @@
     label.file { display: block; margin: 4px 0; cursor: pointer; color: var(--accent); }
     label.file input { display: none; }
     .hidden { display: none !important; }
-    .scene-list { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; max-height: 50vh; overflow-y: auto; }
-    .scene-list button.scene { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .scene-list { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; max-height: min(50vh, 420px); overflow-y: auto; scrollbar-width: thin; padding-right: 2px; }
+    .scene-list button.scene { flex: 0 0 auto; min-height: 30px; line-height: 1.35; padding: 5px 10px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .sc-add { display: grid; grid-template-columns: 1fr auto; gap: 6px; margin-bottom: 4px; }
     input[type=text] { width: 100%; background: rgba(0,0,0,0.3); color: var(--text); border: 1px solid rgba(255,255,255,0.15);
       border-radius: 5px; padding: 4px 6px; font: inherit; }

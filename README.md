@@ -12,8 +12,9 @@ yerel bağlantıyla gecikmesiz aktarmanın çalıştığını göstermek.
 4. Tarayıcı penceresini SketchUp'ın yanına koyun. Bir grubu taşıyın: render
    penceresinde aynı anda taşınır. SketchUp kamerasını döndürün: render kamerası izler.
 
-**Fare:** sol tuş döndürür, orta tuşa basılı tutup sürükleyince kaydırır (pan), tekerlek
-yakınlaştırır. Sağ tuş da kaydırır; Shift + orta tuş döndürür.
+**Fare (SketchUp ile aynı):** orta tuş tıklanan noktanın çevresinde döndürür, Shift + orta tuş
+kaydırır, tekerlek imlecin olduğu yere yakınlaştırır, çift orta tık o noktayı ortaya getirir,
+Shift + Z tümünü gösterir. Ek olarak sol tuşa basılı tutup sürükleyince de kaydırır (pan).
 
 ### Üst çubuk ve modüller
 
@@ -105,7 +106,7 @@ ruby -Itest test/ws_server_test.rb   # WebSocket/HTTP sunucusu (Node 22 gerekir)
 ruby test/demo_server.rb             # demo: küp sürekli döner, renk değişir
 node test/viewer_e2e.js              # demo açıkken tarayıcı testi (Playwright)
 node test/env_e2e.js [klasör]        # demo açıkken ortam testi: ufuk, HDRI, güneş + ekran görüntüleri
-node test/mouse_e2e.js               # demo açıkken orta tuşla kaydırma testi
+node test/mouse_e2e.js               # demo açıkken fare testi (sol tuş kaydırır, orta tuş döndürür, Shift+orta kaydırır)
 node test/resize_e2e.js              # demo açıkken pencere boyutlandırma testi
 node test/frame_e2e.js               # demo açıkken tam pencere kadraj testi
 node test/modules_e2e.js             # demo açıkken üst çubuk, sahne ve Lens grupları testi
