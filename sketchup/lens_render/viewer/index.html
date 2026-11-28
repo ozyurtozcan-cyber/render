@@ -116,6 +116,7 @@
     label.chk, #controls label { display: flex; align-items: center; gap: 8px; color: var(--tx); font-size: 12.5px; margin: 6px 0; cursor: pointer; user-select: none; }
     .seg { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--fld); border-radius: 10px; padding: 2px; gap: 2px; margin-bottom: 6px; }
     .seg.two { grid-template-columns: repeat(2, 1fr); }
+    .seg.four { grid-template-columns: repeat(4, 1fr); }
     .seg button { border: 0; background: none; color: var(--mut); font-size: 12px; padding: 4px 0; border-radius: 8px; cursor: pointer; }
     .seg button.on { background: var(--segon); color: var(--segtx); font-weight: 600; }
     label.file { display: block; margin: 4px 0; cursor: pointer; color: var(--acc); }
@@ -127,6 +128,10 @@
       text-overflow: ellipsis; white-space: nowrap; border: 0; border-radius: 10px; background: var(--chip); color: var(--tx); cursor: pointer; }
     .scene-list button.scene:hover { background: var(--hov); }
     .scene-list button.scene.on { box-shadow: 0 0 0 2px var(--acc); font-weight: 600; }
+    .views { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; background: var(--fld); border-radius: 12px; padding: 3px; margin-bottom: 6px; }
+    .views .vw { border: 0; background: none; color: var(--mut); font: inherit; font-size: 12px; padding: 6px 0; border-radius: 9px; cursor: pointer; }
+    .views .vw:hover { color: var(--tx); background: var(--hov); }
+    .views .vw.on { background: var(--segon); color: var(--segtx); font-weight: 650; }
     .sc-add { display: grid; grid-template-columns: 1fr auto; gap: 6px; margin-bottom: 4px; }
     .grp-head { display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; margin-bottom: 3px; }
     .grp-head b { font-size: 12.5px; font-weight: 600; }
@@ -333,6 +338,9 @@
   <section id="mod-sahne" class="mod hidden">
     <div class="ph"><span class="pic"><svg class="i"><use href="#i-sahne"/></svg></span><b>Sahne</b><button class="x" data-close title="Kapat"><svg class="i"><use href="#i-x"/></svg></button></div>
     <div class="pb">
+      <div class="lbl">Hazır görünümler</div>
+      <div id="sc-views" class="views"></div>
+      <div class="lbl">Sahneler</div>
       <div id="sc-list" class="scene-list"></div>
       <div class="sc-add"><input type="text" id="sc-name" maxlength="64" placeholder="Yeni sahne adı"><button id="sc-add" class="btn">Sahne ekle</button></div>
     </div>
@@ -379,7 +387,7 @@
         </div>
         <div class="pane hidden" data-pane="gok" id="pane-gok">
           <div class="card" data-id="tur">
-            <div class="seg" id="e-sky"><button data-v="fiziksel">Fiziksel</button><button data-v="hdri">HDRI</button><button data-v="renk">Düz renk</button></div>
+            <div class="seg four" id="e-sky"><button data-v="sketchup" title="SketchUp stilindeki gökyüzü ve zemin renkleri">SketchUp</button><button data-v="fiziksel">Fiziksel</button><button data-v="hdri">HDRI</button><button data-v="renk">Düz renk</button></div>
             <div id="hdri-box">
               <label class="file"><input type="file" id="e-hdri" accept=".hdr"><span id="v-hdri">HDRI dosyası seç (.hdr)…</span></label>
               <div class="fill" data-key="hdriRot" data-min="0" data-max="360" data-step="1"></div>

@@ -19,7 +19,7 @@ const D2R = Math.PI / 180;
 // ---------------------------------------------------------------------------
 
 export const DEFAULTS = Object.freeze({
-  v: 1,
+  v: 2,
   follow: true,        // SketchUp Gölgeler panelini izle
   hour: 13,            // yerel saat (ondalık)
   month: 6,
@@ -31,7 +31,7 @@ export const DEFAULTS = Object.freeze({
   north: 0,            // kuzey: yeşil eksenden saat yönünde derece
   northBadge: false,   // modelin yanında kalıcı kuzey rozeti
   sunPower: 1,
-  sky: 'fiziksel',     // fiziksel | hdri | renk
+  sky: 'sketchup',     // sketchup (stilin renkleri) | fiziksel | hdri | renk
   skyPower: 1,
   color: '#c9d6e3',
   hdriName: '',
@@ -92,6 +92,8 @@ export const WEATHER_PRESETS = {
 export const TIME_KEYS = ['hour', 'month', 'day', 'lat', 'lon', 'tz', 'city', 'follow'];
 export const WEATHER_KEYS = ['cloud', 'fog', 'rain', 'snow', 'wet', 'wind', 'snowCover'];
 
+export const SKY_TYPES = ['sketchup', 'fiziksel', 'hdri', 'renk'];
+
 export function cleanSettings(raw) {
   const s = { ...DEFAULTS };
   if (!raw || typeof raw !== 'object') return s;
@@ -103,7 +105,10 @@ export function cleanSettings(raw) {
   s.month = Math.round(clamp(s.month, 1, 12));
   s.day = Math.round(clamp(s.day, 1, daysInMonth(s.month)));
   for (const k of ['cloud', 'fog', 'rain', 'snow', 'wind', 'wet']) s[k] = clamp(s[k], 0, 1);
-  if (!['fiziksel', 'hdri', 'renk'].includes(s.sky)) s.sky = 'fiziksel';
+  // 0.3.7 ve öncesinde varsayılan fiziksel gökyüzüydü; o kayıtlar SketchUp renkleriyle açılsın.
+  if (!(raw.v >= 2) && s.sky === 'fiziksel' && !s.zaman) s.sky = 'sketchup';
+  s.v = DEFAULTS.v;
+  if (!SKY_TYPES.includes(s.sky)) s.sky = DEFAULTS.sky;
   if (!(s.zaman in TIME_PRESETS)) s.zaman = '';
   if (!(s.hava in WEATHER_PRESETS)) s.hava = '';
   return s;
@@ -240,6 +245,8 @@ const SKY_FRAG = /* glsl */`
   uniform vec3 uSunDir, uMoonDir, uZenith, uHorizon, uGround, uSunColor, uCloudLit, uCloudShade, uFogColor;
   uniform float uSunDisc, uMoonDisc, uCloud, uCloudTime, uStars, uFogMix, uFogSpread, uGain;
   uniform vec2 uWind;
+  uniform float uFlat;                         // 1: SketchUp stili (düz renkler, tonlamasız)
+  uniform vec3 uFlatTop, uFlatHorizon, uFlatGround; // sRGB
   varying vec3 vDir;
 
   float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -290,6 +297,12 @@ const SKY_FRAG = /* glsl */`
     gl_FragColor = vec4(col, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
+    if (uFlat > 0.5) {
+      // SketchUp'taki gibi: gökyüzü ufka doğru açılır, ufkun altı düz zemin rengi.
+      float hh = normalize(vDir).z;
+      vec3 skyC = mix(uFlatHorizon, uFlatTop, smoothstep(0.0, 0.3, hh));
+      gl_FragColor.rgb = hh >= 0.0 ? skyC : uFlatGround;
+    }
     // Pus / sis: zeminle aynı renge, ufuk çevresinde
     float fm = uFogMix * (1.0 - smoothstep(0.0, uFogSpread, max(h, 0.0)));
     gl_FragColor.rgb = mix(gl_FragColor.rgb, uFogColor, fm);
@@ -316,6 +329,10 @@ function skyUniforms() {
     uFogSpread: { value: 0.1 },
     uGain: { value: 1 },
     uWind: { value: new THREE.Vector2(0.6, 0.25) },
+    uFlat: { value: 0 },
+    uFlatTop: { value: new THREE.Vector3(0.6, 0.84, 0.94) },
+    uFlatHorizon: { value: new THREE.Vector3(0.75, 0.9, 0.96) },
+    uFlatGround: { value: new THREE.Vector3(0.75, 0.75, 0.78) },
   };
 }
 
@@ -462,6 +479,19 @@ export class Environment {
     this.sun = sun;
     this.hemi = hemi;
     this.ground = ground;
+    // SketchUp stilinin renkleri (Stiller > Arka plan): gökyüzü, zemin, arka plan.
+    this.style = { sky: [154, 214, 239], ground: [191, 191, 198], bg: [255, 255, 255], draw_sky: true, draw_ground: true };
+    this.styleKnown = false;
+    // "SketchUp" gökyüzünde zemin düz renk (ışıktan etkilenmez), gölgeler üstüne ayrı katman.
+    this.groundStd = ground.material;
+    this.groundFlat = new THREE.MeshBasicMaterial({ toneMapped: false, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 });
+    this.groundShadow = new THREE.Mesh(ground.geometry, new THREE.ShadowMaterial({
+      opacity: 0.32, depthWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2,
+    }));
+    this.groundShadow.receiveShadow = true;
+    this.groundShadow.visible = false;
+    this.groundShadow.renderOrder = 1;
+    ground.add(this.groundShadow);
     this.settings = { ...DEFAULTS };
     this.su = null;          // SketchUp'tan gelen güneş bilgisi
     this.suTimeShift = 0;    // SketchUp saatinin yorum düzeltmesi (saat)
@@ -548,6 +578,8 @@ export class Environment {
     if (!p) return;
     const patch = { hava: key, preset: '' };
     if (p.snowCover) patch.snowCover = true;
+    // Bulut, yağmur, kar ve sis fiziksel gökyüzünde görünür.
+    if (key !== 'acik' && this.settings.sky === 'sketchup') patch.sky = 'fiziksel';
     for (const k of WEATHER_KEYS) if (k in p) patch[k] = p[k];
     this.set(patch);
   }
@@ -570,6 +602,17 @@ export class Environment {
   }
 
   // --- SketchUp güneşi -----------------------------------------------------
+
+  /** SketchUp stilindeki gökyüzü/zemin renkleri değişti. */
+  setSketchUpStyle(msg) {
+    const ok = (c) => Array.isArray(c) && c.length === 3 && c.every((v) => Number.isFinite(v));
+    for (const k of ['sky', 'ground', 'bg']) if (ok(msg[k])) this.style[k] = msg[k].map((v) => clamp(v, 0, 255));
+    if (typeof msg.draw_sky === 'boolean') this.style.draw_sky = msg.draw_sky;
+    if (typeof msg.draw_ground === 'boolean') this.style.draw_ground = msg.draw_ground;
+    this.styleKnown = true;
+    this.apply();
+    for (const cb of this.listeners) cb(this.settings, { fromSketchUp: true });
+  }
 
   setSketchUpSun(msg) {
     this.su = msg;
@@ -703,7 +746,10 @@ export class Environment {
     let exp = Math.pow(2, s.exposure);
     if (s.autoExp) exp *= clamp(Math.pow(Math.max(light, 0.02), -0.5), 1, 4.2);
 
-    const groundBase = new THREE.Color(0xb9b4ab).multiplyScalar(0.25 * light + 0.06 * keyI * Math.max(dir.z, 0));
+    const st = this.style;
+    const groundRGB = st.draw_ground ? st.ground : st.bg;
+    const groundCol = new THREE.Color().setRGB(groundRGB[0] / 255, groundRGB[1] / 255, groundRGB[2] / 255, THREE.SRGBColorSpace);
+    const groundBase = groundCol.clone().multiplyScalar(0.25 * light + 0.06 * keyI * Math.max(dir.z, 0));
 
     const u = this.uniforms;
     u.uSunDir.value.copy(dir);
@@ -739,7 +785,19 @@ export class Environment {
 
     // Gökyüzü türü
     const scene = this.scene;
-    this.skyMesh.visible = s.sky === 'fiziksel';
+    const flat = s.sky === 'sketchup';
+    this.skyMesh.visible = s.sky === 'fiziksel' || flat;
+    u.uFlat.value = flat ? 1 : 0;
+    const v3 = (c) => new THREE.Vector3(c[0] / 255, c[1] / 255, c[2] / 255);
+    const top = v3(st.draw_sky ? st.sky : st.bg);
+    u.uFlatTop.value.copy(top);
+    u.uFlatHorizon.value.copy(st.draw_sky ? top.clone().lerp(new THREE.Vector3(1, 1, 1), 0.35) : top);
+    u.uFlatGround.value.copy(v3(groundRGB));
+    // Zemin: SketchUp stilinde düz renk + gölge katmanı, diğerlerinde ışıkla.
+    this.groundStd.color.copy(groundCol);
+    this.groundFlat.color.copy(groundCol);
+    this.ground.material = flat ? this.groundFlat : this.groundStd;
+    this.groundShadow.visible = flat;
     scene.backgroundRotation.set(0, 0, 0);
     scene.environmentRotation.set(0, 0, 0);
     if (s.sky === 'hdri' && this.hdri) {
@@ -764,7 +822,16 @@ export class Environment {
     }
     if (s.sky !== 'fiziksel') {
       this.fog.density = s.fog > 0 || s.rain > 0 || s.snow > 0 ? density : 0;
-      this.fog.color.copy(scene.background?.isColor ? scene.background : this.fog.color);
+      if (flat) {
+        const h = u.uFlatHorizon.value;
+        this.fog.color.setRGB(h.x, h.y, h.z, THREE.SRGBColorSpace);
+        const fc2 = {};
+        this.fog.color.getRGB(fc2, THREE.SRGBColorSpace);
+        u.uFogColor.value.setRGB(fc2.r, fc2.g, fc2.b, THREE.LinearSRGBColorSpace);
+        u.uFogMix.value = clamp(this.fog.density * 2200, 0, 1); // açık havada renkler birebir kalsın
+      } else {
+        this.fog.color.copy(scene.background?.isColor ? scene.background : this.fog.color);
+      }
     }
 
     // Işıklar

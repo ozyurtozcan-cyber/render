@@ -36,6 +36,8 @@ Kimlikler SketchUp oturumu boyunca geçerlidir (`entityID`), dosyaya kalıcı de
 | `sun` | başta + SketchUp Gölgeler paneli değişince | `dir` (güneşe doğru birim vektör, model ekseni, kuzey dahil), `lat`, `lon`, `tz`, `north`, `city`, `date` [yıl, ay, gün, saat, dakika] (SketchUp'ın gösterdiği saat), `shadows` |
 | `env` | başta (modelde kayıtlıysa) + başka pencere ortamı değiştirince + Geri Al | `env` (ortam ayarı nesnesi, aşağıda) |
 | `scenes` | başta + sahne eklenince/silinince/adı değişince/başka sahneye geçilince (en geç 0,5 sn) | `list` (`[{name}]`, SketchUp'taki sırayla), `selected` (seçili sahnenin adı ya da `null`) |
+| `style` | başta + SketchUp stilinde gökyüzü/zemin rengi ya da açık/kapalı değişince (en geç 0,5 sn) | `sky`, `ground`, `bg` (`[r,g,b]` 0-255), `draw_sky`, `draw_ground` (Stiller > Arka plan: Gökyüzü, Zemin) |
+| `viewer_updated` | eklentinin `viewer/` klasöründeki dosyalar değişip bir denetim (1 sn) boyunca sabit kalınca | (yok) görüntüleyici sayfayı yeniler |
 | `ready` | ilk gönderim bitince | `defs`, `tris`, `ms` |
 
 ### İkili `def` çerçevesi
@@ -75,7 +77,7 @@ aynı alanları okuyacak). Bilinmeyen alanlar yok sayılır, eksikler varsayıla
 | `city`, `lat`, `lon`, `tz` | konum ve saat dilimi |
 | `north` | kuzeyin yeşil eksenden saat yönünde açısı (derece) |
 | `sunPower`, `skyPower`, `exposure`, `autoExp` | güneş/gökyüzü ışığı çarpanı, pozlama (EV), otomatik pozlama |
-| `sky` | `fiziksel` \| `hdri` \| `renk`; `color`, `hdriName`, `hdriRot`, `hdriPower`, `hdriSun` |
+| `sky` | `sketchup` (stilin gökyüzü/zemin renkleri, varsayılan; `v` < 2 kayıtlarda `fiziksel` buna çevrilir) \| `fiziksel` \| `hdri` \| `renk`; `color`, `hdriName`, `hdriRot`, `hdriPower`, `hdriSun` |
 | `cloud`, `fog`, `rain`, `snow`, `wet`, `wind` | 0-1 arası hava durumu; `snowCover`: yüzeylerde kar birikmesi |
 | `zaman` | seçili zaman kartı (`sabah`, `ogle`, `aksam`, `gece`) ya da boş; elle saat/konum değişince boşalır |
 | `hava` | seçili hava kartı (`acik`, `bulutlu`, `yagmur`, `kar`, `sis`) ya da boş; elle hava değeri değişince boşalır |

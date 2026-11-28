@@ -10,6 +10,7 @@ import { initEnvPanel } from './env_panel.js';
 import { NorthTool } from './north_tool.js';
 import { initScenes, initGroups } from './modules.js';
 import { initNavigation, MOUSE_DEFAULTS } from './navigation.js';
+import { VIEWS, placeView, makeAxes, scaleDashes } from './views.js';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 
@@ -41,6 +42,9 @@ const orthoCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, -5000, 5000);
 let camera = perspCamera;
 let orthoHeight = 10;
 
+// Z yukarı: OrbitControls kurulurken kameranın yukarı yönünü alır.
+perspCamera.up.set(0, 0, 1);
+orthoCamera.up.set(0, 0, 1);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.12;
@@ -74,6 +78,11 @@ ground.scale.set(20000, 20000, 1);
 scene.add(ground);
 
 const env = new Environment({ renderer, scene, sun, hemi, ground });
+
+// SketchUp eksenleri (Lens grupları > Yardımcılar > Eksenler ile aç/kapa).
+const axes = makeAxes();
+try { axes.visible = localStorage.getItem('lens.eksen') !== '0'; } catch (e) { /* yok say */ }
+scene.add(axes);
 
 // Tüm SketchUp içeriği bu düğümün altında; kök tanımın kapsayıcısıdır.
 const world = new THREE.Group();
@@ -541,6 +550,21 @@ groups.register('yardimci', { label: 'Zemin', ...checkbox('c-ground') });
 groups.register('yardimci', { label: 'Kuzey rozeti', get: () => !!env.settings.northBadge, set: (v) => env.set({ northBadge: v }) });
 groups.register('yardimci', { label: 'Pusula', get: () => panel.compass, set: (v) => panel.setCompass(v) });
 groups.register('yardimci', { label: 'Gölgeler', ...checkbox('c-shadows') });
+groups.register('yardimci', { label: 'Eksenler', get: () => axes.visible, set: (v) => { axes.visible = v; try { localStorage.setItem('lens.eksen', v ? '1' : '0'); } catch (e) { /* yok say */ } } });
+
+// Hazır görünümler (Sahne panelinde): Üst (plan), Ön, Sağ, Arka, Sol, İzometrik.
+function setView(key) {
+  if (follow) $('c-follow').click(); // SketchUp kamerasını izlemeyi bırak
+  useCamera(perspCamera);
+  nav.stopInertia();
+  if (!placeView(key, { camera, target: controls.target, box: worldBounds(), aspect: viewport.w / Math.max(1, viewport.h) })) return;
+  camera.updateProjectionMatrix();
+  controls.update();
+  for (const b of $('sc-views').children) b.classList.toggle('on', b.dataset.view === key);
+}
+$('sc-views').innerHTML = Object.entries(VIEWS).map(([k, v]) => `<button class="vw" data-view="${k}" title="${v.tip}">${v.label}</button>`).join('');
+for (const b of $('sc-views').children) b.addEventListener('click', () => setView(b.dataset.view));
+controls.addEventListener('start', () => { for (const b of $('sc-views').children) b.classList.remove('on'); });
 groups.register('hava', { label: 'Yağmur damlaları', get: () => !env.hidden.rain, set: (v) => { env.hidden.rain = !v; env.set({}, { silent: true }); } });
 groups.register('hava', { label: 'Kar taneleri', get: () => !env.hidden.snow, set: (v) => { env.hidden.snow = !v; env.set({}, { silent: true }); } });
 env.onChange(() => groups.refresh());
@@ -600,6 +624,14 @@ function handle(msg) {
       break;
     case 'sun':
       env.setSketchUpSun(msg);
+      break;
+    case 'style':
+      env.setSketchUpStyle(msg);
+      break;
+    case 'viewer_updated':
+      // Yeni Lens sürümü kuruldu: pencere kendini yeniler.
+      flash('Lens güncellendi, yenileniyor…');
+      setTimeout(() => location.reload(), 600);
       break;
     case 'env':
       env.replace(cleanSettings(msg.env));
@@ -661,6 +693,7 @@ let lastFrame = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
   controls.update();
+  if (axes.visible) scaleDashes(axes, camera.position.length());
   env.update(Math.min(0.1, (now - lastFrame) / 1000), camera, viewport.h);
   north.update();
   lastFrame = now;
@@ -704,4 +737,4 @@ function adaptResolution(fps) {
 requestAnimationFrame(frame);
 
 // Test ve hata ayıklama için.
-window.lens = { panel, nav, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, openModule, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get pixelRatio() { return pixelRatio; } };
+window.lens = { panel, nav, axes, setView, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, openModule, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get pixelRatio() { return pixelRatio; } };

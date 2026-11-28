@@ -11,6 +11,9 @@ import * as THREE from 'three';
 
 const Z = new THREE.Vector3(0, 0, 1);
 const MAX_PITCH = THREE.MathUtils.degToRad(89);
+const SIN_MAX = Math.sin(MAX_PITCH);
+const NEAR_MAX = 0.05;  // kameranın en büyük yakın kırpma uzaklığı (m)
+const NEAR_MIN = 0.002;
 const BTN = ['LEFT', 'MIDDLE', 'RIGHT'];
 export const MOUSE_ACTIONS = { dondur: 'Döndür', kaydir: 'Kaydır', yok: 'Yok' };
 export const MOUSE_DEFAULTS = Object.freeze({ sol: 'yok', orta: 'dondur', sag: 'kaydir' });
@@ -28,7 +31,7 @@ export function loadMouse() {
 export function initNavigation({ canvas, controls, getCamera, pickables, onFit }) {
   let map = loadMouse();
   controls.mouseButtons = { LEFT: null, MIDDLE: null, RIGHT: null };
-  controls.zoomToCursor = true;
+  controls.zoomToCursor = true; // dik görünümde (OrbitControls yakınlaştırması)
   controls.screenSpacePanning = true;
 
   const raycaster = new THREE.Raycaster();
@@ -62,6 +65,55 @@ export function initNavigation({ canvas, controls, getCamera, pickables, onFit }
     controls._sphericalDelta?.set(0, 0, 0);
   }
 
+  const fwdOf = (cam) => cam.getWorldDirection(new THREE.Vector3());
+
+  // Kameranın sağ ekseni (yatay). Tam tepeden bakışta da tanımlı: kameranın
+  // kendi X ekseninden alınır (bakış ile Z'nin çarpımı orada sıfırdır).
+  function rightOf(cam) {
+    const r = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion);
+    r.z = 0;
+    if (r.lengthSq() < 1e-8) r.set(1, 0, 0);
+    return r.normalize();
+  }
+
+  // Hedefi, görüntüyü değiştirmeden bakış ışını üzerinde verilen derinliğe al.
+  // Kaydırma hızı ve OrbitControls'un yörünge yarıçapı bu derinliğe göre olur;
+  // yaklaşınca hedef kameraya yapışıp hareketler donmasın diye.
+  function setDepth(depth) {
+    const cam = getCamera();
+    if (!cam.isPerspectiveCamera) return;
+    const d = Math.max(depth, 0.05);
+    controls.target.copy(cam.position).addScaledVector(fwdOf(cam), d);
+  }
+
+  // Yakın kırpma düzlemi yüzeye uzaklıkla küçülür; çok yaklaşınca model kesilmesin.
+  function fitNear(dist) {
+    const cam = getCamera();
+    if (!cam.isPerspectiveCamera || !Number.isFinite(dist)) return;
+    const n = THREE.MathUtils.clamp(dist * 0.05, NEAR_MIN, NEAR_MAX);
+    if (Math.abs(n - cam.near) / cam.near > 0.2) { cam.near = n; cam.updateProjectionMatrix(); }
+  }
+
+  // İmlecin altındaki nokta; boşluksa bakış ışını üzerinde hedef derinliğinde bir nokta.
+  function pivotAt(ev) {
+    const hit = pick(ev);
+    if (hit) return hit;
+    const cam = getCamera();
+    const depth = Math.max(cam.position.distanceTo(controls.target), 1);
+    return raycaster.ray.at(depth, new THREE.Vector3());
+  }
+
+  // Tam tepeden (ya da tam alttan) bakarken döndürmeye başlamadan önce kamerayı
+  // en fazla 89°'ye eğ; yoksa Z yukarıyken yön belirsiz kalır ve döndürme kilitlenir.
+  function unlockVertical(pivot) {
+    const cam = getCamera();
+    const fwd = fwdOf(cam);
+    if (Math.abs(fwd.z) <= SIN_MAX) return;
+    const pitch = Math.asin(THREE.MathUtils.clamp(fwd.z, -1, 1));
+    const target = Math.sign(pitch) * MAX_PITCH;
+    rotateAbout(pivot, rightOf(cam), target - pitch);
+  }
+
   function onDown(ev) {
     if (ev.button > 2 || !controls.enabled) return;
     const action = map[KEYS[ev.button]];
@@ -88,14 +140,34 @@ export function initNavigation({ canvas, controls, getCamera, pickables, onFit }
     // OrbitControls Shift basılıyken döndürme ile kaydırmayı yer değiştirir;
     // kaydırma her zaman OrbitControls'un kendi pan'ıyla yapılır.
     const pan = action === 'kaydir' || (action === 'dondur' && ev.shiftKey);
-    if (pan) { controls.mouseButtons[name] = ev.shiftKey ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN; return; }
+    if (pan) {
+      // İmlecin altındaki nokta imleçle birlikte kaysın (SketchUp gibi).
+      const hit = pick(ev);
+      if (hit) {
+        stopInertia();
+        const cam = getCamera();
+        const depth = hit.clone().sub(cam.position).dot(fwdOf(cam));
+        setDepth(depth);
+        fitNear(cam.position.distanceTo(hit));
+      }
+      controls.mouseButtons[name] = ev.shiftKey ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN;
+      return;
+    }
     controls.mouseButtons[name] = null;
     if (action !== 'dondur') return;
     ev.preventDefault();
     ev.stopImmediatePropagation();
-    orbit = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, pivot: pick(ev) || controls.target.clone() };
+    orbit = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, pivot: pivotAt(ev) };
     lastPivot = orbit.pivot.clone();
     stopInertia();
+    const cam = getCamera();
+    // Hedef dönme noktasının derinliğinde; kamera yukarı yönü Z (tepeden bakışta önce eğilir).
+    setDepth(orbit.pivot.clone().sub(cam.position).dot(fwdOf(cam)));
+    unlockVertical(orbit.pivot);
+    cam.up.copy(Z);
+    controls.target.copy(cam.position).addScaledVector(fwdOf(cam), Math.max(cam.position.distanceTo(controls.target), 0.05));
+    fitNear(cam.position.distanceTo(orbit.pivot));
+    controls.update();
     canvas.setPointerCapture(ev.pointerId);
     controls.dispatchEvent({ type: 'start' });
   }
@@ -114,12 +186,11 @@ export function initNavigation({ canvas, controls, getCamera, pickables, onFit }
     const fwd = new THREE.Vector3();
     cam.getWorldDirection(fwd);
     const pitch = Math.asin(THREE.MathUtils.clamp(fwd.z, -1, 1));
-    let a = (-2 * Math.PI * dy) / h;
-    a = THREE.MathUtils.clamp(pitch + a, -MAX_PITCH, MAX_PITCH) - pitch;
-    if (Math.abs(a) > 1e-6) {
-      const right = new THREE.Vector3().crossVectors(fwd, Z).normalize();
-      if (right.lengthSq() > 0.5) rotateAbout(orbit.pivot, right, -a);
-    }
+    // Fare yukarı: kamera yükselir, daha çok tepeden bakar (SketchUp gibi).
+    // Sağ eksen etrafında +d dönüş bakış eğimini tam d kadar artırır; sınır aynı işaretle.
+    let d = (2 * Math.PI * dy) / h;
+    d = THREE.MathUtils.clamp(pitch + d, -MAX_PITCH, MAX_PITCH) - pitch;
+    if (Math.abs(d) > 1e-6) rotateAbout(orbit.pivot, rightOf(cam), d);
     controls.update();
   }
 
@@ -130,8 +201,33 @@ export function initNavigation({ canvas, controls, getCamera, pickables, onFit }
     controls.dispatchEvent({ type: 'end' });
   }
 
+  // Tekerlek: imlecin altındaki noktaya doğru, o noktaya uzaklıkla orantılı adım
+  // (SketchUp gibi). Hedefe yaklaştıkça yavaşlayıp takılan OrbitControls
+  // yakınlaştırması yerine; dik (paralel) görünümde OrbitControls'unki kalır.
+  function onWheel(ev) {
+    const cam = getCamera();
+    controls.enableZoom = !cam.isPerspectiveCamera;
+    if (!cam.isPerspectiveCamera || !controls.enabled) return;
+    ev.preventDefault();
+    ev.stopImmediatePropagation();
+    const dy = ev.deltaMode === 1 ? ev.deltaY * 33 : ev.deltaMode === 2 ? ev.deltaY * 400 : ev.deltaY;
+    const k = Math.exp(THREE.MathUtils.clamp(dy, -300, 300) * 0.0018); // <1 yaklaş, >1 uzaklaş
+    const p = pivotAt(ev);
+    stopInertia();
+    controls.dispatchEvent({ type: 'start' });
+    const dist = cam.position.distanceTo(p);
+    // Yüzeyin içine girmesin: en az 2 cm kalsın.
+    const kk = dist * k < 0.02 ? Math.min(1, 0.02 / Math.max(dist, 1e-6)) : k;
+    cam.position.sub(p).multiplyScalar(kk).add(p);
+    setDepth(p.clone().sub(cam.position).dot(fwdOf(cam)));
+    fitNear(dist * kk);
+    controls.update();
+    controls.dispatchEvent({ type: 'end' });
+  }
+
   // Yakalama aşamasında: OrbitControls'tan önce çalışsın.
   canvas.addEventListener('pointerdown', onDown, { capture: true });
+  canvas.addEventListener('wheel', onWheel, { capture: true, passive: false });
   canvas.addEventListener('pointermove', onMove);
   canvas.addEventListener('pointerup', onUp);
   canvas.addEventListener('pointercancel', onUp);
@@ -143,6 +239,7 @@ export function initNavigation({ canvas, controls, getCamera, pickables, onFit }
   });
   return {
     get orbiting() { return !!orbit; },
+    stopInertia,
     get lastPivot() { return lastPivot; },
     /** Fare tuş atamaları: { sol, orta, sag } -> dondur | kaydir | yok */
     get mouse() { return { ...map }; },

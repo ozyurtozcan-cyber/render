@@ -24,6 +24,9 @@ module LensRender
     MAX_PENDING = 64 * 1024 * 1024 # istemci başına bekleyen veri sınırı
     SCENES_POLL_S = 0.5           # sahne listesi/seçili sahne denetim aralığı
     MAX_SCENE_NAME = 64
+    STYLE_POLL_S = 0.5            # SketchUp stil renkleri (gökyüzü/zemin) denetim aralığı
+    VIEWER_POLL_S = 1.0           # görüntüleyici dosyaları değişti mi (yeni sürüm kuruldu)
+    VIEWER_DIR = File.join(__dir__, 'viewer')
 
     attr_reader :model, :stats
 
@@ -44,6 +47,11 @@ module LensRender
       @env_json = nil       # modelde kayıtlı ortam ayarı (JSON metni)
       @scenes_sig = nil     # son gönderilen sahne listesi imzası
       @scenes_next = 0.0
+      @style_sig = nil      # son gönderilen stil renkleri
+      @style_next = 0.0
+      @viewer_sig = nil     # görüntüleyici dosyalarının imzası (ad, boyut, değişme zamanı)
+      @viewer_seen = nil    # son denetimde görülen imza (yazma bitti mi)
+      @viewer_next = 0.0
       @resync_all = false
       @attached = []        # [entities, observer] çiftleri
       @observed = {}        # entities.object_id => true
@@ -99,6 +107,7 @@ module LensRender
       model.shadow_info.add_observer(@shadow_observer) if model.respond_to?(:shadow_info)
       model.pages.add_observer(@pages_observer) if model.respond_to?(:pages)
       @scenes_sig = nil
+      @style_sig = nil
       @env_json = read_env
       model.active_view.add_observer(@view_observer) if model.respond_to?(:active_view) && model.active_view
       log("modele bağlanıldı: #{model_title}")
@@ -264,6 +273,8 @@ module LensRender
       send_env(client) if @env_json
       scenes = scenes_message
       send_to(client, scenes) if scenes
+      style = style_message
+      send_to(client, style) if style
       @model.materials.each { |m| send_to(client, SceneExporter.material_message(m)) }
       send_to(client, SceneExporter.tags_message(@model))
       d = client.data
@@ -340,6 +351,26 @@ module LensRender
       { t: 'scenes', list: pages.map { |pg| { name: pg.name.to_s } }, selected: sel&.name&.to_s }
     end
 
+    # SketchUp stilindeki gökyüzü ve zemin renkleri (Stiller > Arka plan).
+    # Lens'in "SketchUp" gökyüzü bu renklerle çizilir.
+    def style_message
+      return nil unless @model.respond_to?(:rendering_options)
+      ro = @model.rendering_options
+      col = lambda do |key|
+        c = ro[key]
+        c.respond_to?(:red) ? [c.red.to_i, c.green.to_i, c.blue.to_i] : nil
+      end
+      sky = col.call('SkyColor')
+      ground = col.call('GroundColor')
+      bg = col.call('BackgroundColor')
+      return nil unless sky || ground || bg
+      { t: 'style', sky: sky, ground: ground, bg: bg,
+        draw_sky: ro['DrawHorizon'] ? true : false, draw_ground: ro['DrawGround'] ? true : false }
+    rescue StandardError => e
+      log("stil okunamadı: #{e.message}")
+      nil
+    end
+
     def go_scene(name)
       return unless @model.respond_to?(:pages) && name.is_a?(String)
       page = @model.pages.find { |pg| pg.name == name }
@@ -379,6 +410,8 @@ module LensRender
       flush_tags
       flush_sun
       flush_scenes
+      flush_style
+      flush_viewer_files
       flush_dirty_defs
       flush_xf
       flush_camera
@@ -502,6 +535,45 @@ module LensRender
       return if sig == @scenes_sig
       @scenes_sig = sig
       broadcast(msg)
+    end
+
+    def flush_style
+      t = now
+      return if t < @style_next
+      @style_next = t + STYLE_POLL_S
+      msg = style_message
+      return unless msg
+      sig = msg.values_at(:sky, :ground, :bg, :draw_sky, :draw_ground)
+      return if sig == @style_sig
+      @style_sig = sig
+      broadcast(msg)
+    end
+
+    # Yeni Lens sürümü kurulunca açık pencere kendini yenilesin: görüntüleyici
+    # dosyaları değişip bir denetim boyunca sabit kalınca haber verilir.
+    def viewer_signature
+      Dir.glob(File.join(VIEWER_DIR, '*')).sort.select { |f| File.file?(f) }.map do |f|
+        st = File.stat(f)
+        [File.basename(f), st.size, st.mtime.to_f]
+      end
+    rescue StandardError
+      nil
+    end
+
+    def flush_viewer_files
+      t = now
+      return if t < @viewer_next
+      @viewer_next = t + VIEWER_POLL_S
+      sig = viewer_signature
+      return unless sig
+      if @viewer_sig.nil?
+        @viewer_sig = sig
+      elsif sig != @viewer_sig && sig == @viewer_seen
+        @viewer_sig = sig
+        log('görüntüleyici dosyaları güncellendi, pencere yenileniyor')
+        broadcast(t: 'viewer_updated')
+      end
+      @viewer_seen = sig
     end
 
     def unique_scene_name(name)

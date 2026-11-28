@@ -6,7 +6,7 @@ yerel bağlantıyla gecikmesiz aktarmanın çalıştığını göstermek.
 
 ## Kurulum (SketchUp 2027, Windows)
 
-1. `lens_render_0.3.7.rbz` dosyasını alın (ya da `python tools/paketle.py` ile üretin).
+1. `lens_render_0.3.8.rbz` dosyasını alın (ya da `python tools/paketle.py` ile üretin).
 2. SketchUp > **Uzantılar > Extension Manager > Install Extension** ile .rbz'yi seçin.
 3. Bir model açın, **Uzantılar > Lens > Canlı görüntüleyiciyi tarayıcıda aç**.
 4. Tarayıcı penceresini SketchUp'ın yanına koyun. Bir grubu taşıyın: render
@@ -17,6 +17,12 @@ kaydırır, tekerlek imlecin olduğu yere yakınlaştırır, çift orta tık o n
 Shift + Z tümünü gösterir. Ek olarak sağ tuşa basılı tutup sürükleyince kaydırır (pan).
 Tuş atamaları Ayarlar > Fare bölümünden değişir: sol, orta ve sağ tuşa Döndür / Kaydır / Yok
 seçilir (tarayıcıda hatırlanır, "Varsayılan" ilk hâline döndürür).
+Tekerlek ve kaydırma imlecin altındaki noktaya göre çalışır: yüzeye çok yaklaşınca da takılmadan
+yaklaşır, kaydırırken o nokta imleçle gider. Tam tepeden (plan) bakarken de orta tuşla döndürme
+çalışır.
+
+**Yeni sürüm kurulunca** açık Lens penceresi kendini yeniler (eklenti görüntüleyici dosyalarının
+değiştiğini görür ve pencereye haber verir).
 
 ### Üst çubuk ve modüller (Ada tasarımı)
 
@@ -24,10 +30,12 @@ Görüntü tüm pencereyi doldurur. Üstte ortada yüzen bir çubuk var; düğme
 fare üstüne gelince çıkar. Düğmeye basılan modülün paneli sağ altta açılır (yeniden basınca kapanır):
 
 - **Ortam:** aşağıda.
-- **Sahne:** SketchUp sahneleri listelenir; tıklayınca SketchUp o sahneye geçer. "Sahne ekle"
+- **Sahne:** üstte hazır görünümler: Üst (plan), Ön, Sağ, Arka, Sol, İzometrik (model ekrana
+  sığar, SketchUp kamerasını izleme kapanır). Altında SketchUp sahneleri listelenir; tıklayınca SketchUp o sahneye geçer. "Sahne ekle"
   SketchUp'a gerçek bir sahne ekler (Lens'te kamera elle gezdirildiyse o bakışla); .skp ile kaydedilir.
 - **Lens grupları:** Lens'in sahneye kattığı öğeler türlerine göre: Yardımcılar (zemin, kuzey
-  rozeti, pusula, gölgeler), Hava efektleri (yağmur damlaları, kar taneleri). Grup başlığı topluca
+  rozeti, pusula, gölgeler, SketchUp eksenleri: kırmızı/yeşil/mavi, artı yönde düz, eksi yönde
+  noktalı), Hava efektleri (yağmur damlaları, kar taneleri). Grup başlığı topluca
   açar/kapatır. Aydınlatma ve Kütüphane grupları o modüller gelince dolacak.
 - Malzeme, Kütüphane, Aydınlatma, Cephe kaplama, Görsel / Video: yakında (soluk).
 - Sağda: bağlantı noktası ve kare hızı, **göz** (SketchUp kamerasını izle), **dişli** (Ayarlar:
@@ -55,7 +63,11 @@ ikonlu sekmeler (Güneş, Gökyüzü, Hava, Pozlama) var.
   (modelin köşesinde kalıcı kuzey işareti, .skp ile kaydedilir) ve **Pusula** düğmeleri yanında.
 - **Sayısal ayarlar dolgu kaydırıcıdır:** ad ve değer çubuğun içinde yazar; sürükleyin, çift
   tıklayıp sayı yazın, sağ tıklayınca varsayılana döner.
-- **Gökyüzü:** fiziksel gökyüzü (saate göre renk, gece yıldız ve ay), kendi HDRI dosyanız
+- **Gökyüzü:** varsayılan **SketchUp**: gökyüzü ve zemin, modelin stilindeki (Stiller > Arka plan)
+  gökyüzü ve zemin renkleriyle birebir aynıdır; SketchUp'ta renk değişince Lens de değişir. Zemin
+  düz renktir, gölgeler üstünde görünür. Zaman kartı ya da bulutlu/yağmur/kar/sis seçilince
+  fiziksel gökyüzüne geçer. Diğerleri: fiziksel gökyüzü (saate göre renk, gece yıldız ve ay; zemin
+  yine stilin renginde, ışıkla), kendi HDRI dosyanız
   (.hdr; döndürme, parlaklık, güneşi HDRI'den bulma) ya da düz renk.
 - **Hava durumu:** bulut, sis, yağmur, kar (yüzeylerde birikme), ıslaklık, rüzgar.
 - **Pozlama:** otomatik (gece açılır) ya da elle.

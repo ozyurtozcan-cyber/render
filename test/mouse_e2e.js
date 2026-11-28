@@ -72,6 +72,42 @@ const { chromium } = require('playwright');
     return Math.abs(c.x) < 0.2 && Math.abs(c.y) < 0.2;
   });
   r.sketchupIzleme = await page.evaluate(() => document.getElementById('c-follow').checked);
+  // Plan (tam tepeden) görünümünde orta tuşla döndürme kilitlenmemeli.
+  const dirNow = () => page.evaluate(() => { const L = window.lens; return L.camera.getWorldDirection(new (L.camera.position.constructor)()).toArray(); });
+  await page.evaluate(() => window.lens.setView('ust'));
+  await page.waitForTimeout(300);
+  await page.mouse.move(640, 360);
+  await page.mouse.down({ button: 'middle' });
+  for (let i = 1; i <= 10; i++) await page.mouse.move(640, 360 + i * 12);
+  await page.mouse.up({ button: 'middle' });
+  await page.waitForTimeout(400);
+  const dPlan = await dirNow();
+  r.planDondur = { egim: +(Math.asin(dPlan[2]) * 180 / Math.PI).toFixed(1) };
+  r.planDondur.kilitYok = r.planDondur.egim > -70;
+  // Tekerlekle yüzeye yaklaşınca takılmadan yaklaşmalı (her adım uzaklıkla orantılı).
+  await page.evaluate(() => window.lens.fitView());
+  await page.waitForTimeout(300);
+  const dist = () => page.evaluate(() => { const L = window.lens; const p = L.pickAt(640, 400); return p ? L.camera.position.distanceTo(p) : null; });
+  const d0 = await dist();
+  for (let i = 0; i < 25; i++) { await page.mouse.move(640, 400); await page.mouse.wheel(0, -120); await page.waitForTimeout(20); }
+  const d1 = await dist();
+  r.yaklas = { once: +d0.toFixed(2), sonra: d1 && +d1.toFixed(3), takilmadi: d1 !== null && d1 < d0 * 0.1 };
+  // Yakındayken sağ tuşla kaydırma: imlecin altındaki nokta imleçle gider.
+  const p0 = await page.evaluate(() => window.lens.pickAt(640, 400)?.toArray());
+  await page.mouse.move(640, 400);
+  await page.mouse.down({ button: 'right' });
+  for (let i = 1; i <= 8; i++) await page.mouse.move(640 + i * 10, 400);
+  await page.mouse.up({ button: 'right' });
+  await page.waitForTimeout(700);
+  r.yakinKaydir = await page.evaluate((p) => { const L = window.lens; if (!p) return null; const v = new (L.camera.position.constructor)(...p).project(L.camera); return Math.round((v.x + 1) / 2 * innerWidth); }, p0);
+  r.yakinKaydirOk = r.yakinKaydir !== null && Math.abs(r.yakinKaydir - 720) < 25;
+  // Hazır görünümler: her biri doğru yönden bakar.
+  r.gorunumler = {};
+  for (const k of ['ust', 'on', 'sag', 'arka', 'sol', 'izo']) {
+    await page.evaluate((k) => window.lens.setView(k), k);
+    r.gorunumler[k] = (await dirNow()).map((v) => +v.toFixed(2));
+  }
+  await page.evaluate(() => window.lens.fitView());
   // Ayarlar > Fare: sol tuşa Döndür, sağ tuşa Yok ata; yeniden yüklenince hatırlanır.
   await page.evaluate(() => window.lens.openModule('ayarlar'));
   await page.click('#mouse-sec .seg[data-btn="sol"] button[data-v="dondur"]');
@@ -85,7 +121,9 @@ const { chromium } = require('playwright');
   await page.click('#mouse-reset');
   r.atama.sifir = await page.evaluate(() => ({ ...window.lens.nav.mouse, secili: [...document.querySelectorAll('#mouse-sec .seg button.on')].map((b) => b.dataset.v) }));
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}_fare.png` });
-  const ok = r.sag.kaydi && !r.sag.dondu && !r.sol.kaydi && !r.sol.dondu &&
+  const g = r.gorunumler;
+  const ok = r.planDondur.kilitYok && r.yaklas.takilmadi && r.yakinKaydirOk && g.ust[2] === -1 && g.on[1] === 1 && g.sag[0] === -1 && g.arka[1] === -1 && g.sol[0] === 1 &&
+    r.sag.kaydi && !r.sag.dondu && !r.sol.kaydi && !r.sol.dondu &&
     r.atama.solDondur.dondu && !r.atama.sagYok.kaydi && !r.atama.sagYok.dondu && r.atama.hafiza.sol === 'dondur' && r.atama.sifir.sag === 'kaydir' && r.shiftOrta.kaydi && !r.shiftOrta.dondu && r.orta.dondu && r.orta.pivotSabit &&
     r.ciftTik && r.ciftTik.ortada && r.shiftZ && errs.length === 0;
   console.log(JSON.stringify({ ...r, errs, ok }));

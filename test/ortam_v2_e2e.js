@@ -108,6 +108,16 @@ const { chromium } = require('playwright');
   await page.evaluate(() => window.lens.openModule('ortam'));
   await page.click('#env-reset');
   r.varsayilan = { ...(await order()), pusula: await page.evaluate(() => window.lens.north.pinned), zaman: (await S()).zaman, bulut: (await S()).cloud };
+  // SketchUp stil renkleri: gökyüzü varsayılan "SketchUp", zemin stilin rengi, canlı değişir.
+  r.stil = await page.evaluate(() => {
+    const L = window.lens;
+    const before = L.env.settings.sky;
+    L.handle({ t: 'style', sky: [10, 120, 200], ground: [120, 130, 90], bg: [255, 255, 255], draw_sky: true, draw_ground: true });
+    const c = {}; L.ground.material.color.getRGB(c, 'srgb');
+    return { varsayilanGok: before, zemin: [c.r, c.g, c.b].map((v) => Math.round(v * 255)), duzZemin: L.ground.material.isMeshBasicMaterial,
+      tepe: L.env.uniforms.uFlatTop.value.toArray().map((v) => Math.round(v * 255)) };
+  });
+  r.eskiKayit = await page.evaluate(async () => (await import('./environment.js')).cleanSettings({ v: 1, sky: 'fiziksel' }).sky);
   r.siraHafizasi = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('lens.sira.')));
   if (process.env.SHOT) {
     await page.click('#p-zaman button[data-zaman="ogle"]');
