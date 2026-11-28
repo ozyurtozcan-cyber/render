@@ -4,8 +4,6 @@
 # sürekli taşır, rengini değiştirir. Tarayıcıda http://127.0.0.1:PORT/ açın.
 #   ruby test/demo_server.rb [port]
 
-require 'tmpdir'
-ENV['LENS_CUTS_FILE'] ||= File.join(Dir.tmpdir, "lens_demo_kesit_#{Process.pid}.json")
 require_relative 'demo_scene'
 
 port = (ARGV[0] || 8765).to_i

@@ -2,8 +2,6 @@
 
 require 'minitest/autorun'
 require 'json'
-require 'tmpdir'
-ENV['LENS_CUTS_FILE'] = File.join(Dir.tmpdir, "lens_kesit_test_#{Process.pid}.json")
 require_relative 'demo_scene'
 
 # İkili tanım çerçevesini çözer (görüntüleyicinin yaptığı gibi).
@@ -522,112 +520,5 @@ class SyncTest < Minitest::Test
     @server.receive(a, t: 'scene_add', name: 'x' * 200, cam: { eye: [1, 2], target: [0, 0, 0], up: [0, 0, 1] })
     assert_equal 64, @model.pages.first.name.size
     assert_equal before, @model.active_view.camera.eye.x
-  end
-  def sections_in(msgs)
-    msgs.select { |m| m['t'] == 'section' }
-  end
-
-  def last_scenes
-    @server.take.select { |m| m['t'] == 'scenes' }.last
-  end
-
-  def tick_polls
-    @sync.instance_variable_set(:@section_next, 0.0)
-    @sync.instance_variable_set(:@scenes_next, 0.0)
-    @sync.tick
-  end
-
-  def test_active_section_plane_is_sent_in_metres
-    assert_equal [], sections_in(@initial).last['planes'], 'kesit yokken boş liste'
-    # 120 inç yükseklikte, normali aşağı bakan plan kesiti: alt taraf görünür.
-    sp = Sketchup::SectionPlane.new([0, 0, -1, 120])
-    @model.entities.active_section_plane = sp
-    tick_polls
-    pl = sections_in(@server.take).last['planes']
-    assert_equal [[0.0, 0.0, -1.0, 3.048]], pl
-    tick_polls
-    assert_empty sections_in(@server.take), 'değişmeyen kesit yeniden gitmez'
-    @model.rendering_options['DisplaySectionCuts'] = false
-    tick_polls
-    assert_equal [], sections_in(@server.take).last['planes'], 'Kesit kesimleri kapalıysa kesit yok'
-  end
-
-  def test_section_plane_inside_group_is_moved_to_world
-    defn = @model.definitions.add('Bina')
-    defn.entities.active_section_plane = Sketchup::SectionPlane.new([0, 0, -1, 50])
-    @model.entities.add_group_of(defn, Geom::Transformation.translation(0, 0, 100))
-    tick_polls
-    pl = sections_in(@server.take).last['planes']
-    assert_equal 1, pl.size
-    assert_in_delta(-1.0, pl[0][2], 1e-9)
-    assert_in_delta 150 * 0.0254, pl[0][3], 1e-6, 'grup 100 inç yukarıda: kesit 150 inçte'
-  end
-
-  def test_scene_section_learned_when_scene_is_chosen
-    kat = @model.pages.add('1.Kat')
-    kat.section = Sketchup::SectionPlane.new([0, 0, -1, 120])
-    cati = @model.pages.add('Çatı')
-    serbest = @model.pages.add('Serbest')
-    serbest.use_section_planes = false
-    tick_polls
-    sc = last_scenes
-    cuts = sc['list'].to_h { |x| [x['name'], x['cut']] }
-    assert_equal({ '1.Kat' => 'unknown', 'Çatı' => 'unknown', 'Serbest' => 'live' }, cuts)
-    @server.receive(@server.websocket_clients.first, t: 'scene_go', name: '1.Kat')
-    tick_polls
-    cuts = last_scenes['list'].to_h { |x| [x['name'], x['cut']] }
-    assert_equal [[0.0, 0.0, -1.0, 3.048]], cuts['1.Kat']
-    assert_equal 'unknown', cuts['Çatı']
-    refute_nil cati
-  end
-
-  def test_scan_reads_every_scene_section_and_restores_view
-    kat = @model.pages.add('1.Kat')
-    kat.section = Sketchup::SectionPlane.new([0, 0, -1, 120])
-    bod = @model.pages.add('Bodrum')
-    bod.section = Sketchup::SectionPlane.new([0, 0, -1, -10])
-    @model.pages.add('Çatı')
-    @model.pages.selected_page = @model.pages.find { |p| p.name == 'Çatı' }
-    @model.active_view.camera = Sketchup::Camera.new([700, -800, 600], [10, 20, 30], [0, 0, 1])
-    @model.pages.visits.clear
-    tick_polls
-    @server.take
-    @server.receive(@server.websocket_clients.first, t: 'scenes_scan')
-    out = @server.take
-    # Çatı seçilince kesiti zaten öğrenildi; taranan iki sahne kalır.
-    assert_equal 2, out.find { |m| m['t'] == 'scenes_scanned' }['count']
-    assert_equal 'Çatı', @model.pages.selected_page.name, 'başlangıçtaki sahne geri gelir'
-    assert_in_delta 700, @model.active_view.camera.eye.x, 1e-9, 'kamera geri gelir'
-    assert_in_delta 20, @model.active_view.camera.target.y, 1e-9
-    assert(@model.pages.visits.all? { |_n, show| show == false }, 'tarama geçişsiz yapılır')
-    assert_equal true, @model.options['PageOptions']['ShowTransition'], 'geçiş ayarı geri gelir'
-    tick_polls
-    cuts = last_scenes['list'].to_h { |x| [x['name'], x['cut']] }
-    assert_equal [[0.0, 0.0, -1.0, 3.048]], cuts['1.Kat']
-    assert_equal [[0.0, 0.0, -1.0, -0.254]], cuts['Bodrum']
-    assert_equal [], cuts['Çatı']
-    # Öğrenilen kesitler dosyada: model yeniden açılınca bilinir.
-    sync2 = LensRender::Sync.new(CaptureServer.new)
-    sync2.attach(@model)
-    assert_equal [[0.0, 0.0, -1.0, 3.048]], sync2.instance_variable_get(:@page_cuts)['1.Kat']
-    @server.receive(@server.websocket_clients.first, t: 'scenes_scan')
-    assert_equal 0, @server.take.find { |m| m['t'] == 'scenes_scanned' }['count'], 'bilinen sahne yeniden taranmaz'
-  end
-
-  def test_scene_hidden_tags_and_objects_are_listed
-    tag = @model.layers.add('Üst katlar')
-    pg = @model.pages.add('Zemin kat')
-    pg.use_hidden_layers = true
-    pg.layers = [tag]
-    pg.use_hidden_objects = true
-    pg.hidden_entities = [@scene[:cube]]
-    @model.pages.add('Tümü')
-    tick_polls
-    sc = last_scenes
-    zemin = sc['list'].find { |x| x['name'] == 'Zemin kat' }
-    tum = sc['list'].find { |x| x['name'] == 'Tümü' }
-    assert_equal ["l#{tag.entityID}"], zemin['hide']
-    assert_equal ["i#{@scene[:cube].entityID}"], zemin['objs']
-    assert_nil tum['hide'], 'etiket saklamayan sahne etiketlere dokunmaz'
   end
 end

@@ -45,9 +45,7 @@ export function initNavigation({ canvas, controls, getCamera, pickables, onFit }
     ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
     raycaster.setFromCamera(ndc, getCamera());
     const hits = raycaster.intersectObjects(pickables().filter((o) => o.visible), true);
-    // Kesit düzleminin kestiği (görünmeyen) taraftaki noktalar seçilmez.
-    const clipped = (h) => (h.object.material?.clippingPlanes || []).some((pl) => pl.distanceToPoint(h.point) < -1e-4);
-    const hit = hits.find((h) => h.object.visible && !h.object.isLine && !h.object.isPoints && !clipped(h));
+    const hit = hits.find((h) => h.object.visible && !h.object.isLine && !h.object.isPoints);
     return hit ? hit.point.clone() : null;
   }
 

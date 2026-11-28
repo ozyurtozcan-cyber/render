@@ -35,9 +35,7 @@ Kimlikler SketchUp oturumu boyunca geçerlidir (`entityID`), dosyaya kalıcı de
 | `cam` | SketchUp kamerası değişince | `eye`, `target`, `up`, `fov` (derece), `persp`, `fovh` (`fov` dikey mi), `aspect` (SketchUp penceresinin en/boy oranı) |
 | `sun` | başta + SketchUp Gölgeler paneli değişince | `dir` (güneşe doğru birim vektör, model ekseni, kuzey dahil), `lat`, `lon`, `tz`, `north`, `city`, `date` [yıl, ay, gün, saat, dakika] (SketchUp'ın gösterdiği saat), `shadows` |
 | `env` | başta (modelde kayıtlıysa) + başka pencere ortamı değiştirince + Geri Al | `env` (ortam ayarı nesnesi, aşağıda) |
-| `scenes` | başta + sahne eklenince/silinince/adı ya da kamerası değişince/başka sahneye geçilince (en geç 0,5 sn) | `list` (`[{name, cam, cut, hide?, objs?}]`, SketchUp'taki sırayla; `cam`: sahne kamerası `eye`, `target` (m), `up`, `fov`, `fovh`, `persp`, paralelse `h`; küçük resim için. `cut`: sahnenin kesitleri `[[a,b,c,d], ...]` (m, normal görünen tarafa), `"live"` sahne kesit saklamıyorsa (o anki kesit geçerli), `"unknown"` henüz öğrenilmediyse. `hide`: sahnenin gizlediği etiket kimlikleri (sahne etiket saklıyorsa), `objs`: sahnenin gizlediği örnek kimlikleri), `selected` (seçili sahnenin adı ya da `null`) |
-| `section` | başta + SketchUp'taki etkin kesit düzlemleri değişince (en geç 0,7 sn) | `planes`: `[[a,b,c,d], ...]`, a·x+b·y+c·z+d=0 (m); normal görünen tarafa bakar. Görünüm > Kesit kesimleri kapalıysa boş liste. Model malzemeleri bu düzlemlerle kesilir. |
-| `scenes_scanned` | `scenes_scan` sonrası | `count`: kesiti okunan sahne sayısı |
+| `scenes` | başta + sahne eklenince/silinince/adı ya da kamerası değişince/başka sahneye geçilince (en geç 0,5 sn) | `list` (`[{name, cam}]`, SketchUp'taki sırayla; `cam`: sahne kamerası `eye`, `target` (m), `up`, `fov`, `fovh`, `persp`, paralelse `h`; küçük resim için), `selected` (seçili sahnenin adı ya da `null`) |
 | `style` | başta + SketchUp stilinde gökyüzü/zemin rengi ya da açık/kapalı değişince (en geç 0,5 sn) | `sky`, `ground`, `bg` (`[r,g,b]` 0-255), `draw_sky`, `draw_ground` (Stiller > Arka plan: Gökyüzü, Zemin) |
 | `viewer_updated` | eklentinin `viewer/` klasöründeki dosyalar değişip bir denetim (1 sn) boyunca sabit kalınca | (yok) görüntüleyici sayfayı yeniler |
 | `ready` | ilk gönderim bitince | `defs`, `tris`, `ms` |
@@ -65,7 +63,6 @@ gelmemiş tanımlara boş yer tutucu koyar, tanım gelince doldurur.
 | `camera` | güncel SketchUp kamerasını gönder |
 | `env` | ortam ayarını kaydet: `env` nesnesi. Eklenti onu modelin `LensRender` sözlüğüne `env` anahtarıyla JSON olarak yazar (tek "Lens ortam ayarı" geri-al adımı), diğer pencerelere yollar. En fazla 16 KB. |
 | `scene_go` | SketchUp'ta `name` adlı sahneye geç (SketchUp sahne geçişini yapar; kamera `cam` ile gelir). |
-| `scenes_scan` | Kesiti bilinmeyen sahneleri tara: SketchUp geçişsiz olarak sırayla bu sahnelere geçer, etkin kesitleri okur, sonra başlangıçtaki sahneye ve kameraya döner. Kesitler `veri/sahne_kesitleri.json` dosyasında modelin kimliğiyle saklanır (model değişmez). Sahneye her geçişte de o sahnenin kesiti öğrenilir. |
 | `scene_add` | SketchUp'a yeni sahne ekle (tek "Lens sahne ekle" geri-al adımı). `name` boşsa "Lens sahne N"; aynı ad varsa "(2)" eklenir; en fazla 64 karakter. İsteğe bağlı `cam` (`eye`, `target`, `up`, metre): Lens'te kamera elle gezdirildiyse SketchUp kamerası önce bu bakışa getirilir. |
 
 ## Ortam ayarı (`env`)
