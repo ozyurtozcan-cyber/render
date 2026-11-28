@@ -35,6 +35,7 @@ Kimlikler SketchUp oturumu boyunca geçerlidir (`entityID`), dosyaya kalıcı de
 | `cam` | SketchUp kamerası değişince | `eye`, `target`, `up`, `fov` (derece), `persp`, `fovh` (`fov` dikey mi), `aspect` (SketchUp penceresinin en/boy oranı) |
 | `sun` | başta + SketchUp Gölgeler paneli değişince | `dir` (güneşe doğru birim vektör, model ekseni, kuzey dahil), `lat`, `lon`, `tz`, `north`, `city`, `date` [yıl, ay, gün, saat, dakika] (SketchUp'ın gösterdiği saat), `shadows` |
 | `env` | başta (modelde kayıtlıysa) + başka pencere ortamı değiştirince + Geri Al | `env` (ortam ayarı nesnesi, aşağıda) |
+| `scenes` | başta + sahne eklenince/silinince/adı değişince/başka sahneye geçilince (en geç 0,5 sn) | `list` (`[{name}]`, SketchUp'taki sırayla), `selected` (seçili sahnenin adı ya da `null`) |
 | `ready` | ilk gönderim bitince | `defs`, `tris`, `ms` |
 
 ### İkili `def` çerçevesi
@@ -59,6 +60,8 @@ gelmemiş tanımlara boş yer tutucu koyar, tanım gelince doldurur.
 | `resync` | tüm sahneyi baştan gönder |
 | `camera` | güncel SketchUp kamerasını gönder |
 | `env` | ortam ayarını kaydet: `env` nesnesi. Eklenti onu modelin `LensRender` sözlüğüne `env` anahtarıyla JSON olarak yazar (tek "Lens ortam ayarı" geri-al adımı), diğer pencerelere yollar. En fazla 16 KB. |
+| `scene_go` | SketchUp'ta `name` adlı sahneye geç (SketchUp sahne geçişini yapar; kamera `cam` ile gelir). |
+| `scene_add` | SketchUp'a yeni sahne ekle (tek "Lens sahne ekle" geri-al adımı). `name` boşsa "Lens sahne N"; aynı ad varsa "(2)" eklenir; en fazla 64 karakter. İsteğe bağlı `cam` (`eye`, `target`, `up`, metre): Lens'te kamera elle gezdirildiyse SketchUp kamerası önce bu bakışa getirilir. |
 
 ## Ortam ayarı (`env`)
 
@@ -88,7 +91,8 @@ görüntüleyici `date` + konumdan güneşi kendisi de hesaplar ve `dir` ile kar
 ### Ufuk
 
 Ufkun SketchUp ile aynı satırda olması için: `fovh` yanlışsa yatay görüş açısı `aspect` ile dikeye
-çevrilir; "SketchUp ile aynı kadraj" açıkken görüntü alanı `aspect` oranına getirilir; zemin
+çevrilir; "SketchUp ile aynı kadraj" açıkken görüntü tüm pencereyi doldurur ve görüş alanı, `aspect`
+oranındaki SketchUp kadrajı pencereye tam sığacak kadar genişletilir; zemin
 kamerayı izleyen 20 km'lik bir düzlemdir (kenarı gerçek ufka 0,01°'den yakın) ve gökyüzü kubbesi
 ufkun altını zemin rengiyle çizer. Uçtan uca test (`test/env_e2e.js`) ufuk satırını 0-1 piksel
 farkla doğrular.

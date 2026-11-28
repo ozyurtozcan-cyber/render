@@ -8,6 +8,7 @@ import { OrbitControls } from './vendor/OrbitControls.js';
 import { Environment, patchMaterial, cleanSettings } from './environment.js';
 import { initEnvPanel } from './env_panel.js';
 import { NorthTool } from './north_tool.js';
+import { initScenes, initGroups } from './modules.js';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 
@@ -266,30 +267,44 @@ function resetScene() {
 // Kamera ve sınırlar
 // ---------------------------------------------------------------------------
 
-// Görüntü alanı: "SketchUp ile aynı kadraj" açıkken SketchUp penceresinin
-// en/boy oranında, ortalanmış (kenarlarda koyu bant).
+// Görüntü alanı her zaman tüm pencereyi doldurur (altta/üstte boş şerit yok).
+// "SketchUp ile aynı kadraj" açıkken SketchUp'ın gördüğü alan pencerenin
+// ortasına tam sığar: pencere SketchUp'tan daha genişse yanlarda, daha
+// darsa üstte ve altta biraz fazlası görünür. Ufuk ve kadraj SketchUp ile
+// aynı yerde kalır.
 let suAspect = 0;
+let suFov = 0;   // SketchUp'ın dikey görüş açısı (derece)
 let matchFrame = true;
 const viewport = { w: window.innerWidth, h: window.innerHeight };
 
+/** SketchUp kadrajını pencereye sığdırmak için görüş alanı büyütme katsayısı. */
+function frameScale() {
+  const a = viewport.w / viewport.h;
+  return matchFrame && suAspect > 0 && a < suAspect ? suAspect / a : 1;
+}
+
+function applyFov() {
+  if (!suFov) return;
+  const t = Math.tan(THREE.MathUtils.degToRad(suFov / 2)) * frameScale();
+  perspCamera.fov = 2 * THREE.MathUtils.radToDeg(Math.atan(t));
+  perspCamera.updateProjectionMatrix();
+}
+
 function layoutView() {
-  let w = window.innerWidth;
-  let h = window.innerHeight;
-  if (matchFrame && suAspect > 0) {
-    if (w / h > suAspect) w = Math.round(h * suAspect);
-    else h = Math.round(w / suAspect);
-  }
+  const w = window.innerWidth;
+  const h = window.innerHeight;
   viewport.w = w;
   viewport.h = h;
   // Yerleşim ve kamera oranı hemen güncellenir (ucuz). Çizim tamponunun asıl
   // boyutu ise pencere boyutlandırma bitince bir kez değişir: her boyut
   // olayında GPU tamponunu yeniden ayırmak pencereyi zorlayan şeydi.
-  canvas.style.left = `${Math.round((window.innerWidth - w) / 2)}px`;
-  canvas.style.top = `${Math.round((window.innerHeight - h) / 2)}px`;
+  canvas.style.left = '0px';
+  canvas.style.top = '0px';
   canvas.style.width = `${w}px`;
   canvas.style.height = `${h}px`;
   perspCamera.aspect = w / h;
   perspCamera.updateProjectionMatrix();
+  applyFov();
   setOrthoFrustum();
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(applyBufferSize, bufferSized ? 180 : 0);
@@ -308,10 +323,11 @@ function applyBufferSize() {
 
 function setOrthoFrustum() {
   const aspect = viewport.w / viewport.h;
-  orthoCamera.top = orthoHeight / 2;
-  orthoCamera.bottom = -orthoHeight / 2;
-  orthoCamera.left = (-orthoHeight * aspect) / 2;
-  orthoCamera.right = (orthoHeight * aspect) / 2;
+  const h = orthoHeight * frameScale();
+  orthoCamera.top = h / 2;
+  orthoCamera.bottom = -h / 2;
+  orthoCamera.left = (-h * aspect) / 2;
+  orthoCamera.right = (h * aspect) / 2;
   orthoCamera.updateProjectionMatrix();
 }
 
@@ -340,8 +356,9 @@ function applyCamera(msg) {
   if (Math.abs(dir.z) > 0.999) camera.up.fromArray(msg.up);
   else camera.up.set(0, 0, 1);
   if (msg.aspect && Math.abs(msg.aspect - suAspect) > 1e-3) {
+    // Yalnızca kadraj hesabı değişir; pencere ve çizim tamponu aynı kalır.
     suAspect = msg.aspect;
-    layoutView();
+    setOrthoFrustum();
   }
   if (msg.fov && camera.isPerspectiveCamera) {
     // SketchUp görüş açısı yatay ölçülüyorsa dikeye çevir; ufuk aynı yerde kalır.
@@ -349,7 +366,8 @@ function applyCamera(msg) {
     if (msg.fovh === false && suAspect > 0) {
       fov = 2 * THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(fov / 2)) / suAspect));
     }
-    camera.fov = fov;
+    suFov = fov;
+    applyFov();
   }
   camera.updateProjectionMatrix();
   camera.lookAt(controls.target);
@@ -423,6 +441,7 @@ function updateStats() {
   let instances = 0;
   for (const s of instNodes.values()) instances += s.size;
   $('s-model').textContent = modelName;
+  $('s-model-bar').textContent = modelName && modelName !== '-' ? `· ${modelName}` : '';
   $('s-objects').textContent = `${fmt(defs.size)} / ${fmt(instances)}`;
   $('s-tris').textContent = fmt(tris);
 }
@@ -447,6 +466,19 @@ $('c-ground').addEventListener('change', (e) => { ground.visible = e.target.chec
 $('b-fit').addEventListener('click', () => { setFollow(false); fitView(); });
 $('b-resync').addEventListener('click', () => send({ t: 'resync' }));
 
+// Üst çubuk: düğmeye basılan modülün paneli sağ altta açılır; aynı anda bir panel.
+const MOD_KEY = 'lens.modul';
+function openModule(name) {
+  for (const sec of document.querySelectorAll('section.mod')) sec.classList.toggle('hidden', sec.id !== `mod-${name}`);
+  for (const b of document.querySelectorAll('#bar button[data-mod]')) b.classList.toggle('on', b.dataset.mod === name);
+  try { localStorage.setItem(MOD_KEY, name || ''); } catch (e) { /* tarayıcı belleği kapalı olabilir */ }
+}
+for (const b of document.querySelectorAll('#bar button[data-mod]')) {
+  b.addEventListener('click', () => openModule(b.classList.contains('on') ? '' : b.dataset.mod));
+}
+for (const x of document.querySelectorAll('section.mod [data-close]')) x.addEventListener('click', () => openModule(''));
+try { const m = localStorage.getItem(MOD_KEY); if (m) openModule(m); } catch (e) { /* yok say */ }
+
 function setFollow(v) {
   follow = v;
   $('c-follow').checked = v;
@@ -462,6 +494,30 @@ layoutView();
 // eklenti onu .skp dosyasına yazar.
 const north = new NorthTool({ scene, canvas, env, controls, getCamera: () => camera, flash });
 const panel = initEnvPanel(env, north);
+
+const scenes = initScenes({
+  send: (o) => send(o),
+  isFollowing: () => follow,
+  setFollow: (v) => { if (follow !== v) $('c-follow').click(); },
+  currentView: () => ({ eye: camera.position.toArray(), target: controls.target.toArray(), up: [0, 0, 1] }),
+  flash: (t) => flash(t),
+});
+
+// Lens grupları: Lens'in sahneye kattığı öğeler, türlerine göre.
+const groups = initGroups();
+const checkbox = (id) => ({ get: () => $(id).checked, set: (v) => { if ($(id).checked !== v) $(id).click(); } });
+groups.group('yardimci', 'Yardımcılar');
+groups.group('hava', 'Hava efektleri');
+groups.group('isik', 'Aydınlatma', 'Aydınlatma modülü gelince eklediğiniz ışıklar burada gruplanır.');
+groups.group('kutuphane', 'Kütüphane', 'Kütüphaneden eklenen ağaç, insan ve araçlar burada gruplanır.');
+groups.register('yardimci', { label: 'Zemin', ...checkbox('c-ground') });
+groups.register('yardimci', { label: 'Kuzey rozeti', get: () => !!env.settings.northBadge, set: (v) => env.set({ northBadge: v }) });
+groups.register('yardimci', { label: 'Pusula', get: () => $('e-compass').checked, set: (v) => { $('e-compass').checked = v; north.setPinned(v); } });
+groups.register('yardimci', { label: 'Gölgeler', ...checkbox('c-shadows') });
+groups.register('hava', { label: 'Yağmur damlaları', get: () => !env.hidden.rain, set: (v) => { env.hidden.rain = !v; env.set({}, { silent: true }); } });
+groups.register('hava', { label: 'Kar taneleri', get: () => !env.hidden.snow, set: (v) => { env.hidden.snow = !v; env.set({}, { silent: true }); } });
+env.onChange(() => groups.refresh());
+for (const id of ['c-ground', 'c-shadows', 'e-compass']) $(id).addEventListener('change', () => groups.refresh());
 let saveTimer = 0;
 env.onChange((settings, meta) => {
   if (meta?.fromSketchUp) return;
@@ -510,6 +566,9 @@ function handle(msg) {
       break;
     case 'cam':
       applyCamera(msg);
+      break;
+    case 'scenes':
+      scenes.update(msg);
       break;
     case 'sun':
       env.setSketchUpSun(msg);
@@ -617,4 +676,4 @@ function adaptResolution(fps) {
 requestAnimationFrame(frame);
 
 // Test ve hata ayıklama için.
-window.lens = { handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get pixelRatio() { return pixelRatio; } };
+window.lens = { openModule, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get pixelRatio() { return pixelRatio; } };

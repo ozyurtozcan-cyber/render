@@ -16,6 +16,7 @@ module Sketchup
   class ModelObserver; end
   class AppObserver; end
   class ShadowInfoObserver; end
+  class PagesObserver; end
 
   module Observable
     def observers
@@ -354,6 +355,59 @@ module Sketchup
     def fov_is_height?
       true
     end
+
+    def set(eye, target, up)
+      @eye = eye
+      @target = target
+      @up = up
+      self
+    end
+  end
+
+  class Page
+    attr_accessor :name, :camera
+
+    def initialize(name, camera)
+      @name = name
+      @camera = camera
+    end
+  end
+
+  # Sahneler: SketchUp'taki gibi eklenen sahne seçili olur.
+  class Pages
+    include Observable
+    include Enumerable
+    attr_reader :selected_page
+
+    def initialize(view)
+      @view = view
+      @list = []
+      @selected_page = nil
+    end
+
+    def each(&blk)
+      @list.each(&blk)
+    end
+
+    def size
+      @list.size
+    end
+
+    def add(name)
+      cam = @view.camera
+      pg = Page.new(name, Camera.new([cam.eye.x, cam.eye.y, cam.eye.z], [cam.target.x, cam.target.y, cam.target.z], [cam.up.x, cam.up.y, cam.up.z], cam.fov))
+      @list << pg
+      @selected_page = pg
+      notify(:onElementAdded, self, pg)
+      pg
+    end
+
+    def selected_page=(pg)
+      @selected_page = pg
+      @view.camera = Camera.new([pg.camera.eye.x, pg.camera.eye.y, pg.camera.eye.z], [pg.camera.target.x, pg.camera.target.y, pg.camera.target.z], [0, 0, 1], pg.camera.fov)
+      notify(:onContentsModified, self)
+      @view.changed
+    end
   end
 
   class View
@@ -396,7 +450,7 @@ module Sketchup
 
   class Model
     include Observable
-    attr_reader :entities, :definitions, :materials, :layers, :active_view, :title, :shadow_info, :operations
+    attr_reader :entities, :definitions, :materials, :layers, :active_view, :title, :shadow_info, :operations, :pages
     attr_accessor :active_path
 
     # Kullanıcı bir grubun içine girdiğinde SketchUp'ın yaptığı gibi.
@@ -420,6 +474,7 @@ module Sketchup
       @layers = Layers.new
       @active_view = View.new
       @shadow_info = ShadowInfo.new
+      @pages = Pages.new(@active_view)
       @attrs = {}
       @operations = []
     end

@@ -130,6 +130,7 @@ const port = process.env.LENS_PORT || 8765;
   await page.evaluate(() => {
     window.lens.handle({ t: 'cam', eye: [0.5, -12, 14], target: [0, 0, 0], up: [0, 0, 1], fov: 40, persp: true, fovh: true, aspect: 1280 / 720 });
   });
+  await page.evaluate(() => window.lens.openModule('ortam'));
   await page.click('#e-place-north');
   const toScreen = (x, y) => page.evaluate(([x, y]) => {
     const L = window.lens;

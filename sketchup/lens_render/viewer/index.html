@@ -22,18 +22,31 @@
     .panel, .card { background: var(--panel); backdrop-filter: blur(8px);
       border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 10px 12px; }
     .panel { position: fixed; }
-    #hud { top: 12px; left: 12px; min-width: 230px; }
-    #hud h1 { margin: 0 0 6px; font-size: 14px; font-weight: 600; letter-spacing: .2px; }
-    #hud h1 span { color: var(--muted); font-weight: 400; }
-    #hud h1 img { width: 18px; height: 18px; vertical-align: -4px; margin-right: 6px; }
+    /* Üst araç çubuğu: her zaman görünür. Düğmeye basılan modülün paneli sağ altta açılır. */
+    #bar { position: fixed; left: 0; right: 0; top: 0; height: 40px; z-index: 10; display: flex; align-items: center;
+      gap: 10px; padding: 0 10px; background: rgba(14, 16, 20, 0.72); backdrop-filter: blur(8px);
+      border-bottom: 1px solid rgba(255,255,255,0.08); }
+    #bar .brand { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 14px; white-space: nowrap; }
+    #bar .brand img { width: 20px; height: 20px; }
+    #bar .brand small { color: var(--muted); font-weight: 400; font-size: 12px; max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
+    #modules { display: flex; gap: 4px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+    #bar button[data-mod] { background: transparent; border-color: transparent; padding: 5px 11px; white-space: nowrap; }
+    #bar button[data-mod]:hover:not(:disabled) { background: rgba(255,255,255,0.10); }
+    #bar button[data-mod].on { background: rgba(90,169,255,0.24); border-color: rgba(90,169,255,0.6); }
+    #modules button:disabled { color: var(--muted); opacity: .5; cursor: default; background: transparent; border-color: transparent; padding: 5px 11px; white-space: nowrap; }
+    #bar .bar-right { display: flex; align-items: center; gap: 10px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 12px; }
+    #bar #status { margin: 0; }
+    .mod { position: fixed; right: 10px; bottom: 10px; z-index: 9; width: 310px; max-height: calc(100% - 60px);
+      overflow-y: auto; scrollbar-width: thin; }
+    .mod-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 6px; }
+    .mod-head b { font-size: 14px; font-weight: 600; }
+    .mod-head button.x { padding: 0 7px; font-size: 15px; line-height: 20px; }
     .row { display: flex; justify-content: space-between; gap: 16px; color: var(--muted); }
     .row b { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; }
     #status { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 6px; }
     #status i { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); display: inline-block; }
     #status.ok i { background: var(--ok); }
     #status.bad i { background: var(--bad); }
-    #side { position: fixed; top: 12px; right: 12px; width: 300px; max-height: calc(100% - 24px);
-      overflow-y: auto; display: flex; flex-direction: column; gap: 8px; scrollbar-width: thin; }
     #controls { display: flex; flex-direction: column; gap: 6px; }
     label.chk, #controls label { display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; }
     button { background: rgba(255,255,255,0.08); color: var(--text); border: 1px solid rgba(255,255,255,0.12);
@@ -41,8 +54,6 @@
     button:hover { background: rgba(255,255,255,0.14); }
     button.on { background: rgba(90,169,255,0.28); border-color: rgba(90,169,255,0.7); }
     button.mini { padding: 2px 8px; }
-    .env-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-    .env-head b { font-size: 14px; font-weight: 600; }
     #presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-bottom: 6px; }
     #presets button { padding: 5px 2px; font-size: 12px; }
     details { border-top: 1px solid rgba(255,255,255,0.08); padding: 6px 0 2px; }
@@ -61,12 +72,25 @@
     label.file { display: block; margin: 4px 0; cursor: pointer; color: var(--accent); }
     label.file input { display: none; }
     .hidden { display: none !important; }
+    .scene-list { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; max-height: 50vh; overflow-y: auto; }
+    .scene-list button.scene { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sc-add { display: grid; grid-template-columns: 1fr auto; gap: 6px; margin-bottom: 4px; }
+    input[type=text] { width: 100%; background: rgba(0,0,0,0.3); color: var(--text); border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 5px; padding: 4px 6px; font: inherit; }
+    .grp { border-top: 1px solid rgba(255,255,255,0.08); padding: 6px 0 4px; }
+    .grp:first-child { border-top: none; padding-top: 0; }
+    .grp-head { display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; margin-bottom: 3px; }
+    .grp-head .cnt { color: var(--muted); font-size: 12px; margin-left: auto; }
+    .grp-item { margin: 3px 0 3px 22px; }
     #flash { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); opacity: 0;
       transition: opacity .25s; pointer-events: none; }
     #flash.on { opacity: 1; }
-    #progress { height: 3px; background: rgba(255,255,255,0.08); border-radius: 2px; margin-top: 8px; overflow: hidden; }
+    #progress { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; overflow: hidden; pointer-events: none; }
     #progress div { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
-    @media (max-width: 600px) { #side { width: auto; left: 12px; top: auto; bottom: 12px; max-height: 45%; } }
+    @media (max-width: 600px) {
+      #bar .brand small, #status-text { display: none; }
+      .mod { left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 55%; }
+    }
   </style>
   <script type="importmap">
     { "imports": { "three": "./vendor/three.module.min.js" } }
@@ -75,30 +99,60 @@
 <body>
   <canvas id="view"></canvas>
 
-  <div id="hud" class="panel">
-    <h1><img src="lens.svg" alt="">Lens <span>canlı render</span></h1>
-    <div id="status"><i></i><span id="status-text">Bağlanıyor…</span></div>
+  <header id="bar">
+    <div class="brand"><img src="lens.svg" alt="">Lens <small id="s-model-bar"></small></div>
+    <nav id="modules">
+      <button data-mod="gorunum" title="Kamera, kadraj, gölge ve zemin">Görünüm</button>
+      <button data-mod="sahne" title="SketchUp sahneleri; Lens'ten yeni sahne ekleme">Sahne</button>
+      <button data-mod="ortam" title="Güneş, saat, gökyüzü ve hava durumu">Ortam</button>
+      <button data-mod="gruplar" title="Lens grupları: Lens'in sahneye kattığı öğeleri göster/gizle">Gruplar</button>
+      <button disabled title="Yakında">Malzeme</button>
+      <button disabled title="Yakında">Aydınlatma</button>
+      <button disabled title="Yakında">Kütüphane</button>
+    </nav>
+    <div class="bar-right">
+      <span id="status"><i></i><span id="status-text">Bağlanıyor…</span></span>
+      <b id="s-fps">-</b>
+      <button data-mod="bilgi" title="Model ve bağlantı bilgisi">Bilgi</button>
+    </div>
+    <div id="progress"><div></div></div>
+  </header>
+
+  <section id="mod-bilgi" class="mod card hidden">
+    <div class="mod-head"><b>Bilgi</b><button class="x mini" data-close title="Kapat">×</button></div>
     <div class="row">Model <b id="s-model">-</b></div>
     <div class="row">Tanım / örnek <b id="s-objects">0 / 0</b></div>
     <div class="row">Üçgen <b id="s-tris">0</b></div>
     <div class="row">Gecikme <b id="s-latency">-</b></div>
-    <div class="row">Kare hızı <b id="s-fps">-</b></div>
     <div class="row">Güneş <b id="s-sun">-</b></div>
-    <div id="progress"><div></div></div>
-  </div>
+  </section>
 
-  <div id="side">
-  <div id="controls" class="card">
+  <section id="mod-gorunum" class="mod card hidden">
+    <div class="mod-head"><b>Görünüm</b><button class="x mini" data-close title="Kapat">×</button></div>
+    <div id="controls">
     <label><input type="checkbox" id="c-follow" checked> SketchUp kamerasını izle</label>
-    <label title="Render penceresi SketchUp penceresiyle aynı en/boy oranında olur; ufuk ve kadraj birebir aynı görünür."><input type="checkbox" id="c-frame" checked> SketchUp ile aynı kadraj</label>
+    <label title="Görüntü tüm pencereyi doldurur; SketchUp'ın gördüğü alan ortada tam sığar, ufuk ve kadraj SketchUp ile aynı yerde kalır."><input type="checkbox" id="c-frame" checked> SketchUp ile aynı kadraj</label>
     <label><input type="checkbox" id="c-shadows" checked> Gölgeler</label>
     <label><input type="checkbox" id="c-ground" checked> Zemin</label>
     <button id="b-fit">Görünüme sığdır</button>
     <button id="b-resync">Sahneyi yeniden al</button>
-  </div>
+    </div>
+  </section>
 
-  <div id="env" class="card">
-    <div class="env-head"><b>Ortam</b><span><button id="env-reset" class="mini" title="Tüm ortam ayarlarını ve görünümü ilk hâline getirir: güneş SketchUp'tan, öğle gökyüzü, hava açık, kamera SketchUp'ı izler.">Varsayılana dön</button> <button id="env-toggle" class="mini">Gizle</button></span></div>
+  <section id="mod-sahne" class="mod card hidden">
+    <div class="mod-head"><b>Sahne</b><button class="x mini" data-close title="Kapat">×</button></div>
+    <div id="sc-list" class="scene-list"></div>
+    <div class="sc-add"><input type="text" id="sc-name" maxlength="64" placeholder="Yeni sahne adı"><button id="sc-add">Sahne ekle</button></div>
+    <div class="note">Sahneler SketchUp'taki sahnelerle aynıdır; Lens'ten eklenen sahne SketchUp'ta da görünür ve .skp ile kaydedilir.</div>
+  </section>
+
+  <section id="mod-gruplar" class="mod card hidden">
+    <div class="mod-head"><b>Lens grupları</b><button class="x mini" data-close title="Kapat">×</button></div>
+    <div id="gr-list"></div>
+  </section>
+
+  <section id="mod-ortam" class="mod card hidden">
+    <div class="mod-head"><b>Ortam</b><span><button id="env-reset" class="mini" title="Tüm ortam ayarlarını ve görünümü ilk hâline getirir: güneş SketchUp'tan, öğle gökyüzü, hava açık, kamera SketchUp'ı izler.">Varsayılana dön</button> <button class="x mini" data-close title="Kapat">×</button></span></div>
     <div id="env-body">
       <div id="presets"></div>
 
@@ -148,8 +202,7 @@
       </details>
       <div class="note" id="e-saved"></div>
     </div>
-  </div>
-  </div>
+  </section>
 
   <div id="flash" class="panel"></div>
 

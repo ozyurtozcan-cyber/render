@@ -6,7 +6,7 @@ yerel bağlantıyla gecikmesiz aktarmanın çalıştığını göstermek.
 
 ## Kurulum (SketchUp 2027, Windows)
 
-1. `lens_render_0.3.5.rbz` dosyasını alın (ya da `python tools/paketle.py` ile üretin).
+1. `lens_render_0.3.6.rbz` dosyasını alın (ya da `python tools/paketle.py` ile üretin).
 2. SketchUp > **Uzantılar > Extension Manager > Install Extension** ile .rbz'yi seçin.
 3. Bir model açın, **Uzantılar > Lens > Canlı görüntüleyiciyi tarayıcıda aç**.
 4. Tarayıcı penceresini SketchUp'ın yanına koyun. Bir grubu taşıyın: render
@@ -15,7 +15,21 @@ yerel bağlantıyla gecikmesiz aktarmanın çalıştığını göstermek.
 **Fare:** sol tuş döndürür, orta tuşa basılı tutup sürükleyince kaydırır (pan), tekerlek
 yakınlaştırır. Sağ tuş da kaydırır; Shift + orta tuş döndürür.
 
-### Ortam paneli (sağda)
+### Üst çubuk ve modüller
+
+Görüntü tüm pencereyi doldurur. Üstte her zaman görünen bir çubuk var; düğmeye basılan
+modülün paneli sağ altta açılır (aynı düğmeye yeniden basınca kapanır):
+
+- **Görünüm:** SketchUp kamerasını izle, aynı kadraj, gölgeler, zemin, görünüme sığdır.
+- **Sahne:** SketchUp sahneleri listelenir; tıklayınca SketchUp o sahneye geçer. "Sahne ekle"
+  SketchUp'a gerçek bir sahne ekler (Lens'te kamera elle gezdirildiyse o bakışla); .skp ile kaydedilir.
+- **Ortam:** aşağıda.
+- **Gruplar (Lens grupları):** Lens'in sahneye kattığı öğeler türlerine göre: Yardımcılar (zemin,
+  kuzey rozeti, pusula, gölgeler), Hava efektleri (yağmur damlaları, kar taneleri). Grup başlığı
+  topluca açar/kapatır. Aydınlatma ve Kütüphane grupları o modüller gelince dolacak.
+- **Bilgi:** model, nesne/üçgen sayısı, gecikme, güneş.
+
+### Ortam paneli
 
 - **Hazır ayarlar:** Sabah, Öğle, Gün batımı, Gece, Bulutlu, Yağmurlu, Karlı, Sisli.
 - **Güneş ve saat:** "SketchUp gölge ayarını izle" açıkken güneş SketchUp'ın Gölgeler
@@ -31,8 +45,9 @@ yakınlaştırır. Sağ tuş da kaydırır; Shift + orta tuş döndürür.
 - **Hava durumu:** bulut, sis, yağmur, kar (yüzeylerde birikme), ıslaklık, rüzgar.
 - **Pozlama:** otomatik (gece açılır) ya da elle.
 - Ayarlar **.skp dosyasının içine** kaydedilir; model açılınca aynı ortamla gelir.
-- **SketchUp ile aynı kadraj:** render penceresi SketchUp penceresinin en/boy oranına gelir;
-  ufuk çizgisi ve kadraj SketchUp ile birebir aynıdır.
+- **SketchUp ile aynı kadraj:** render görüntüsü her zaman tüm pencereyi doldurur (boş şerit
+  kalmaz). SketchUp'ın gördüğü alan pencerenin ortasına tam sığar; pencere daha genişse yanlarda,
+  daha darsa üstte ve altta biraz fazlası görünür. Ufuk çizgisi ve kadraj SketchUp ile aynı yerdedir.
 
 **Menüdeki yeri:** Lens'in yükleyici dosyası `000_lens_render.rb` adındadır; SketchUp eklentileri
 ada göre yükleyip menüye o sırayla eklediği için Lens, Uzantılar menüsünde üstte, `000_` ile
@@ -92,6 +107,8 @@ node test/viewer_e2e.js              # demo açıkken tarayıcı testi (Playwrig
 node test/env_e2e.js [klasör]        # demo açıkken ortam testi: ufuk, HDRI, güneş + ekran görüntüleri
 node test/mouse_e2e.js               # demo açıkken orta tuşla kaydırma testi
 node test/resize_e2e.js              # demo açıkken pencere boyutlandırma testi
+node test/frame_e2e.js               # demo açıkken tam pencere kadraj testi
+node test/modules_e2e.js             # demo açıkken üst çubuk, sahne ve Lens grupları testi
 ```
 
 ## Bilinen sınırlar

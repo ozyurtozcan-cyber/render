@@ -22,6 +22,8 @@ module LensRender
     ENV_KEY = 'env'
     MAX_ENV_BYTES = 16 * 1024 # ortam ayarı JSON'u için üst sınır
     MAX_PENDING = 64 * 1024 * 1024 # istemci başına bekleyen veri sınırı
+    SCENES_POLL_S = 0.5           # sahne listesi/seçili sahne denetim aralığı
+    MAX_SCENE_NAME = 64
 
     attr_reader :model, :stats
 
@@ -40,6 +42,8 @@ module LensRender
       @tags_dirty = false
       @sun_dirty = false
       @env_json = nil       # modelde kayıtlı ortam ayarı (JSON metni)
+      @scenes_sig = nil     # son gönderilen sahne listesi imzası
+      @scenes_next = 0.0
       @resync_all = false
       @attached = []        # [entities, observer] çiftleri
       @observed = {}        # entities.object_id => true
@@ -55,6 +59,7 @@ module LensRender
       @layers_observer = LayersWatcher.new(self)
       @model_observer = ModelWatcher.new(self)
       @shadow_observer = ShadowWatcher.new(self)
+      @pages_observer = PagesWatcher.new(self)
 
       @server.on_open { |c| start_initial_sync(c) }
       @server.on_message { |c, text| handle_client_message(c, text) }
@@ -92,6 +97,8 @@ module LensRender
       model.layers.add_observer(@layers_observer)
       model.add_observer(@model_observer)
       model.shadow_info.add_observer(@shadow_observer) if model.respond_to?(:shadow_info)
+      model.pages.add_observer(@pages_observer) if model.respond_to?(:pages)
+      @scenes_sig = nil
       @env_json = read_env
       model.active_view.add_observer(@view_observer) if model.respond_to?(:active_view) && model.active_view
       log("modele bağlanıldı: #{model_title}")
@@ -114,6 +121,7 @@ module LensRender
       safe { @model.layers.remove_observer(@layers_observer) }
       safe { @model.remove_observer(@model_observer) }
       safe { @model.shadow_info.remove_observer(@shadow_observer) }
+      safe { @model.pages.remove_observer(@pages_observer) }
       safe { @model.active_view.remove_observer(@view_observer) }
       @model = nil
       @job = nil
@@ -205,6 +213,11 @@ module LensRender
       @sun_dirty = true
     end
 
+    # Sahne eklendi, silindi, adı değişti ya da başka sahneye geçildi.
+    def scenes_changed
+      @scenes_next = 0.0
+    end
+
     def request_full_resync
       @resync_all = true
     end
@@ -249,6 +262,8 @@ module LensRender
       sun = SceneExporter.sun_message(@model)
       send_to(client, sun) if sun
       send_env(client) if @env_json
+      scenes = scenes_message
+      send_to(client, scenes) if scenes
       @model.materials.each { |m| send_to(client, SceneExporter.material_message(m)) }
       send_to(client, SceneExporter.tags_message(@model))
       d = client.data
@@ -268,6 +283,8 @@ module LensRender
       when 'resync' then start_initial_sync(client)
       when 'camera' then send_to(client, camera_payload) if @model
       when 'env' then save_env(client, msg['env'])
+      when 'scene_go' then go_scene(msg['name'])
+      when 'scene_add' then add_scene(msg['name'], msg['cam'])
       end
     rescue JSON::ParserError
       nil
@@ -311,6 +328,40 @@ module LensRender
       @server.websocket_clients.each { |c| send_env(c) } if v
     end
 
+    # ------------------------------------------------------------------
+    # Sahneler: SketchUp sahneleri Lens'te listelenir; Lens'ten eklenen sahne
+    # SketchUp'a gerçek bir sahne olarak eklenir (.skp ile kaydedilir).
+    # ------------------------------------------------------------------
+
+    def scenes_message
+      return nil unless @model.respond_to?(:pages)
+      pages = @model.pages
+      sel = pages.selected_page
+      { t: 'scenes', list: pages.map { |pg| { name: pg.name.to_s } }, selected: sel&.name&.to_s }
+    end
+
+    def go_scene(name)
+      return unless @model.respond_to?(:pages) && name.is_a?(String)
+      page = @model.pages.find { |pg| pg.name == name }
+      return unless page
+      @model.pages.selected_page = page # SketchUp sahne geçişini yapar; kamera izlenir
+      scenes_changed
+    end
+
+    def add_scene(name, cam)
+      return unless @model.respond_to?(:pages)
+      name = unique_scene_name(name)
+      @model.start_operation('Lens sahne ekle', true)
+      # Lens'te kamera elle gezdirildiyse sahne o bakışla kaydedilir.
+      if cam.is_a?(Hash) && valid_cam?(cam)
+        @model.active_view.camera.set(point_in(cam['eye']), point_in(cam['target']), Geom::Vector3d.new(*cam['up'].map(&:to_f)))
+      end
+      @model.pages.add(name)
+      @model.commit_operation
+      scenes_changed
+      name
+    end
+
     def tick(budget_s = 0.020)
       @server.poll(0.006)
       refresh_context
@@ -327,6 +378,7 @@ module LensRender
       flush_materials
       flush_tags
       flush_sun
+      flush_scenes
       flush_dirty_defs
       flush_xf
       flush_camera
@@ -438,6 +490,44 @@ module LensRender
       @sun_dirty = false
       sun = SceneExporter.sun_message(@model)
       broadcast(sun) if sun
+    end
+
+    def flush_scenes
+      t = now
+      return if t < @scenes_next
+      @scenes_next = t + SCENES_POLL_S
+      msg = scenes_message
+      return unless msg
+      sig = [msg[:list].map { |x| x[:name] }, msg[:selected]]
+      return if sig == @scenes_sig
+      @scenes_sig = sig
+      broadcast(msg)
+    end
+
+    def unique_scene_name(name)
+      base = name.is_a?(String) ? name.strip[0, MAX_SCENE_NAME] : ''
+      taken = @model.pages.map { |pg| pg.name.to_s }
+      if base.empty?
+        n = 1
+        n += 1 while taken.include?("Lens sahne #{n}")
+        return "Lens sahne #{n}"
+      end
+      return base unless taken.include?(base)
+      n = 2
+      n += 1 while taken.include?("#{base} (#{n})")
+      "#{base} (#{n})"
+    end
+
+    def valid_cam?(cam)
+      %w[eye target up].all? do |k|
+        v = cam[k]
+        v.is_a?(Array) && v.size == 3 && v.all? { |x| x.is_a?(Numeric) && x.to_f.finite? }
+      end && cam['eye'] != cam['target']
+    end
+
+    # Görüntüleyici metre kullanır, SketchUp inç.
+    def point_in(a)
+      Geom::Point3d.new(*a.map { |x| x.to_f / SceneExporter::INCH })
     end
 
     def send_env(client)
@@ -668,6 +758,18 @@ module LensRender
 
     def onShadowInfoChanged(_shadow_info, _type)
       guard { @sync.sun_changed }
+    end
+  end
+
+  class PagesWatcher < Sketchup::PagesObserver
+    include Guarded
+    def initialize(sync)
+      super()
+      @sync = sync
+    end
+
+    %i[onContentsModified onElementAdded onElementRemoved].each do |name|
+      define_method(name) { |*_args| guard { @sync.scenes_changed } }
     end
   end
 

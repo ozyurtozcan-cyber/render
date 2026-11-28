@@ -106,11 +106,6 @@ export function initEnvPanel(env, north) {
     if (f) { f.textContent = 'Varsayılan ayarlara dönüldü.'; f.classList.add('on'); setTimeout(() => f.classList.remove('on'), 1800); }
   });
   $('e-color').addEventListener('input', (e) => env.set({ color: e.target.value }));
-  $('env-toggle').addEventListener('click', () => {
-    const body = $('env-body');
-    body.classList.toggle('hidden');
-    $('env-toggle').textContent = body.classList.contains('hidden') ? 'Göster' : 'Gizle';
-  });
 
   // Günü oynat: saniyede bir saat ilerler.
   let playing = false;

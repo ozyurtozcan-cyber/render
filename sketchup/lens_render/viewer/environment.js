@@ -449,6 +449,7 @@ export class Environment {
     this.radius = 10;
     this.groundZ = 0;
     this.listeners = [];
+    this.hidden = { rain: false, snow: false }; // Lens gruplarından gizlenen efektler
     this.look = null;
     this.hdri = null;        // { texture, envRT, sunDir }
     this.time = 0;
@@ -736,11 +737,11 @@ export class Environment {
 
     // Parçacıklar
     const pLight = clamp(0.35 + light * 0.6, 0.2, 1);
-    this.rain.visible = s.rain > 0.01;
+    this.rain.visible = s.rain > 0.01 && !this.hidden.rain;
     this.rain.geometry.setDrawRange(0, Math.round(RAIN_MAX * s.rain) * 2);
     this.rain.material.uniforms.uColor.value.setRGB(0.72 * pLight, 0.76 * pLight, 0.82 * pLight);
     this.rain.material.uniforms.uAlpha.value = 0.28 + 0.2 * s.rain;
-    this.snow.visible = s.snow > 0.01;
+    this.snow.visible = s.snow > 0.01 && !this.hidden.snow;
     this.snow.geometry.setDrawRange(0, Math.round(SNOW_MAX * s.snow));
     this.snow.material.uniforms.uColor.value.setRGB(0.95 * pLight, 0.96 * pLight, 1.0 * pLight);
     this.snow.material.uniforms.uAlpha.value = 0.85;

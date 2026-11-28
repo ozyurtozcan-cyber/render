@@ -440,4 +440,52 @@ class SyncTest < Minitest::Test
     @server.receive(a, t: 'env', env: 'metin')
     assert_nil @model.get_attribute('LensRender', 'env')
   end
+  def test_initial_sync_lists_sketchup_scenes
+    @model.pages.add('Giriş')
+    @model.pages.add('Bahçe')
+    @server.connect
+    20.times { @sync.tick }
+    sc = @server.take.find { |m| m['t'] == 'scenes' }
+    assert_equal %w[Giriş Bahçe], sc['list'].map { |x| x['name'] }
+    assert_equal 'Bahçe', sc['selected']
+  end
+
+  def test_scene_added_from_lens_becomes_sketchup_scene_with_lens_camera
+    a = @server.websocket_clients.first
+    @server.receive(a, t: 'scene_add', name: '', cam: { eye: [2.54, -5.08, 1.27], target: [0, 0, 0.254], up: [0, 0, 1] })
+    @server.receive(a, t: 'scene_add', name: 'Lens sahne 1')
+    assert_equal ['Lens sahne 1', 'Lens sahne 1 (2)'], @model.pages.map(&:name)
+    cam = @model.pages.first.camera
+    assert_in_delta 100.0, cam.eye.x, 1e-6, 'metre inçe çevrilmeli'
+    assert_in_delta(-200.0, cam.eye.y, 1e-6)
+    assert_in_delta 10.0, cam.target.z, 1e-6
+    assert_equal ['Lens sahne ekle'] * 2, @model.operations
+    @sync.tick
+    sc = @server.take.select { |m| m['t'] == 'scenes' }.last
+    assert_equal ['Lens sahne 1', 'Lens sahne 1 (2)'], sc['list'].map { |x| x['name'] }
+    assert_equal 'Lens sahne 1 (2)', sc['selected']
+  end
+
+  def test_choosing_scene_in_lens_switches_sketchup_scene
+    @model.pages.add('Ön')
+    @model.active_view.camera = Sketchup::Camera.new([900, 900, 900], [0, 0, 0], [0, 0, 1])
+    @model.pages.add('Arka')
+    @sync.tick
+    @server.take
+    @server.receive(@server.websocket_clients.first, t: 'scene_go', name: 'Ön')
+    @server.receive(@server.websocket_clients.first, t: 'scene_go', name: 'yok')
+    assert_equal 'Ön', @model.pages.selected_page.name
+    @sync.tick
+    out = @server.take
+    assert_equal 'Ön', out.select { |m| m['t'] == 'scenes' }.last['selected']
+    assert out.any? { |m| m['t'] == 'cam' }, 'kamera sahneye geçmeli'
+  end
+
+  def test_bad_scene_camera_is_ignored_but_scene_added
+    a = @server.websocket_clients.first
+    before = @model.active_view.camera.eye.x
+    @server.receive(a, t: 'scene_add', name: 'x' * 200, cam: { eye: [1, 2], target: [0, 0, 0], up: [0, 0, 1] })
+    assert_equal 64, @model.pages.first.name.size
+    assert_equal before, @model.active_view.camera.eye.x
+  end
 end
