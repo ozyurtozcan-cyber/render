@@ -17,7 +17,11 @@ THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 
 const canvas = document.getElementById('view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+// Çözünürlük çarpanı: ekranın piksel oranı (en çok 2). Kare hızı düşerse
+// aşağıdaki uyarlamalı çözünürlük bunu geçici olarak azaltır.
+const MAX_PIXEL_RATIO = Math.min(window.devicePixelRatio || 1, 2);
+let pixelRatio = MAX_PIXEL_RATIO;
+renderer.setPixelRatio(pixelRatio);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -277,12 +281,29 @@ function layoutView() {
   }
   viewport.w = w;
   viewport.h = h;
+  // Yerleşim ve kamera oranı hemen güncellenir (ucuz). Çizim tamponunun asıl
+  // boyutu ise pencere boyutlandırma bitince bir kez değişir: her boyut
+  // olayında GPU tamponunu yeniden ayırmak pencereyi zorlayan şeydi.
   canvas.style.left = `${Math.round((window.innerWidth - w) / 2)}px`;
   canvas.style.top = `${Math.round((window.innerHeight - h) / 2)}px`;
-  renderer.setSize(w, h);
+  canvas.style.width = `${w}px`;
+  canvas.style.height = `${h}px`;
   perspCamera.aspect = w / h;
   perspCamera.updateProjectionMatrix();
   setOrthoFrustum();
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(applyBufferSize, bufferSized ? 180 : 0);
+}
+
+let resizeTimer = 0;
+let bufferSized = false;
+let bufferResizes = 0; // test için
+function applyBufferSize() {
+  const cur = renderer.getSize(new THREE.Vector2());
+  if (bufferSized && cur.x === viewport.w && cur.y === viewport.h) return;
+  renderer.setSize(viewport.w, viewport.h, false);
+  bufferSized = true;
+  bufferResizes++;
 }
 
 function setOrthoFrustum() {
@@ -318,7 +339,7 @@ function applyCamera(msg) {
   const dir = controls.target.clone().sub(camera.position).normalize();
   if (Math.abs(dir.z) > 0.999) camera.up.fromArray(msg.up);
   else camera.up.set(0, 0, 1);
-  if (msg.aspect && Math.abs(msg.aspect - suAspect) > 1e-4) {
+  if (msg.aspect && Math.abs(msg.aspect - suAspect) > 1e-3) {
     suAspect = msg.aspect;
     layoutView();
   }
@@ -565,13 +586,35 @@ function frame(now) {
   renderer.render(scene, camera);
   frames++;
   if (now - fpsAt > 1000) {
-    $('s-fps').textContent = `${Math.round((frames * 1000) / (now - fpsAt))} fps`;
+    const fps = (frames * 1000) / (now - fpsAt);
+    adaptResolution(fps);
+    const pct = Math.round((pixelRatio / MAX_PIXEL_RATIO) * 100);
+    $('s-fps').textContent = `${Math.round(fps)} fps${pct < 100 ? ` · çözünürlük %${pct}` : ''}`;
     frames = 0;
     fpsAt = now;
     updateStats();
   }
 }
+
+// Uyarlamalı çözünürlük: büyük pencerede kare hızı 24'ün altına inerse piksel
+// oranı adım adım düşer (en az %50), 50'nin üstüne çıkınca geri yükselir.
+let slowSeconds = 0;
+let fastSeconds = 0;
+function adaptResolution(fps) {
+  if (document.hidden) return;
+  slowSeconds = fps < 24 ? slowSeconds + 1 : 0;
+  fastSeconds = fps > 50 ? fastSeconds + 1 : 0;
+  let next = pixelRatio;
+  if (slowSeconds >= 2) next = Math.max(MAX_PIXEL_RATIO * 0.5, pixelRatio * 0.8);
+  else if (fastSeconds >= 3) next = Math.min(MAX_PIXEL_RATIO, pixelRatio * 1.15);
+  if (Math.abs(next - pixelRatio) < 0.01) return;
+  pixelRatio = next;
+  slowSeconds = 0;
+  fastSeconds = 0;
+  renderer.setPixelRatio(pixelRatio);
+  renderer.setSize(viewport.w, viewport.h, false);
+}
 requestAnimationFrame(frame);
 
 // Test ve hata ayıklama için.
-window.lens = { handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView };
+window.lens = { handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get pixelRatio() { return pixelRatio; } };

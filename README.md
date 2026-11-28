@@ -6,7 +6,7 @@ yerel bağlantıyla gecikmesiz aktarmanın çalıştığını göstermek.
 
 ## Kurulum (SketchUp 2027, Windows)
 
-1. `lens_render_0.3.4.rbz` dosyasını alın (ya da `python tools/paketle.py` ile üretin).
+1. `lens_render_0.3.5.rbz` dosyasını alın (ya da `python tools/paketle.py` ile üretin).
 2. SketchUp > **Uzantılar > Extension Manager > Install Extension** ile .rbz'yi seçin.
 3. Bir model açın, **Uzantılar > Lens > Canlı görüntüleyiciyi tarayıcıda aç**.
 4. Tarayıcı penceresini SketchUp'ın yanına koyun. Bir grubu taşıyın: render
@@ -43,6 +43,10 @@ penceresini SketchUp içinde açar. Logo dosyaları `sketchup/lens_render/icons/
 
 Menüdeki diğer seçenekler: SketchUp içinde ayrı pencerede açma, sahneyi yeniden
 gönderme, durum (port, bağlı pencere, ilk gönderim süresi), sunucuyu durdurma.
+
+> **Akıcılık:** Render penceresi boyutlandırılırken görüntü hemen yeni boyuta uyar, asıl
+> çözünürlük bırakınca güncellenir. Kare hızı 24'ün altına düşerse çözünürlük kendiliğinden
+> azalır (en az %50; HUD'da "çözünürlük %…" yazar), hızlanınca geri yükselir.
 
 > İpucu (dizüstü): Windows **Ayarlar > Sistem > Ekran > Grafik** bölümünden tarayıcıyı
 > "Yüksek performans" (RTX) olarak ayarlayın; yoksa tarayıcı dahili Intel GPU'yu kullanabilir.
@@ -87,6 +91,7 @@ ruby test/demo_server.rb             # demo: küp sürekli döner, renk değişi
 node test/viewer_e2e.js              # demo açıkken tarayıcı testi (Playwright)
 node test/env_e2e.js [klasör]        # demo açıkken ortam testi: ufuk, HDRI, güneş + ekran görüntüleri
 node test/mouse_e2e.js               # demo açıkken orta tuşla kaydırma testi
+node test/resize_e2e.js              # demo açıkken pencere boyutlandırma testi
 ```
 
 ## Bilinen sınırlar
