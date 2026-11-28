@@ -6,7 +6,7 @@ yerel bağlantıyla gecikmesiz aktarmanın çalıştığını göstermek.
 
 ## Kurulum (SketchUp 2027, Windows)
 
-1. `lens_render_0.4.0.rbz` dosyasını alın (ya da `python tools/paketle.py` ile üretin).
+1. `lens_render_0.4.1.rbz` dosyasını alın (ya da `python tools/paketle.py` ile üretin).
 2. SketchUp > **Uzantılar > Extension Manager > Install Extension** ile .rbz'yi seçin.
 3. Bir model açın, **Uzantılar > Lens > Canlı görüntüleyiciyi tarayıcıda aç**.
 4. Tarayıcı penceresini SketchUp'ın yanına koyun. Bir grubu taşıyın: render
@@ -46,7 +46,15 @@ fare üstüne gelince çıkar. Düğmeye basılan modülün paneli sağ altta a�
 (üstünde sahne sayısı). Yığına tıklayınca kartlar Mac yığınları gibi hafif açılı bir yay hâlinde
 yukarı açılır; karta tıklayınca SketchUp o sahneye geçer, boşluğa tıklayınca ya da Esc ile kapanır.
 En üstteki "+ Sahne ekle" o anki bakışı SketchUp'a sahne olarak ekler. Küçük resimler her sahnenin
-kendi kamerasıyla Lens'te çizilir (model yüklenince ve yelpaze açılınca yenilenir).
+kendi kamerasıyla Lens'te çizilir (model yüklenince, model değişince ve yelpaze açılınca yenilenir).
+Her kart kendi sahnesinin **kesit düzlemini** ve sahnenin gizlediği **etiket ve nesneleri** kullanır;
+"1.Kat", "Bodrum" gibi kesitli sahneler o katı gösterir. Kesit bilgisi SketchUp API'sinden doğrudan
+okunamadığı için sahneye her geçişte öğrenilir; kesiti bilinmeyen sahne varken yelpaze ilk açıldığında
+SketchUp bu sahnelere geçişsiz olarak bir an uğrar ve başlangıçtaki sahneye ve kameraya döner
+(öğrenilenler `lens_render/veri/` içinde saklanır, model değişmez).
+
+**Kesit düzlemleri:** SketchUp'ta etkin kesit düzlemi Lens'te de aynı yerden keser (kesilen kısım
+gölge de düşürmez). Görünüm > Kesit kesimleri kapalıysa Lens de kesmez.
 
 Paneller ve kartlar yarı saydamdır (arkası bulanık görünür).
 
@@ -146,6 +154,7 @@ node test/ortam_v2_e2e.js           # demo açıkken Ortam paneli testi (kartlar
 node test/resize_e2e.js              # demo açıkken pencere boyutlandırma testi
 node test/frame_e2e.js               # demo açıkken tam pencere kadraj testi
 node test/modules_e2e.js             # demo açıkken üst çubuk, sahne ve Lens grupları testi
+node test/kesit_e2e.js               # demo açıkken kesit düzlemi ve sahne kartı (kesit, gizli nesne, tarama) testi
 ```
 
 ## Bilinen sınırlar

@@ -181,6 +181,7 @@ module Sketchup
       super()
       @definition = definition
       @transformation = transformation
+      definition.instance_list << self if definition.respond_to?(:instance_list)
     end
 
     # Açık yoldaki örnek kendini birim matrisle gösterir (SketchUp davranışı).
@@ -197,10 +198,25 @@ module Sketchup
 
   class Group < ComponentInstance; end
 
+  # Kesit düzlemi: düzlem [a, b, c, d] (inç), SketchUp gibi.
+  class SectionPlane < Entity
+    attr_accessor :plane, :parent
+
+    def initialize(plane)
+      super()
+      @plane = plane
+    end
+
+    def get_plane
+      @plane.dup
+    end
+  end
+
   class Entities
     include Observable
     include Enumerable
     attr_reader :parent
+    attr_accessor :active_section_plane
 
     def initialize(parent)
       @parent = parent
@@ -261,6 +277,13 @@ module Sketchup
       super()
       @name = name
       @entities = Entities.new(self)
+      @instance_list = []
+    end
+
+    attr_reader :instance_list
+
+    def instances
+      @instance_list.select(&:valid?)
     end
 
     def image?
@@ -364,12 +387,33 @@ module Sketchup
     end
   end
 
+  # Sahne. section: bu sahneye geçilince kökte etkin olacak kesit (SketchUp'ta
+  # API'den okunamaz, yalnızca geçince uygulanır).
   class Page
-    attr_accessor :name, :camera
+    attr_accessor :name, :camera, :section, :use_section_planes, :use_hidden_layers, :layers,
+                  :use_hidden_objects, :hidden_entities
 
     def initialize(name, camera)
       @name = name
       @camera = camera
+      @section = nil
+      @use_section_planes = true
+      @use_hidden_layers = false
+      @layers = []
+      @use_hidden_objects = false
+      @hidden_entities = []
+    end
+
+    def use_section_planes?
+      @use_section_planes
+    end
+
+    def use_hidden_layers?
+      @use_hidden_layers
+    end
+
+    def use_hidden_objects?
+      @use_hidden_objects
     end
   end
 
@@ -379,10 +423,14 @@ module Sketchup
     include Enumerable
     attr_reader :selected_page
 
-    def initialize(view)
+    attr_reader :visits
+
+    def initialize(view, model = nil)
       @view = view
+      @model = model
       @list = []
       @selected_page = nil
+      @visits = []
     end
 
     def each(&blk)
@@ -404,6 +452,8 @@ module Sketchup
 
     def selected_page=(pg)
       @selected_page = pg
+      @visits << [pg.name, @model&.options&.dig('PageOptions', 'ShowTransition')]
+      @model.entities.active_section_plane = pg.section if @model && pg.use_section_planes?
       @view.camera = Camera.new([pg.camera.eye.x, pg.camera.eye.y, pg.camera.eye.z], [pg.camera.target.x, pg.camera.target.y, pg.camera.target.z], [0, 0, 1], pg.camera.fov)
       notify(:onContentsModified, self)
       @view.changed
@@ -452,6 +502,7 @@ module Sketchup
     include Observable
     attr_reader :entities, :definitions, :materials, :layers, :active_view, :title, :shadow_info, :operations, :pages, :rendering_options
     attr_accessor :active_path
+    attr_reader :options, :guid
 
     # Kullanıcı bir grubun içine girdiğinde SketchUp'ın yaptığı gibi.
     def active_entities
@@ -474,7 +525,9 @@ module Sketchup
       @layers = Layers.new
       @active_view = View.new
       @shadow_info = ShadowInfo.new
-      @pages = Pages.new(@active_view)
+      @pages = Pages.new(@active_view, self)
+      @options = { 'PageOptions' => { 'ShowTransition' => true } }
+      @guid = "guid-#{object_id}"
       @rendering_options = {
         'SkyColor' => Color.new(154, 214, 239), 'GroundColor' => Color.new(191, 191, 198),
         'BackgroundColor' => Color.new(255, 255, 255), 'DrawHorizon' => true, 'DrawGround' => true,

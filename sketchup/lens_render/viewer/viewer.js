@@ -101,7 +101,21 @@ const instNodes = new Map(); // instId -> Set<Object3D>
 const materials = new Map(); // matId -> THREE.Material
 const tagVisible = new Map(); // tagId -> bool
 const pendingParts = new Map(); // defId -> [parça başlıkları] (son parça gelene kadar)
-const defaultMaterial = patchMaterial(new THREE.MeshStandardMaterial({ color: 0xe6e3de, roughness: 0.8, side: THREE.DoubleSide }));
+// SketchUp kesit düzlemleri: tüm model malzemeleri bu ortak listeyle kesilir
+// (gökyüzü ve zemin kesilmez). Kesilen kısım gölge de düşürmez.
+const sectionPlanes = [];
+let liveSection = []; // SketchUp'ta şu an etkin kesitler [[a,b,c,d], ...]
+renderer.localClippingEnabled = true;
+function clipMaterial(m) {
+  m.clippingPlanes = sectionPlanes;
+  m.clipShadows = true;
+  return m;
+}
+function setSectionPlanes(list) {
+  sectionPlanes.length = 0;
+  for (const p of list || []) sectionPlanes.push(new THREE.Plane(new THREE.Vector3(p[0], p[1], p[2]), p[3]));
+}
+const defaultMaterial = clipMaterial(patchMaterial(new THREE.MeshStandardMaterial({ color: 0xe6e3de, roughness: 0.8, side: THREE.DoubleSide })));
 
 let modelName = '-';
 let totalExpected = 0;
@@ -121,7 +135,7 @@ function materialFor(id) {
   let m = materials.get(id);
   if (!m) {
     // Malzeme mesajı henüz gelmediyse yer tutucu oluştur; gelince güncellenir.
-    m = patchMaterial(new THREE.MeshStandardMaterial({ color: 0xcccccc, roughness: 0.75, side: THREE.DoubleSide }));
+    m = clipMaterial(patchMaterial(new THREE.MeshStandardMaterial({ color: 0xcccccc, roughness: 0.75, side: THREE.DoubleSide })));
     materials.set(id, m);
   }
   return m;
@@ -235,6 +249,7 @@ function applyDef(msg) {
   }
   if (old) for (const part of old.meshes) part.geometry.dispose();
   boundsDirty = true;
+  thumbsStaleAt = performance.now();
 }
 
 function removeDef(id) {
@@ -545,18 +560,49 @@ const scenes = initScenes({
 const thumbs = new Map(); // ad -> { sig, url }
 const thumbQueue = [];
 const thumbCamP = new THREE.PerspectiveCamera(35, 1.6, 0.05, FAR);
+let fan = null;
 const thumbCamO = new THREE.OrthographicCamera(-1, 1, 1, -1, -5000, 5000);
 const thumbCanvas = document.createElement('canvas');
 thumbCanvas.width = 236;
 thumbCanvas.height = 140;
+let scanAsked = false; // bu oturumda sahne kesitleri tarandı mı
+let thumbsStaleAt = 0; // model değişti: küçük resimler bir süre sonra yenilenir
+// Sahnenin kesiti: sahne kendi kesitini saklıyorsa öğrenilen kesit, yoksa
+// (ya da henüz bilinmiyorsa) SketchUp'taki o anki kesit.
+const sceneCut = (s) => (Array.isArray(s.cut) ? s.cut : liveSection);
 function requestThumbs(all) {
+  // Yelpaze açılınca kesiti bilinmeyen sahneler bir kez taranır.
+  if (all && !scanAsked && fan?.open && scenes.list.some((s) => s.cut === 'unknown')) {
+    scanAsked = true;
+    send({ t: 'scenes_scan' });
+    flash('Sahnelerin kesitleri SketchUp\'tan okunuyor…');
+  }
   for (const s of scenes.list) {
     if (!s.cam) continue;
-    const sig = JSON.stringify(s.cam);
+    const sig = JSON.stringify([s.cam, s.hide || null, s.objs || null, sceneCut(s)]);
     const c = thumbs.get(s.name);
     if (!all && c && c.sig === sig) continue;
-    if (!thumbQueue.some((q) => q.name === s.name)) thumbQueue.push({ name: s.name, cam: s.cam, sig });
+    const job = { name: s.name, cam: s.cam, sig, hide: s.hide, objs: s.objs, cut: sceneCut(s) };
+    const i = thumbQueue.findIndex((q) => q.name === s.name);
+    if (i >= 0) thumbQueue[i] = job;
+    else thumbQueue.push(job);
   }
+}
+// Sahnenin gizlediği etiket/nesneleri geçici uygular; geri almak için listeyi döndürür.
+function applySceneVisibility(job) {
+  const undo = [];
+  if (!job.hide && !(job.objs && job.objs.length)) return undo;
+  const hide = job.hide ? new Set(job.hide) : null;
+  const objs = job.objs ? new Set(job.objs) : null;
+  world.traverse((o) => {
+    if (o === world) return;
+    let v = o.visible;
+    const t = o.userData.tag;
+    if (hide && t) v = !hide.has(t);
+    if (objs && o.userData.instId && objs.has(o.userData.instId)) v = false;
+    if (v !== o.visible) { undo.push([o, o.visible]); o.visible = v; }
+  });
+  return undo;
 }
 function renderThumb(job) {
   const c = job.cam;
@@ -586,7 +632,11 @@ function renderThumb(job) {
   env.skyMesh.position.copy(cam.position);
   ground.position.x = Math.round(cam.position.x);
   ground.position.y = Math.round(cam.position.y);
+  const undo = applySceneVisibility(job);
+  setSectionPlanes(job.cut);
   renderer.render(scene, cam);
+  setSectionPlanes(liveSection);
+  for (const [o, v] of undo) o.visible = v;
   // Ortadan 1,6 oranında kırp.
   let sw = w;
   let sh = w / 1.6;
@@ -598,7 +648,7 @@ function renderThumb(job) {
   ground.position.x = gx;
   ground.position.y = gy;
 }
-const fan = initSceneFan($('fan'), { scenes, getThumb: (n) => thumbs.get(n)?.url, requestThumbs, flash: (t) => flash(t) });
+fan = initSceneFan($('fan'), { scenes, getThumb: (n) => thumbs.get(n)?.url, requestThumbs, flash: (t) => flash(t) });
 
 // Lens grupları: Lens'in sahneye kattığı öğeler, türlerine göre.
 const groups = initGroups();
@@ -688,6 +738,16 @@ function handle(msg) {
     case 'scenes':
       scenes.update(msg);
       break;
+    case 'section':
+      // SketchUp'taki etkin kesit düzlemleri: ana görüntü aynı yerden kesilir.
+      liveSection = Array.isArray(msg.planes) ? msg.planes : [];
+      setSectionPlanes(liveSection);
+      requestThumbs(false);
+      break;
+    case 'scenes_scanned':
+      if (msg.count) flash('Sahne kartları kendi kesitleriyle yenilendi.');
+      requestThumbs(true);
+      break;
     case 'sun':
       env.setSketchUpSun(msg);
       break;
@@ -771,6 +831,10 @@ function frame(now) {
     updateStats();
   }
   // Bekleyen sahne küçük resmi: ana görüntüden hemen önce, aynı karede.
+  if (thumbsStaleAt && now - thumbsStaleAt > 4000) {
+    thumbsStaleAt = 0;
+    requestThumbs(true);
+  }
   if (thumbQueue.length && !nav.orbiting && world.children.length) {
     renderThumb(thumbQueue.shift());
     if (!thumbQueue.length) fan.refreshThumbs();
@@ -809,4 +873,4 @@ function adaptResolution(fps) {
 requestAnimationFrame(frame);
 
 // Test ve hata ayıklama için.
-window.lens = { panel, nav, axes, setView, fan, thumbs, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, openModule, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get pixelRatio() { return pixelRatio; } };
+window.lens = { get section() { return liveSection; }, sectionPlanes, panel, nav, axes, setView, fan, thumbs, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, openModule, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get pixelRatio() { return pixelRatio; } };

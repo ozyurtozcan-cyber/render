@@ -1,3 +1,4 @@
 dist/
 node_modules/
 *.rbz
+sketchup/lens_render/veri/

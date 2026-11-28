@@ -14,6 +14,7 @@
 # tanımlar yeniden hesaplanmaz.
 
 require 'json'
+require 'fileutils'
 
 module LensRender
   class Sync
@@ -27,6 +28,11 @@ module LensRender
     STYLE_POLL_S = 0.5            # SketchUp stil renkleri (gökyüzü/zemin) denetim aralığı
     VIEWER_POLL_S = 1.0           # görüntüleyici dosyaları değişti mi (yeni sürüm kuruldu)
     VIEWER_DIR = File.join(__dir__, 'viewer')
+    SECTION_POLL_S = 0.7          # etkin kesit düzlemleri denetim aralığı
+    PAGE_LEARN_S = 6.0            # sahneye geçtikten sonra kesiti o sahneye yazma süresi
+    PAGE_EXTRA_S = 10.0           # sahne gizleme bilgisini yeniden okuma aralığı
+    CUTS_FILE = ENV['LENS_CUTS_FILE'] || File.join(__dir__, 'veri', 'sahne_kesitleri.json')
+    MAX_CUT_MODELS = 40
 
     attr_reader :model, :stats
 
@@ -52,6 +58,14 @@ module LensRender
       @viewer_sig = nil     # görüntüleyici dosyalarının imzası (ad, boyut, değişme zamanı)
       @viewer_seen = nil    # son denetimde görülen imza (yazma bitti mi)
       @viewer_next = 0.0
+      @section_sig = nil    # son gönderilen etkin kesitler
+      @section_next = 0.0
+      @sel_page = nil       # seçili sahnenin adı
+      @sel_at = -1e9        # seçili sahnenin değiştiği an
+      @page_cuts = {}       # sahne adı => kesitler (sahneye geçilince öğrenilir)
+      @page_extra = {}      # sahne adı => { hide:, objs: } (önbellek)
+      @page_extra_at = -1e9
+      @scanned = false
       @resync_all = false
       @attached = []        # [entities, observer] çiftleri
       @observed = {}        # entities.object_id => true
@@ -108,6 +122,13 @@ module LensRender
       model.pages.add_observer(@pages_observer) if model.respond_to?(:pages)
       @scenes_sig = nil
       @style_sig = nil
+      @section_sig = nil
+      @sel_page = model.respond_to?(:pages) ? model.pages.selected_page&.name&.to_s : nil
+      @sel_at = -1e9
+      @page_cuts = load_cuts
+      @page_extra = {}
+      @page_extra_at = -1e9
+      @scanned = false
       @env_json = read_env
       model.active_view.add_observer(@view_observer) if model.respond_to?(:active_view) && model.active_view
       log("modele bağlanıldı: #{model_title}")
@@ -225,6 +246,8 @@ module LensRender
     # Sahne eklendi, silindi, adı değişti ya da başka sahneye geçildi.
     def scenes_changed
       @scenes_next = 0.0
+      @section_next = 0.0
+      @page_extra_at = -1e9
     end
 
     def request_full_resync
@@ -275,6 +298,7 @@ module LensRender
       send_to(client, scenes) if scenes
       style = style_message
       send_to(client, style) if style
+      send_to(client, t: 'section', planes: SceneExporter.active_sections(@model))
       @model.materials.each { |m| send_to(client, SceneExporter.material_message(m)) }
       send_to(client, SceneExporter.tags_message(@model))
       d = client.data
@@ -296,6 +320,7 @@ module LensRender
       when 'env' then save_env(client, msg['env'])
       when 'scene_go' then go_scene(msg['name'])
       when 'scene_add' then add_scene(msg['name'], msg['cam'])
+      when 'scenes_scan' then scan_scenes
       end
     rescue JSON::ParserError
       nil
@@ -348,13 +373,134 @@ module LensRender
       return nil unless @model.respond_to?(:pages)
       pages = @model.pages
       sel = pages.selected_page
+      refresh_page_extra(pages)
       list = pages.map do |pg|
-        item = { name: pg.name.to_s }
+        name = pg.name.to_s
+        item = { name: name }
         cam = pg.respond_to?(:camera) ? SceneExporter.page_camera(pg.camera) : nil
         item[:cam] = cam if cam
+        extra = @page_extra[name] || {}
+        item[:hide] = extra[:hide] if extra[:hide]
+        item[:objs] = extra[:objs] if extra[:objs]
+        # Kesit: sahne kesit durumunu saklamıyorsa SketchUp'taki o anki kesit
+        # geçerlidir (live); saklıyorsa öğrenilen kesit, bilinmiyorsa unknown.
+        if pg.respond_to?(:use_section_planes?) && !pg.use_section_planes?
+          item[:cut] = 'live'
+        elsif @page_cuts.key?(name)
+          item[:cut] = @page_cuts[name]
+        else
+          item[:cut] = 'unknown'
+        end
         item
       end
       { t: 'scenes', list: list, selected: sel&.name&.to_s }
+    end
+
+    # Sahnelerin gizlediği etiket ve nesneler: sahneler değişince ya da arada bir.
+    def refresh_page_extra(pages)
+      t = now
+      return if t - @page_extra_at < PAGE_EXTRA_S
+      @page_extra_at = t
+      @page_extra = {}
+      pages.each do |pg|
+        @page_extra[pg.name.to_s] = { hide: SceneExporter.page_hidden_tags(@model, pg),
+                                      objs: SceneExporter.page_hidden_instances(pg) }
+      end
+    end
+
+    # Kesit düzlemi bilgisi sahneden doğrudan okunamıyor (SketchUp API'sinde
+    # yok); sahneye geçilince o anki kesit o sahnenin kesiti olarak öğrenilir.
+    # Bilinmeyen sahneler için bir kez tarama: geçişsiz sırayla her sahneye
+    # geçilir, sonra başlangıçtaki sahne ve kamera geri yüklenir.
+    def scan_scenes
+      return unless @model.respond_to?(:pages)
+      pages = @model.pages
+      orig = pages.selected_page
+      todo = pages.select { |pg| (!pg.respond_to?(:use_section_planes?) || pg.use_section_planes?) && !@page_cuts.key?(pg.name.to_s) }
+      if orig.nil? || todo.empty?
+        broadcast(t: 'scenes_scanned', count: 0)
+        return
+      end
+      view = @model.active_view
+      saved = save_camera(view.camera)
+      opts = page_options
+      show = opts ? opts['ShowTransition'] : nil
+      begin
+        opts['ShowTransition'] = false if opts
+        todo.each do |pg|
+          pages.selected_page = pg
+          @page_cuts[pg.name.to_s] = SceneExporter.active_sections(@model)
+        end
+      ensure
+        pages.selected_page = orig
+        @page_cuts[orig.name.to_s] = SceneExporter.active_sections(@model) unless orig.respond_to?(:use_section_planes?) && !orig.use_section_planes?
+        restore_camera(view, saved)
+        opts['ShowTransition'] = show if opts && !show.nil?
+      end
+      @sel_page = orig.name.to_s
+      @sel_at = -1e9 # tarama sonrası seçimi "yeni geçiş" sayma
+      save_cuts
+      scenes_changed
+      broadcast(t: 'scenes_scanned', count: todo.size)
+    rescue StandardError => e
+      log("sahne taraması: #{e.message}")
+    end
+
+    def page_options
+      return nil unless @model.respond_to?(:options)
+      @model.options['PageOptions']
+    rescue StandardError
+      nil
+    end
+
+    def save_camera(cam)
+      { eye: cam.eye.clone, target: cam.target.clone, up: cam.up.clone, persp: cam.perspective?,
+        fov: cam.fov, height: (cam.respond_to?(:height) && !cam.perspective? ? cam.height : nil) }
+    end
+
+    def restore_camera(view, s)
+      cam = view.camera
+      cam.set(s[:eye], s[:target], s[:up])
+      cam.perspective = s[:persp] if cam.respond_to?(:perspective=)
+      if s[:persp]
+        cam.fov = s[:fov] if cam.respond_to?(:fov=)
+      elsif s[:height] && cam.respond_to?(:height=)
+        cam.height = s[:height]
+      end
+      view.camera = cam if view.respond_to?(:camera=)
+    rescue StandardError
+      nil
+    end
+
+    # Öğrenilen kesitler modelin kimliğiyle dosyada saklanır (modeli değiştirmez).
+    def model_key
+      @model.respond_to?(:guid) ? @model.guid.to_s : model_title
+    end
+
+    def read_cuts_file
+      return {} unless File.file?(CUTS_FILE)
+      data = JSON.parse(File.read(CUTS_FILE, encoding: 'UTF-8'))
+      data.is_a?(Hash) ? data : {}
+    rescue StandardError
+      {}
+    end
+
+    def load_cuts
+      v = read_cuts_file[model_key]
+      return {} unless v.is_a?(Hash) && v['cuts'].is_a?(Hash)
+      v['cuts'].select { |k, p| k.is_a?(String) && p.is_a?(Array) && p.all? { |q| q.is_a?(Array) && q.size == 4 && q.all? { |x| x.is_a?(Numeric) } } }
+    rescue StandardError
+      {}
+    end
+
+    def save_cuts
+      data = read_cuts_file
+      data[model_key] = { 'at' => Time.now.to_i, 'cuts' => @page_cuts }
+      data = data.sort_by { |_k, v| -(v.is_a?(Hash) ? v['at'].to_i : 0) }.first(MAX_CUT_MODELS).to_h
+      FileUtils.mkdir_p(File.dirname(CUTS_FILE))
+      File.write(CUTS_FILE, JSON.generate(data), encoding: 'UTF-8')
+    rescue StandardError => e
+      log("kesitler kaydedilemedi: #{e.message}")
     end
 
     # SketchUp stilindeki gökyüzü ve zemin renkleri (Stiller > Arka plan).
@@ -382,6 +528,8 @@ module LensRender
       page = @model.pages.find { |pg| pg.name == name }
       return unless page
       @model.pages.selected_page = page # SketchUp sahne geçişini yapar; kamera izlenir
+      @sel_page = page.name.to_s
+      @sel_at = now
       scenes_changed
     end
 
@@ -415,6 +563,7 @@ module LensRender
       flush_materials
       flush_tags
       flush_sun
+      flush_sections
       flush_scenes
       flush_style
       flush_viewer_files
@@ -537,7 +686,7 @@ module LensRender
       @scenes_next = t + SCENES_POLL_S
       msg = scenes_message
       return unless msg
-      sig = [msg[:list].map { |x| [x[:name], x[:cam]] }, msg[:selected]]
+      sig = [msg[:list], msg[:selected]]
       return if sig == @scenes_sig
       @scenes_sig = sig
       broadcast(msg)
@@ -553,6 +702,35 @@ module LensRender
       return if sig == @style_sig
       @style_sig = sig
       broadcast(msg)
+    end
+
+    # Etkin kesitler değişince görüntüleyiciye gider. Bir sahneye geçildikten
+    # sonraki birkaç saniye içindeki kesit o sahnenin kesiti olarak öğrenilir.
+    def flush_sections
+      t = now
+      return if t < @section_next
+      @section_next = t + SECTION_POLL_S
+      planes = SceneExporter.active_sections(@model)
+      learn_page_section(planes, t)
+      return if planes == @section_sig
+      @section_sig = planes
+      broadcast(t: 'section', planes: planes)
+    end
+
+    def learn_page_section(planes, t)
+      return unless @model.respond_to?(:pages)
+      pg = @model.pages.selected_page
+      name = pg&.name&.to_s
+      if name != @sel_page
+        @sel_page = name
+        @sel_at = t
+      end
+      return if pg.nil? || t - @sel_at > PAGE_LEARN_S
+      return if pg.respond_to?(:use_section_planes?) && !pg.use_section_planes?
+      return if @page_cuts[name] == planes
+      @page_cuts[name] = planes
+      save_cuts
+      @scenes_next = 0.0
     end
 
     # Yeni Lens sürümü kurulunca açık pencere kendini yenilesin: görüntüleyici
