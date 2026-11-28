@@ -1,23 +1,5 @@
 # frozen_string_literal: true
 #
-# Lens - SketchUp için canlı, Türkçe render eklentisi (teknik deneme).
-# Bu dosya SketchUp'ın Plugins klasörüne kopyalanır ve eklentiyi kaydeder.
-
-require 'sketchup'
-require 'extensions'
-
-module LensRender
-  VERSION = '0.3.1'
-  PLUGIN_DIR = File.join(File.dirname(__FILE__), 'lens_render')
-
-  unless file_loaded?(__FILE__)
-    ext = SketchupExtension.new('Lens Canlı Render', File.join(PLUGIN_DIR, 'main'))
-    ext.description = 'SketchUp modelini ayrı bir render penceresine canlı ve ' \
-                      'eşzamanlı aktarır. Teknik deneme sürümü.'
-    ext.version = VERSION
-    ext.creator = 'Özcan'
-    ext.copyright = '2026'
-    Sketchup.register_extension(ext, true)
-    file_loaded(__FILE__)
-  end
-end
+# Lens: bu dosya artık kullanılmıyor. Eklenti 0.3.2'den beri 000_lens_render.rb
+# ile yüklenir (Uzantılar menüsünde üstte durması için). Eski sürümün üzerine
+# kurulunca eski yükleyiciyi etkisiz bırakmak için pakette boş olarak durur.

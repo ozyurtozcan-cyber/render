@@ -39,6 +39,12 @@ const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.12;
 controls.target.set(0, 0, 0.5);
+// Fare: sol tuş döndürür, orta tuş (basılı) ve sağ tuş kaydırır (pan),
+// tekerlek yakınlaştırır. Orta tuş + Shift döndürür.
+controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN };
+// Windows'ta orta tuş tarayıcının otomatik kaydırmasını açmasın.
+canvas.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); });
+canvas.addEventListener('auxclick', (e) => { if (e.button === 1) e.preventDefault(); });
 
 const hemi = new THREE.HemisphereLight(0xdfeaff, 0x5b5346, 0.6);
 scene.add(hemi);

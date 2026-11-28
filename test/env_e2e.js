@@ -157,6 +157,18 @@ const port = process.env.LENS_PORT || 8765;
     await page.click('#e-compass');
   }
 
+  // --- Varsayılana dön: tek tuşla her şey ilk hâline ---
+  await page.evaluate(() => window.lens.env.set({ cloud: 0.9, rain: 0.8, sky: 'renk', exposure: 2, follow: false }));
+  await page.evaluate(() => { const f = document.getElementById('c-ground'); if (f.checked) f.click(); });
+  await page.click('#env-reset');
+  result.varsayilan = await page.evaluate(() => {
+    const s = window.lens.env.settings;
+    return {
+      bulut: s.cloud, yagmur: s.rain, gok: s.sky, pozlama: s.exposure, sketchupGunes: s.follow,
+      kameraIzle: document.getElementById('c-follow').checked, zemin: document.getElementById('c-ground').checked,
+    };
+  });
+
   if (process.env.ONLY_HORIZON) { console.log(JSON.stringify({ result, errs }, null, 1)); await browser.close(); return; }
   // --- Hazır ayarların ekran görüntüleri ---
   await page.evaluate(() => window.lens.env.set({ sky: 'fiziksel' }));

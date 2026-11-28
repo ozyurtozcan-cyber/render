@@ -1,6 +1,6 @@
 // Lens - "Ortam" paneli: ayar denetimlerini Environment'a bağlar.
 
-import { CITIES, PRESETS, daysInMonth, fmtHour } from './environment.js';
+import { CITIES, PRESETS, DEFAULTS, daysInMonth, fmtHour } from './environment.js';
 
 const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
 const DIRS = ['K', 'KD', 'D', 'GD', 'G', 'GB', 'B', 'KB'];
@@ -91,6 +91,20 @@ export function initEnvPanel(env, north) {
       $('e-place-north').textContent = north.placing ? 'İptal (Esc)' : 'Kuzeyi elle yerleştir';
     });
   }
+  // Tek tuşla her şeyi ilk hâline getir: ortam ayarları + görünüm seçenekleri.
+  $('env-reset').addEventListener('click', () => {
+    stopPlay();
+    if (north?.placing) north.finish();
+    north?.setPinned(false);
+    $('e-compass').checked = false;
+    for (const id of ['c-follow', 'c-frame', 'c-shadows', 'c-ground']) {
+      const el = document.getElementById(id);
+      if (!el.checked) el.click(); // kendi olayları da çalışsın (kamera SketchUp'a döner)
+    }
+    env.set({ ...DEFAULTS });
+    const f = document.getElementById('flash');
+    if (f) { f.textContent = 'Varsayılan ayarlara dönüldü.'; f.classList.add('on'); setTimeout(() => f.classList.remove('on'), 1800); }
+  });
   $('e-color').addEventListener('input', (e) => env.set({ color: e.target.value }));
   $('env-toggle').addEventListener('click', () => {
     const body = $('env-body');
