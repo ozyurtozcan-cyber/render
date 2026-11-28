@@ -1,0 +1,348 @@
+# frozen_string_literal: true
+
+require 'minitest/autorun'
+require 'json'
+require_relative 'demo_scene'
+
+# İkili tanım çerçevesini çözer (görüntüleyicinin yaptığı gibi).
+def decode_def(bytes)
+  len = bytes.byteslice(0, 4).unpack1('V')
+  header = JSON.parse(bytes.byteslice(4, len))
+  body = bytes.byteslice(4 + len, bytes.bytesize - 4 - len)
+  header['meshes'].each do |m|
+    m['pos'] = body.byteslice(m['p'], m['vc'] * 12).unpack('e*')
+    m['nrm'] = body.byteslice(m['n'], m['vc'] * 3).unpack('c*')
+    m['idx'] = body.byteslice(m['i'], m['ic'] * (m['i32'] ? 4 : 2)).unpack(m['i32'] ? 'V*' : 'v*')
+  end
+  header
+end
+
+# Ağ kullanmadan Sync'in ne göndereceğini yakalayan sahte sunucu.
+class CaptureServer
+  attr_reader :sent
+
+  Client = Struct.new(:data) do
+    def pending_bytes
+      0
+    end
+  end
+
+  def initialize
+    @sent = []
+    @clients = []
+  end
+
+  def on_open(&blk)
+    @open = blk
+  end
+
+  def on_message(&blk); end
+
+  def connect
+    c = Client.new({})
+    @clients << c
+    @open.call(c)
+    c
+  end
+
+  def websocket_clients
+    @clients
+  end
+
+  def poll(_budget = 0); end
+
+  def send_text(_c, s)
+    @sent << JSON.parse(s)
+  end
+
+  def send_binary(_c, b)
+    @sent << decode_def(b)
+  end
+
+  def broadcast(s)
+    @sent << JSON.parse(s)
+  end
+
+  def take
+    out = @sent
+    @sent = []
+    out
+  end
+end
+
+class SyncTest < Minitest::Test
+  M = DemoScene::M
+
+  def setup
+    @scene = DemoScene.build
+    @model = @scene[:model]
+    @server = CaptureServer.new
+    @sync = LensRender::Sync.new(@server)
+    @sync.attach(@model)
+    @server.connect
+    20.times { @sync.tick }
+    @initial = @server.take
+  end
+
+  def defs_in(msgs)
+    msgs.select { |m| m['t'] == 'def' }
+  end
+
+  def test_initial_sync_sends_whole_tree
+    types = @initial.map { |m| m['t'] }
+    assert_equal 'hello', types.first
+    assert_includes types, 'reset'
+    assert_includes types, 'tags'
+    assert_equal 'ready', types.last
+    defs = defs_in(@initial)
+    ids = defs.map { |m| m['id'] }
+    assert_equal ids.uniq, ids, 'her tanım bir kez gitmeli'
+    assert_equal 5, ids.size # kök, küp, sandalye, sırtlık, cam
+    assert(defs.all? { |d| d['final'] })
+    root = defs.find { |m| m['id'] == 'root' }
+    assert_equal 6, root['children'].size # küp + 4 sandalye + cam
+    chair_ids = root['children'].map { |c| c['def'] }.tally.select { |_, n| n == 4 }
+    assert_equal 1, chair_ids.size, 'sandalye tek tanım, 4 örnek'
+    assert_equal 3, @initial.count { |m| m['t'] == 'mat' }
+    assert(@initial.any? { |m| m['t'] == 'cam' })
+  end
+
+  def test_binary_geometry_in_metres
+    cube = defs_in(@initial).find { |m| m['meshes'].any? && m['meshes'][0]['pos'].max.round(3) == 1.0 }
+    refute_nil cube, '1 m küpün köşesi 1.0 olmalı'
+    assert_equal 12, cube['meshes'].sum { |p| p['ic'] / 3 } # 6 yüz x 2 üçgen
+    nrm = cube['meshes'][0]['nrm']
+    assert(nrm.all? { |v| v.abs == 127 || v.zero? })
+  end
+
+  def test_moving_a_group_sends_only_its_matrix
+    @scene[:cube].transformation = Geom::Transformation.translation(100, 0, 0)
+    @model.entities.modified(@scene[:cube])
+    @sync.tick
+    out = @server.take
+    assert_equal ['xf'], out.map { |m| m['t'] }
+    assert_in_delta 2.54, out[0]['m'][12], 1e-6
+    assert_equal "i#{@scene[:cube].entityID}", out[0]['id']
+  end
+
+  def test_many_events_in_one_tick_collapse
+    5.times do |k|
+      @scene[:cube].transformation = Geom::Transformation.translation(k * 10, 0, 0)
+      @model.entities.modified(@scene[:cube])
+    end
+    @sync.tick
+    out = @server.take
+    assert_equal 1, out.size
+    assert_in_delta 40 * 0.0254, out[0]['m'][12], 1e-6
+  end
+
+  def test_editing_geometry_resends_definition
+    @scene[:chair].entities.add_face([0, 0, 30], [10, 0, 30], [10, 10, 30])
+    @sync.tick
+    out = @server.take
+    assert_equal ['def'], out.map { |m| m['t'] }
+    assert_equal "d#{@scene[:chair].entityID}", out[0]['id']
+  end
+
+  # Test raporundaki kritik hata: grup içinde düzenlerken dünya koordinatı.
+  def test_editing_inside_open_group_stays_local
+    cube = @scene[:cube]
+    cube.transformation = Geom::Transformation.translation(3 * M, 2 * M, 0)
+    @model.entities.modified(cube)
+    @sync.tick
+    @server.take
+    @model.active_path = [cube] # kullanıcı küpün içine girdi
+    cube.definition.entities.add_face([0, 0, 2 * M], [M, 0, 2 * M], [M, M, 2 * M])
+    @sync.tick
+    d = defs_in(@server.take).first
+    pts = d['meshes'].flat_map { |m| m['pos'] }
+    xs = pts.each_slice(3).map(&:first)
+    assert_in_delta 1.0, xs.max, 1e-4, 'yerel koordinat olmalı (dünya değil: 4.0)'
+    assert_in_delta 0.0, xs.min, 1e-4
+  end
+
+  def test_moving_child_inside_open_component_sends_local_matrix
+    chair = @scene[:chair]
+    inst = @model.entities.find { |e| e.is_a?(Sketchup::ComponentInstance) && e.definition == chair }
+    back = chair.entities.find { |e| e.is_a?(Sketchup::Group) }
+    @model.active_path = [inst]
+    back.transformation = Geom::Transformation.translation(0, 0.30 * M, 0.45 * M)
+    chair.entities.modified(back)
+    @sync.tick
+    out = @server.take
+    assert_equal ['xf'], out.map { |m| m['t'] }
+    assert_in_delta 0.30, out[0]['m'][13], 1e-4
+    assert_in_delta 0.45, out[0]['m'][14], 1e-4
+  end
+
+  # SketchUp 2027 testi: grubun içindeyken Geri Al, açık grubun kendisini
+  # (SketchUp onu birim matrisle gösterdiği için) orijine gönderiyordu.
+  def test_undo_inside_open_group_keeps_group_in_place
+    cube = @scene[:cube]
+    @model.active_path = [cube]
+    @sync.rescan_instances # Geri Al / Yinele sonrası
+    @sync.tick
+    out = @server.take
+    assert_empty out.select { |m| %w[xf xfs].include?(m['t']) }, 'açık grup yerinden oynamamalı'
+  end
+
+  def test_new_viewer_while_inside_group_gets_true_positions
+    cube = @scene[:cube]
+    @model.active_path = [cube]
+    # Kökte bir değişiklik (ör. Geri Al) kökün yeniden dışa aktarılmasını gerektirir.
+    floor = @model.entities.find { |e| e.is_a?(Sketchup::Face) }
+    @model.entities.modified(floor)
+    @sync.tick
+    @server.take
+    @server.connect
+    20.times { @sync.tick }
+    root = defs_in(@server.take).find { |m| m['id'] == 'root' }
+    c = root['children'].find { |x| x['id'] == "i#{cube.entityID}" }
+    assert_in_delta(-0.5, c['m'][12], 1e-4, 'açık grup birim matrisle değil, gerçek konumuyla gitmeli')
+  end
+
+  # İki kat iç içe: sandalyenin içinde sırtlığa girilmiş. Üst tanımdaki
+  # (sandalye) yüzler ve yeni kardeş grup da yerel koordinatta gitmeli.
+  def test_nested_context_parent_definition_stays_local
+    chair = @scene[:chair]
+    inst = @model.entities.find { |e| e.is_a?(Sketchup::ComponentInstance) && e.definition == chair }
+    back = chair.entities.find { |e| e.is_a?(Sketchup::Group) }
+    @model.active_path = [inst, back]
+    @sync.rescan_instances
+    @sync.tick
+    assert_empty(@server.take.select { |m| %w[xf xfs].include?(m['t']) })
+    lamp = @model.definitions.add('Lamba')
+    lamp.entities.add_box(5, 5, 5)
+    sib = chair.entities.add_instance(lamp, Geom::Transformation.translation(0.1 * M, 0.2 * M, 0))
+    3.times { @sync.tick }
+    d = defs_in(@server.take).find { |m| m['id'] == "d#{chair.entityID}" }
+    refute_nil d
+    xs = d['meshes'].flat_map { |m| m['pos'] }.each_slice(3).map(&:first)
+    assert_in_delta 0.0, xs.min, 1e-4, 'sandalye yüzleri yerel olmalı'
+    assert_in_delta 0.45, xs.max, 1e-4
+    by_id = d['children'].to_h { |c| [c['id'], c['m']] }
+    assert_in_delta 0.40, by_id["i#{back.entityID}"][13], 1e-4, 'açık sırtlık gerçek matrisiyle'
+    assert_in_delta 0.45, by_id["i#{back.entityID}"][14], 1e-4
+    assert_in_delta 0.1, by_id["i#{sib.entityID}"][12], 1e-4, 'kardeş grup yerel'
+    assert_in_delta 0.2, by_id["i#{sib.entityID}"][13], 1e-4
+  end
+
+  # Eklenti kullanıcı zaten iç içe bir grubun içindeyken bağlanırsa üst
+  # örneğin gerçek matrisi bilinemez; gruptan çıkınca kendiliğinden düzelmeli.
+  def test_attach_inside_nested_context_heals_on_exit
+    chair = @scene[:chair]
+    inst = @model.entities.find { |e| e.is_a?(Sketchup::ComponentInstance) && e.definition == chair }
+    back = chair.entities.find { |e| e.is_a?(Sketchup::Group) }
+    @model.active_path = [inst, back]
+    sync = LensRender::Sync.new(server = CaptureServer.new)
+    sync.attach(@model)
+    server.connect
+    20.times { sync.tick }
+    server.take
+    @model.active_path = nil
+    sync.tick
+    out = server.take
+    fixed = out.flat_map { |m| m['t'] == 'xfs' ? m['items'] : (m['t'] == 'xf' ? [m] : []) }
+    xf = fixed.find { |m| m['id'] == "i#{inst.entityID}" }
+    refute_nil xf, 'gruptan çıkınca doğru matris gönderilmeli'
+    assert_in_delta(-2.5, xf['m'][12], 1e-4)
+  end
+
+  def test_material_change_on_instance_resends_parent
+    @scene[:cube].material = @model.materials.to_a[1]
+    @model.entities.modified(@scene[:cube])
+    @sync.tick
+    out = @server.take
+    assert_equal ['def'], out.map { |m| m['t'] }
+    assert_equal 'root', out[0]['id']
+  end
+
+  def test_material_color_change
+    @scene[:red].color = Sketchup::Color.new(1, 2, 3)
+    @model.materials.changed(@scene[:red])
+    @sync.tick
+    out = @server.take
+    assert_equal [1, 2, 3], out.find { |m| m['t'] == 'mat' }['c']
+  end
+
+  def test_tag_toggle_sends_only_visibility
+    layer = @model.layers.add('Mobilya')
+    @scene[:cube].layer = layer
+    @model.entities.modified(@scene[:cube]) # etiket değişti -> kök yeniden
+    @sync.tick
+    @server.take
+    layer.visible = false
+    @model.layers.changed(layer)
+    @sync.tick
+    out = @server.take
+    assert_equal ['tags'], out.map { |m| m['t'] }
+    assert_equal false, out[0]['items']["l#{layer.entityID}"]
+  end
+
+  def test_new_component_sends_its_definition_too
+    lamp = @model.definitions.add('Lamba')
+    lamp.entities.add_box(10, 10, 10)
+    @model.entities.add_instance(lamp, Geom::Transformation.new)
+    @sync.tick
+    @sync.tick
+    out = @server.take
+    ids = defs_in(out).map { |m| m['id'] }
+    assert_includes ids, 'root'
+    assert_includes ids, "d#{lamp.entityID}"
+  end
+
+  def test_camera_change_and_ortho
+    cam = @model.active_view.camera
+    cam.eye = Geom::Point3d.new(0, -100, 50)
+    cam.perspective = false
+    @model.active_view.changed
+    @sync.tick
+    out = @server.take
+    assert_equal ['cam'], out.map { |m| m['t'] }
+    assert_in_delta(-2.54, out[0]['eye'][1], 1e-6)
+    assert_equal false, out[0]['persp']
+    assert_in_delta 400 * 0.0254, out[0]['h'], 1e-6
+  end
+
+  def test_undo_rescan_finds_moved_instance
+    @scene[:cube].transformation = Geom::Transformation.translation(5, 0, 0)
+    @sync.rescan_instances
+    @sync.tick
+    out = @server.take
+    assert_equal ['xf'], out.map { |m| m['t'] }
+  end
+
+  # İkinci görüntüleyici önbellekten beslenir ve taşınan küpün güncel
+  # konumunu alır (önbellek eski matrisi tutmamalı).
+  def test_second_client_uses_fresh_cache
+    @scene[:cube].transformation = Geom::Transformation.translation(7 * M, 0, 0)
+    @model.entities.modified(@scene[:cube])
+    @sync.tick
+    @server.take
+    @server.connect
+    20.times { @sync.tick }
+    out = @server.take
+    root = defs_in(out).find { |m| m['id'] == 'root' }
+    cube = root['children'].find { |c| c['id'] == "i#{@scene[:cube].entityID}" }
+    assert_in_delta 7.0, cube['m'][12], 1e-4
+    assert_equal 5, defs_in(out).size
+  end
+
+  def test_large_definition_is_split_into_parts
+    big = @model.definitions.add('Büyük')
+    n = 0
+    200.times do |x|
+      160.times do |y|
+        big.entities.add_face([x, y, 0], [x + 1, y, 0], [x + 1, y + 1, 0], [x, y + 1, 0])
+        n += 1
+      end
+    end
+    @model.entities.add_instance(big, Geom::Transformation.new)
+    100.times { @sync.tick }
+    parts = defs_in(@server.take).select { |m| m['id'] == "d#{big.entityID}" }
+    assert_operator parts.size, :>=, 2, 'büyük tanım parçalara bölünmeli'
+    assert_equal [true], parts.map { |p| p['final'] }.uniq.last(1)
+    assert parts.last['final']
+    assert_equal n * 2, parts.sum { |p| p['meshes'].sum { |m| m['ic'] / 3 } }
+  end
+end

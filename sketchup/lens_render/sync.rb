@@ -1,0 +1,614 @@
+# frozen_string_literal: true
+#
+# Lens - canlı senkron denetleyicisi.
+#
+# Gözlemciler (observer) yalnızca "neyin kirlendiğini" not eder; asıl iş
+# zamanlayıcı adımında (tick) yapılır. Böylece:
+#   * Bir taşıma işlemi onlarca olay üretse bile tek mesaj gider.
+#   * İşlem (operation) ortasında yarım durum okunmaz.
+#   * SketchUp'ın arayüzü kilitlenmez: her adımın süre bütçesi var, büyük
+#     tanımlar birden çok adıma bölünerek dışa aktarılır.
+#
+# Dışa aktarılan her tanımın ikili çerçeveleri önbellekte tutulur. İkinci bir
+# görüntüleyici bağlandığında ya da sahne yeniden istendiğinde değişmemiş
+# tanımlar yeniden hesaplanmaz.
+
+require 'json'
+
+module LensRender
+  class Sync
+    PROTOCOL = 2
+    MAX_PENDING = 64 * 1024 * 1024 # istemci başına bekleyen veri sınırı
+
+    attr_reader :model, :stats
+
+    def initialize(server, logger: nil)
+      @server = server
+      @logger = logger
+      @model = nil
+      @xf_cache = {}        # inst_id => [matris, imza, örnek]
+      @def_cache = {}       # def_id => { frames:, child_defs:, tris: }
+      @dirty_defs = {}      # def_id => true (içerik değişti, yeniden gönderilecek)
+      @dirty_mats = {}      # mat entityID => Material
+      @pending_xf = {}      # inst_id => matris
+      @job_queue = []       # dışa aktarılacak def_id'ler
+      @job = nil            # şu an çalışan SceneExporter::DefJob
+      @camera_dirty = false
+      @tags_dirty = false
+      @resync_all = false
+      @attached = []        # [entities, observer] çiftleri
+      @observed = {}        # entities.object_id => true
+      @def_index = {}       # def_id => ComponentDefinition (hızlı arama)
+      @context = SceneExporter::EditContext.new # açık grup/bileşen yolu
+      @known_xf = ->(id) { (e = @xf_cache[id]) ? e[0] : nil }
+      @stats = { defs: 0, tris: 0, last_ms: 0 }
+
+      @entities_observer = EntitiesWatcher.new(self)
+      @definitions_observer = DefinitionsWatcher.new(self)
+      @materials_observer = MaterialsWatcher.new(self)
+      @view_observer = ViewWatcher.new(self)
+      @layers_observer = LayersWatcher.new(self)
+      @model_observer = ModelWatcher.new(self)
+
+      @server.on_open { |c| start_initial_sync(c) }
+      @server.on_message { |c, text| handle_client_message(c, text) }
+    end
+
+    def log(msg)
+      @logger&.call("[Lens] #{msg}")
+    end
+
+    # ------------------------------------------------------------------
+    # Modele bağlanma
+    # ------------------------------------------------------------------
+
+    def attach(model)
+      detach
+      return if model.nil?
+      @model = model
+      @xf_cache.clear
+      @def_cache.clear
+      @dirty_defs.clear
+      @pending_xf.clear
+      @job_queue.clear
+      @job = nil
+      @context.reset
+      refresh_context
+      attach_entities(model.entities)
+      @def_index.clear
+      model.definitions.each do |d|
+        next if image_def?(d)
+        @def_index[SceneExporter.def_id(d)] = d
+        attach_entities(d.entities)
+      end
+      model.definitions.add_observer(@definitions_observer)
+      model.materials.add_observer(@materials_observer)
+      model.layers.add_observer(@layers_observer)
+      model.add_observer(@model_observer)
+      model.active_view.add_observer(@view_observer) if model.respond_to?(:active_view) && model.active_view
+      log("modele bağlanıldı: #{model_title}")
+      @server.websocket_clients.each { |c| start_initial_sync(c) }
+    end
+
+    def detach
+      return unless @model
+      @attached.each do |ents, obs|
+        begin
+          ents.remove_observer(obs)
+        rescue StandardError
+          nil
+        end
+      end
+      @attached.clear
+      @observed.clear
+      safe { @model.definitions.remove_observer(@definitions_observer) }
+      safe { @model.materials.remove_observer(@materials_observer) }
+      safe { @model.layers.remove_observer(@layers_observer) }
+      safe { @model.remove_observer(@model_observer) }
+      safe { @model.active_view.remove_observer(@view_observer) }
+      @model = nil
+      @job = nil
+      @job_queue.clear
+      @def_cache.clear
+      @context.reset
+    end
+
+    def attach_entities(entities)
+      key = entities.object_id
+      return if @observed[key]
+      entities.add_observer(@entities_observer)
+      @attached << [entities, @entities_observer]
+      @observed[key] = true
+    end
+
+    def image_def?(defn)
+      defn.respond_to?(:image?) && defn.image?
+    end
+
+    def model_title
+      return '' unless @model
+      t = @model.respond_to?(:title) ? @model.title.to_s : ''
+      t.empty? ? 'Adsız' : t
+    end
+
+    def model_closed(model)
+      detach if model.equal?(@model)
+    end
+
+    # ------------------------------------------------------------------
+    # Gözlemcilerden gelen bildirimler
+    # ------------------------------------------------------------------
+
+    def mark_dirty(entities)
+      mark_def_dirty(SceneExporter.owner_id(entities))
+    end
+
+    def mark_def_dirty(id)
+      @dirty_defs[id] = true
+      invalidate(id)
+    end
+
+    def entity_modified(entities, entity)
+      if SceneExporter.instance?(entity)
+        id = SceneExporter.inst_id(entity)
+        cached = @xf_cache[id]
+        if cached && cached[1] == SceneExporter.instance_signature(entity)
+          update_instance_matrix(id, cached, instance_matrix(entity, entities), SceneExporter.owner_id(entities))
+          return
+        end
+      end
+      mark_dirty(entities)
+    end
+
+    # Kullanıcı bir grubun içine girdi / çıktı (ModelObserver ve her adımda).
+    def active_path_changed
+      refresh_context
+    end
+
+    # Bir örneğin gerçek yerel matrisi. Açık yoldaki örnekler SketchUp'ta birim
+    # görünür, onların matrisi düzenleme bağlamından gelir.
+    def instance_matrix(inst, entities)
+      refresh_context
+      id = SceneExporter.inst_id(inst)
+      @context.path_matrix(id) || SceneExporter.local_matrix(inst, @context.inverse_for(entities))
+    end
+
+    def definition_added(defn)
+      return if image_def?(defn)
+      @def_index[SceneExporter.def_id(defn)] = defn
+      attach_entities(defn.entities)
+    end
+
+    def material_changed(mat)
+      @dirty_mats[mat.entityID] = mat
+    end
+
+    def camera_changed
+      @camera_dirty = true
+    end
+
+    def tags_changed
+      @tags_dirty = true
+    end
+
+    def request_full_resync
+      @resync_all = true
+    end
+
+    # Geri al / yinele sonrası: bilinen tüm örnekleri tarayıp değişeni bul.
+    def rescan_instances
+      refresh_context
+      @xf_cache.each do |id, entry|
+        inst = entry[2]
+        next if inst.nil? || (inst.respond_to?(:valid?) && !inst.valid?)
+        parent = inst.parent
+        owner = parent.is_a?(Sketchup::ComponentDefinition) ? SceneExporter.def_id(parent) : SceneExporter::ROOT_ID
+        if SceneExporter.instance_signature(inst) != entry[1]
+          mark_def_dirty(owner)
+          next
+        end
+        next unless parent.respond_to?(:entities)
+        update_instance_matrix(id, entry, instance_matrix(inst, parent.entities), owner)
+      end
+    end
+
+    # Açık yol değiştiyse bağlamı yeniden kurar. Yoldan çıkan örnekler artık
+    # SketchUp'tan doğru okunabilir; önbellekteki değerle farklıysa düzeltilir.
+    def refresh_context
+      return unless @model
+      old = @context.update(@model, @known_xf)
+      return if old.nil?
+      left = old.reject { |inst| @context.path.any? { |p| p.equal?(inst) } }
+      left.each { |inst| recheck_instance(inst) }
+    end
+
+    # ------------------------------------------------------------------
+    # İstemciler
+    # ------------------------------------------------------------------
+
+    # Yeni bağlanan görüntüleyiciye tüm sahneyi parça parça yollar.
+    def start_initial_sync(client)
+      return unless @model
+      send_to(client, t: 'hello', protocol: PROTOCOL, model: model_title, units: 'm', up: 'z')
+      send_to(client, t: 'reset')
+      @model.materials.each { |m| send_to(client, SceneExporter.material_message(m)) }
+      send_to(client, SceneExporter.tags_message(@model))
+      d = client.data
+      d[:queue] = [SceneExporter::ROOT_ID]  # ilk gönderim sırası
+      d[:updates] = []                      # değişen tanımlar (öncelikli)
+      d[:seen] = { SceneExporter::ROOT_ID => true }
+      d[:started] = now
+      d[:sent_defs] = 0
+      d[:sent_tris] = 0
+      d[:initial] = true
+      d[:need_camera] = true
+    end
+
+    def handle_client_message(client, text)
+      msg = JSON.parse(text)
+      case msg['t']
+      when 'resync' then start_initial_sync(client)
+      when 'camera' then send_to(client, camera_payload) if @model
+      end
+    rescue JSON::ParserError
+      nil
+    end
+
+    # ------------------------------------------------------------------
+    # Zamanlayıcı adımı
+    # ------------------------------------------------------------------
+
+    def tick(budget_s = 0.020)
+      @server.poll(0.006)
+      refresh_context
+      return unless @model && !@server.websocket_clients.empty?
+
+      deadline = now + budget_s
+
+      if @resync_all
+        @resync_all = false
+        @dirty_defs.clear
+        @server.websocket_clients.each { |c| start_initial_sync(c) }
+      end
+
+      flush_materials
+      flush_tags
+      flush_dirty_defs
+      flush_xf
+      flush_camera
+      # Teslim et -> eksik tanımları dışa aktar -> tekrar teslim et; süre
+      # bitene ya da yapılacak iş kalmayana kadar.
+      loop do
+        deliver(deadline)
+        break if @job.nil? && @job_queue.empty?
+        run_jobs(deadline)
+        break if now > deadline
+      end
+      deliver(deadline)
+      @server.poll(0.006)
+    end
+
+    private
+
+    def now
+      Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    end
+
+    def epoch_ms
+      (Time.now.to_f * 1000).round
+    end
+
+    def safe
+      yield
+    rescue StandardError
+      nil
+    end
+
+    def same_matrix?(a, b)
+      return false if a.nil? || b.nil?
+      16.times { |k| return false if (a[k] - b[k]).abs > 1e-9 }
+      true
+    end
+
+    def send_to(client, hash)
+      @server.send_text(client, JSON.generate(hash))
+    end
+
+    def broadcast(hash)
+      @server.broadcast(JSON.generate(hash))
+    end
+
+    def invalidate(id)
+      @def_cache.delete(id)
+      @job = nil if @job && @job.id == id
+    end
+
+    def update_instance_matrix(id, entry, m, owner)
+      return if same_matrix?(entry[0], m)
+      entry[0] = m
+      @pending_xf[id] = m
+      @context.forget(id)
+      # Önbellekteki üst tanım artık eski matrisi taşıyor.
+      invalidate(owner)
+    end
+
+    def recheck_instance(inst)
+      return if inst.nil? || (inst.respond_to?(:valid?) && !inst.valid?)
+      id = SceneExporter.inst_id(inst)
+      entry = @xf_cache[id]
+      parent = inst.parent
+      return if entry.nil? || !parent.respond_to?(:entities)
+      owner = parent.is_a?(Sketchup::ComponentDefinition) ? SceneExporter.def_id(parent) : SceneExporter::ROOT_ID
+      update_instance_matrix(id, entry, instance_matrix(inst, parent.entities), owner)
+    end
+
+    def flush_materials
+      return if @dirty_mats.empty?
+      @dirty_mats.each_value do |mat|
+        next if mat.respond_to?(:valid?) && !mat.valid?
+        broadcast(SceneExporter.material_message(mat))
+      end
+      @dirty_mats.clear
+    end
+
+    # Etiket görünürlüğü yalnızca küçük bir harita olarak gider; geometri
+    # yeniden gönderilmez.
+    def flush_tags
+      return unless @tags_dirty
+      @tags_dirty = false
+      broadcast(SceneExporter.tags_message(@model))
+    end
+
+    # Değişen tanımları, onu daha önce almış her istemcinin öncelikli
+    # kuyruğuna koyar. Asıl dışa aktarma iş kuyruğunda yapılır.
+    def flush_dirty_defs
+      return if @dirty_defs.empty?
+      ids = @dirty_defs.keys
+      @dirty_defs.clear
+      ids.each do |id|
+        if entities_for(id).nil?
+          broadcast(t: 'undef', id: id)
+          next
+        end
+        @server.websocket_clients.each do |c|
+          d = c.data
+          next unless d[:seen] && d[:seen][id]
+          next if d[:queue]&.include?(id)
+          d[:updates] << id unless d[:updates].include?(id)
+        end
+      end
+    end
+
+    def flush_xf
+      return if @pending_xf.empty?
+      ts = epoch_ms
+      if @pending_xf.size == 1
+        id, m = @pending_xf.first
+        broadcast(t: 'xf', id: id, m: m, ts: ts)
+      else
+        broadcast(t: 'xfs', items: @pending_xf.map { |id, m| { id: id, m: m } }, ts: ts)
+      end
+      @pending_xf.clear
+    end
+
+    def flush_camera
+      return unless @camera_dirty
+      @camera_dirty = false
+      broadcast(camera_payload)
+    end
+
+    def camera_payload
+      msg = SceneExporter.camera_message(@model.active_view)
+      msg[:ts] = epoch_ms
+      msg
+    end
+
+    # Önbellekte hazır olan tanımları istemcilere yollar; hazır olmayanlar
+    # için iş kuyruğuna istek bırakır.
+    def deliver(deadline)
+      @server.websocket_clients.each do |c|
+        d = c.data
+        next if d[:queue].nil?
+        if d[:need_camera]
+          send_to(c, camera_payload)
+          d[:need_camera] = false
+        end
+        [d[:updates], d[:queue]].each do |q|
+          until q.empty?
+            break if c.pending_bytes > MAX_PENDING
+            id = q.first
+            entry = @def_cache[id]
+            if entry.nil?
+              if entities_for(id).nil?
+                q.shift
+                next
+              end
+              request_job(id, q.equal?(d[:updates]))
+              break
+            end
+            q.shift
+            entry[:frames].each { |f| @server.send_binary(c, f) }
+            d[:sent_defs] += 1
+            d[:sent_tris] += entry[:tris]
+            enqueue_unseen(c, entry[:child_defs])
+            break if now > deadline
+          end
+        end
+        finish_initial(c) if d[:initial] && d[:queue].empty? && d[:updates].empty?
+      end
+    end
+
+    def finish_initial(client)
+      d = client.data
+      d[:initial] = false
+      ms = ((now - d[:started]) * 1000).round
+      send_to(client, t: 'ready', defs: d[:sent_defs], tris: d[:sent_tris], ms: ms)
+      @stats = { defs: d[:sent_defs], tris: d[:sent_tris], last_ms: ms }
+      log("ilk gönderim bitti: #{d[:sent_defs]} tanım, #{d[:sent_tris]} üçgen, #{ms} ms")
+    end
+
+    def enqueue_unseen(client, defs)
+      d = client.data
+      defs.each do |defn|
+        id = SceneExporter.def_id(defn)
+        next if d[:seen][id]
+        d[:seen][id] = true
+        # İlk gönderim bittiyse yeni tanım (ör. yeni eklenen bileşen) öncelikli gider.
+        (d[:initial] ? d[:queue] : d[:updates]) << id
+      end
+    end
+
+    def request_job(id, urgent)
+      return if (@job && @job.id == id) || @def_cache.key?(id)
+      if @job_queue.include?(id)
+        return unless urgent
+        @job_queue.delete(id)
+      end
+      urgent ? @job_queue.unshift(id) : @job_queue.push(id)
+    end
+
+    def run_jobs(deadline)
+      while now < deadline
+        if @job.nil?
+          id = @job_queue.shift
+          return if id.nil?
+          next if @def_cache.key?(id)
+          ents = entities_for(id)
+          next if ents.nil?
+          @job = SceneExporter::DefJob.new(@model, id, ents, @xf_cache, @context)
+        end
+        job = @job
+        finished = job.step(deadline)
+        # step sırasında iş iptal edilmiş olabilir (invalidate).
+        next unless finished && @job.equal?(job)
+        @def_cache[job.id] = { frames: job.frames, child_defs: job.child_defs, tris: job.tris }
+        @job = nil
+      end
+    end
+
+    def entities_for(id)
+      return @model.entities if id == SceneExporter::ROOT_ID
+      defn = @def_index[id]
+      return nil if defn.nil? || (defn.respond_to?(:valid?) && !defn.valid?)
+      defn.entities
+    end
+  end
+
+  # ----------------------------------------------------------------------
+  # Gözlemciler. Hepsi yalnızca Sync'e haber verir; hata asla SketchUp'a sızmaz.
+  # ----------------------------------------------------------------------
+
+  module Guarded
+    def guard
+      yield
+    rescue StandardError => e
+      @sync.log("gözlemci hatası: #{e.class}: #{e.message}")
+    end
+  end
+
+  class EntitiesWatcher < Sketchup::EntitiesObserver
+    include Guarded
+    def initialize(sync)
+      super()
+      @sync = sync
+    end
+
+    def onElementAdded(entities, _entity)
+      guard { @sync.mark_dirty(entities) }
+    end
+
+    def onElementModified(entities, entity)
+      guard { @sync.entity_modified(entities, entity) }
+    end
+
+    def onElementRemoved(entities, _entity_id)
+      guard { @sync.mark_dirty(entities) }
+    end
+
+    def onEraseEntities(entities)
+      guard { @sync.mark_dirty(entities) }
+    end
+  end
+
+  class DefinitionsWatcher < Sketchup::DefinitionsObserver
+    include Guarded
+    def initialize(sync)
+      super()
+      @sync = sync
+    end
+
+    def onComponentAdded(_definitions, definition)
+      guard { @sync.definition_added(definition) }
+    end
+  end
+
+  class MaterialsWatcher < Sketchup::MaterialsObserver
+    include Guarded
+    def initialize(sync)
+      super()
+      @sync = sync
+    end
+
+    def onMaterialAdd(_materials, material)
+      guard { @sync.material_changed(material) }
+    end
+
+    def onMaterialChange(_materials, material)
+      guard { @sync.material_changed(material) }
+    end
+  end
+
+  class ViewWatcher < Sketchup::ViewObserver
+    include Guarded
+    def initialize(sync)
+      super()
+      @sync = sync
+    end
+
+    def onViewChanged(_view)
+      guard { @sync.camera_changed }
+    end
+  end
+
+  class ModelWatcher < Sketchup::ModelObserver
+    include Guarded
+    def initialize(sync)
+      super()
+      @sync = sync
+    end
+
+    def onTransactionUndo(_model)
+      guard { @sync.rescan_instances }
+    end
+
+    def onTransactionRedo(_model)
+      guard { @sync.rescan_instances }
+    end
+
+    def onActivePathChanged(_model)
+      guard { @sync.active_path_changed }
+    end
+
+    def onDeleteModel(model)
+      guard { @sync.model_closed(model) }
+    end
+  end
+
+  # Etiket (katman) ve etiket klasörü değişimleri: yalnızca görünürlük haritası
+  # yeniden gönderilir, geometri değil.
+  class LayersWatcher < Sketchup::LayersObserver
+    include Guarded
+    def initialize(sync)
+      super()
+      @sync = sync
+    end
+
+    %i[onLayerAdded onLayerChanged onLayerRemoved onCurrentLayerChanged].each do |name|
+      define_method(name) { |*_args| guard { @sync.tags_changed } }
+    end
+
+    %i[onLayerFolderAdded onLayerFolderChanged onLayerFolderRemoved].each do |name|
+      define_method(name) { |*_args| guard { @sync.tags_changed } }
+    end
+  end
+end

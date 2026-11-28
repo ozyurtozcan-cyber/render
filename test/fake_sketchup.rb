@@ -1,0 +1,487 @@
+# frozen_string_literal: true
+#
+# SketchUp olmadan test için en küçük sahte SketchUp Ruby API'si.
+# Yalnızca Lens'in kullandığı yöntemleri taklit eder.
+
+module Sketchup
+  class << self
+    attr_accessor :fake_model
+  end
+
+  class EntitiesObserver; end
+  class DefinitionsObserver; end
+  class MaterialsObserver; end
+  class ViewObserver; end
+  class LayersObserver; end
+  class ModelObserver; end
+  class AppObserver; end
+
+  module Observable
+    def observers
+      @observers ||= []
+    end
+
+    def add_observer(o)
+      observers << o unless observers.include?(o)
+      true
+    end
+
+    def remove_observer(o)
+      observers.delete(o)
+      true
+    end
+
+    def notify(name, *args)
+      observers.each { |o| o.public_send(name, *args) if o.respond_to?(name) }
+    end
+  end
+
+  class Entity
+    @@next_id = 100
+    attr_reader :entityID
+
+    def initialize
+      @entityID = (@@next_id += 1)
+      @valid = true
+    end
+
+    def valid?
+      @valid
+    end
+
+    def erase!
+      @valid = false
+    end
+  end
+
+  class Layer < Entity
+    attr_accessor :visible, :folder
+
+    def initialize
+      super
+      @visible = true
+      @folder = nil
+    end
+
+    def visible?
+      @visible
+    end
+  end
+
+  DEFAULT_LAYER = Layer.new
+
+  class Color
+    attr_reader :red, :green, :blue
+
+    def initialize(r, g, b)
+      @red = r
+      @green = g
+      @blue = b
+    end
+  end
+
+  class Material < Entity
+    attr_accessor :color, :alpha, :name
+
+    def initialize(name, rgb, alpha = 1.0)
+      super()
+      @name = name
+      @color = Color.new(*rgb)
+      @alpha = alpha
+    end
+
+    def display_name
+      @name
+    end
+
+    def texture
+      nil
+    end
+  end
+
+  class Drawingelement < Entity
+    attr_accessor :material, :hidden, :layer, :parent
+
+    # SketchUp, kullanıcı bir grubun içindeyken açık yoldaki HER tanımın
+    # öğelerini o tanıma kadar birikmiş dönüşümle (dünya koordinatında) verir
+    # (gerçek SketchUp 2027'de ölçüldü). Bu yardımcı o davranışı taklit eder.
+    def active_context_transform
+      model = Sketchup.fake_model
+      return nil if model.nil? || model.active_path.nil? || model.active_path.empty?
+      tr = Geom::Transformation.new
+      model.active_path.each do |inst|
+        tr = tr * inst.local_transformation
+        return tr if inst.definition.equal?(@parent)
+      end
+      nil
+    end
+
+    def on_active_path?
+      model = Sketchup.fake_model
+      !model.nil? && !model.active_path.nil? && model.active_path.any? { |i| i.equal?(self) }
+    end
+
+    def initialize
+      super
+      @hidden = false
+      @layer = DEFAULT_LAYER
+    end
+
+    def hidden?
+      @hidden
+    end
+  end
+
+  class PolygonMesh
+    attr_reader :points, :polygons
+
+    def initialize(points)
+      @points = points
+      @polygons = (1...(points.length - 1)).map { |k| [1, k + 1, -(k + 2)] }
+    end
+
+    def transform!(tr)
+      @points = @points.map { |p| p.transform(tr) }
+      self
+    end
+  end
+
+  class Face < Drawingelement
+    attr_accessor :back_material
+
+    def initialize(points)
+      super()
+      @points = points.map { |p| Geom::Point3d.new(*p) }
+    end
+
+    def mesh(_flags = 0)
+      tr = active_context_transform
+      PolygonMesh.new(tr ? @points.map { |p| p.transform(tr) } : @points)
+    end
+
+    def normal
+      a, b, c = @points
+      u = [b.x - a.x, b.y - a.y, b.z - a.z]
+      v = [c.x - a.x, c.y - a.y, c.z - a.z]
+      n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+      l = Math.sqrt(n.sum { |x| x * x })
+      v = Geom::Vector3d.new(*n.map { |x| x / l })
+      tr = active_context_transform
+      tr ? v.transform(tr).normalize : v
+    end
+  end
+
+  class ComponentInstance < Drawingelement
+    attr_accessor :definition
+    attr_writer :transformation
+
+    def initialize(definition, transformation)
+      super()
+      @definition = definition
+      @transformation = transformation
+    end
+
+    # Açık yoldaki örnek kendini birim matrisle gösterir (SketchUp davranışı).
+    def transformation
+      return Geom::Transformation.new if on_active_path?
+      tr = active_context_transform
+      tr ? tr * @transformation : @transformation
+    end
+
+    def local_transformation
+      @transformation
+    end
+  end
+
+  class Group < ComponentInstance; end
+
+  class Entities
+    include Observable
+    include Enumerable
+    attr_reader :parent
+
+    def initialize(parent)
+      @parent = parent
+      @items = []
+    end
+
+    def each(&blk)
+      @items.each(&blk)
+    end
+
+    def add(e)
+      e.parent = @parent
+      @items << e
+      notify(:onElementAdded, self, e)
+      e
+    end
+
+    def add_face(*pts)
+      add(Face.new(pts))
+    end
+
+    def add_instance(defn, tr)
+      add(ComponentInstance.new(defn, tr))
+    end
+
+    def add_group_of(defn, tr)
+      add(Group.new(defn, tr))
+    end
+
+    def modified(e)
+      notify(:onElementModified, self, e)
+    end
+
+    def remove(e)
+      @items.delete(e)
+      e.erase!
+      notify(:onElementRemoved, self, e.entityID)
+    end
+
+    # Kutu: orijinde, (sx, sy, sz) inç boyutunda 6 yüz.
+    def add_box(sx, sy, sz)
+      x = sx
+      y = sy
+      z = sz
+      add_face([0, 0, 0], [0, y, 0], [x, y, 0], [x, 0, 0])
+      add_face([0, 0, z], [x, 0, z], [x, y, z], [0, y, z])
+      add_face([0, 0, 0], [x, 0, 0], [x, 0, z], [0, 0, z])
+      add_face([0, y, 0], [0, y, z], [x, y, z], [x, y, 0])
+      add_face([0, 0, 0], [0, 0, z], [0, y, z], [0, y, 0])
+      add_face([x, 0, 0], [x, y, 0], [x, y, z], [x, 0, z])
+    end
+  end
+
+  class ComponentDefinition < Entity
+    attr_reader :entities, :name
+
+    def initialize(name)
+      super()
+      @name = name
+      @entities = Entities.new(self)
+    end
+
+    def image?
+      false
+    end
+  end
+
+  class Definitions
+    include Observable
+    include Enumerable
+
+    def initialize
+      @items = []
+    end
+
+    def each(&blk)
+      @items.each(&blk)
+    end
+
+    def add(name)
+      d = ComponentDefinition.new(name)
+      @items << d
+      notify(:onComponentAdded, self, d)
+      d
+    end
+  end
+
+  class Materials
+    include Observable
+    include Enumerable
+
+    def initialize
+      @items = []
+    end
+
+    def each(&blk)
+      @items.each(&blk)
+    end
+
+    def add(name, rgb, alpha = 1.0)
+      m = Material.new(name, rgb, alpha)
+      @items << m
+      notify(:onMaterialAdd, self, m)
+      m
+    end
+
+    def changed(m)
+      notify(:onMaterialChange, self, m)
+    end
+  end
+
+  class Layers
+    include Observable
+    include Enumerable
+
+    def initialize
+      @items = [DEFAULT_LAYER]
+    end
+
+    def each(&blk)
+      @items.each(&blk)
+    end
+
+    def add(_name)
+      l = Layer.new
+      @items << l
+      notify(:onLayerAdded, self, l)
+      l
+    end
+
+    def changed(layer)
+      notify(:onLayerChanged, self, layer)
+    end
+  end
+
+  class Camera
+    attr_accessor :eye, :target, :up, :fov, :perspective, :height
+
+    def initialize(eye, target, up, fov = 35.0)
+      @eye = Geom::Point3d.new(*eye)
+      @target = Geom::Point3d.new(*target)
+      @up = Geom::Vector3d.new(*up)
+      @fov = fov
+      @perspective = true
+      @height = 400.0
+    end
+
+    def perspective?
+      @perspective
+    end
+  end
+
+  class View
+    include Observable
+    attr_accessor :camera
+
+    def initialize
+      @camera = Camera.new([400, -500, 300], [0, 0, 20], [0, 0, 1])
+    end
+
+    def changed
+      notify(:onViewChanged, self)
+    end
+  end
+
+  class Model
+    include Observable
+    attr_reader :entities, :definitions, :materials, :layers, :active_view, :title
+    attr_accessor :active_path
+
+    # Kullanıcı bir grubun içine girdiğinde SketchUp'ın yaptığı gibi.
+    def active_entities
+      @active_path.nil? || @active_path.empty? ? @entities : @active_path.last.definition.entities
+    end
+
+    def edit_transform
+      tr = Geom::Transformation.new
+      (@active_path || []).each { |i| tr = tr * i.local_transformation }
+      tr
+    end
+
+    def initialize(title)
+      Sketchup.fake_model = self
+      @active_path = nil
+      @title = title
+      @entities = Entities.new(self)
+      @definitions = Definitions.new
+      @materials = Materials.new
+      @layers = Layers.new
+      @active_view = View.new
+    end
+  end
+end
+
+module Geom
+  class Point3d
+    attr_reader :x, :y, :z
+
+    def initialize(x, y, z)
+      @x = x.to_f
+      @y = y.to_f
+      @z = z.to_f
+    end
+  end
+
+  class Point3d
+    def transform(tr)
+      a = tr.to_a
+      Point3d.new(a[0] * x + a[4] * y + a[8] * z + a[12],
+                  a[1] * x + a[5] * y + a[9] * z + a[13],
+                  a[2] * x + a[6] * y + a[10] * z + a[14])
+    end
+  end
+
+  class Vector3d < Point3d
+    def transform(tr)
+      a = tr.to_a
+      Vector3d.new(a[0] * x + a[4] * y + a[8] * z,
+                   a[1] * x + a[5] * y + a[9] * z,
+                   a[2] * x + a[6] * y + a[10] * z)
+    end
+
+    def normalize
+      l = Math.sqrt(x * x + y * y + z * z)
+      Vector3d.new(x / l, y / l, z / l)
+    end
+  end
+
+  class Transformation
+    def initialize(arr = nil)
+      @a = arr || [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1].map(&:to_f)
+    end
+
+    def self.translation(x, y, z)
+      new([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1].map(&:to_f))
+    end
+
+    # Z ekseni etrafında döndürme + öteleme (inç).
+    def self.rotz_translation(angle, x, y, z)
+      c = Math.cos(angle)
+      s = Math.sin(angle)
+      new([c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, x, y, z, 1].map(&:to_f))
+    end
+
+    def to_a
+      @a.dup
+    end
+
+    # Sütun öncelikli 4x4 çarpım: self * other
+    def *(other)
+      a = @a
+      b = other.to_a
+      r = Array.new(16, 0.0)
+      4.times do |c|
+        4.times do |row|
+          r[c * 4 + row] = (0..3).sum { |k| a[k * 4 + row] * b[c * 4 + k] }
+        end
+      end
+      Transformation.new(r)
+    end
+
+    # Afin dönüşümün tersi.
+    def inverse
+      a = @a
+      m = [[a[0], a[4], a[8]], [a[1], a[5], a[9]], [a[2], a[6], a[10]]]
+      det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) -
+            m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) +
+            m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
+      inv = Array.new(3) { Array.new(3, 0.0) }
+      3.times do |i|
+        3.times do |j|
+          r = [0, 1, 2] - [j]
+          c = [0, 1, 2] - [i]
+          minor = m[r[0]][c[0]] * m[r[1]][c[1]] - m[r[0]][c[1]] * m[r[1]][c[0]]
+          inv[i][j] = ((i + j).even? ? 1 : -1) * minor / det
+        end
+      end
+      t = [a[12], a[13], a[14]]
+      it = (0..2).map { |i| -(0..2).sum { |k| inv[i][k] * t[k] } }
+      Transformation.new([inv[0][0], inv[1][0], inv[2][0], 0,
+                          inv[0][1], inv[1][1], inv[2][1], 0,
+                          inv[0][2], inv[1][2], inv[2][2], 0,
+                          it[0], it[1], it[2], 1].map(&:to_f))
+    end
+  end
+end

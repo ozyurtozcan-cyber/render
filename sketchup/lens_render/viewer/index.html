@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lens · Canlı Render</title>
+  <style>
+    :root {
+      --panel: rgba(18, 20, 24, 0.78);
+      --text: #e9ecef;
+      --muted: #9aa3ad;
+      --ok: #3ecf8e;
+      --warn: #f5b942;
+      --bad: #ef5d5d;
+      --accent: #5aa9ff;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #1b1e23; color: var(--text);
+      font: 13px/1.4 "Segoe UI", system-ui, -apple-system, sans-serif; }
+    #view { position: fixed; inset: 0; display: block; width: 100%; height: 100%; }
+    .panel { position: fixed; background: var(--panel); backdrop-filter: blur(8px);
+      border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 10px 12px; }
+    #hud { top: 12px; left: 12px; min-width: 230px; }
+    #hud h1 { margin: 0 0 6px; font-size: 14px; font-weight: 600; letter-spacing: .2px; }
+    #hud h1 span { color: var(--muted); font-weight: 400; }
+    .row { display: flex; justify-content: space-between; gap: 16px; color: var(--muted); }
+    .row b { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; }
+    #status { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+    #status i { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); display: inline-block; }
+    #status.ok i { background: var(--ok); }
+    #status.bad i { background: var(--bad); }
+    #controls { top: 12px; right: 12px; display: flex; flex-direction: column; gap: 6px; }
+    #controls label { display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; }
+    #controls button { background: rgba(255,255,255,0.08); color: var(--text); border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 6px; padding: 5px 10px; cursor: pointer; font: inherit; }
+    #controls button:hover { background: rgba(255,255,255,0.14); }
+    #flash { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); opacity: 0;
+      transition: opacity .25s; pointer-events: none; }
+    #flash.on { opacity: 1; }
+    #progress { height: 3px; background: rgba(255,255,255,0.08); border-radius: 2px; margin-top: 8px; overflow: hidden; }
+    #progress div { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+    @media (max-width: 600px) { #controls { top: auto; bottom: 12px; } }
+  </style>
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.min.js" } }
+  </script>
+</head>
+<body>
+  <canvas id="view"></canvas>
+
+  <div id="hud" class="panel">
+    <h1>Lens <span>canlı render</span></h1>
+    <div id="status"><i></i><span id="status-text">Bağlanıyor…</span></div>
+    <div class="row">Model <b id="s-model">-</b></div>
+    <div class="row">Tanım / örnek <b id="s-objects">0 / 0</b></div>
+    <div class="row">Üçgen <b id="s-tris">0</b></div>
+    <div class="row">Gecikme <b id="s-latency">-</b></div>
+    <div class="row">Kare hızı <b id="s-fps">-</b></div>
+    <div id="progress"><div></div></div>
+  </div>
+
+  <div id="controls" class="panel">
+    <label><input type="checkbox" id="c-follow" checked> SketchUp kamerasını izle</label>
+    <label><input type="checkbox" id="c-shadows" checked> Gölgeler</label>
+    <label><input type="checkbox" id="c-ground" checked> Zemin</label>
+    <button id="b-fit">Görünüme sığdır</button>
+    <button id="b-resync">Sahneyi yeniden al</button>
+  </div>
+
+  <div id="flash" class="panel"></div>
+
+  <script type="module" src="./viewer.js"></script>
+</body>
+</html>

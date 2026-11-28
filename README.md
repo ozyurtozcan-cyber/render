@@ -1,0 +1,64 @@
+# Lens: SketchUp için canlı render (teknik deneme)
+
+SketchUp'ta yaptığınız her değişiklik ayrı bir render penceresinde anında görünür.
+Bu sürüm bir **teknik deneme**: amacı, SketchUp 2027'den değişiklikleri yakalayıp
+yerel bağlantıyla gecikmesiz aktarmanın çalıştığını göstermek.
+
+## Kurulum (SketchUp 2027, Windows)
+
+1. `lens_render_0.2.1.rbz` dosyasını alın (ya da `python tools/paketle.py` ile üretin).
+2. SketchUp > **Uzantılar > Extension Manager > Install Extension** ile .rbz'yi seçin.
+3. Bir model açın, **Uzantılar > Lens > Canlı görüntüleyiciyi tarayıcıda aç**.
+4. Tarayıcı penceresini SketchUp'ın yanına koyun. Bir grubu taşıyın: render
+   penceresinde aynı anda taşınır. SketchUp kamerasını döndürün: render kamerası izler.
+
+Menüdeki diğer seçenekler: SketchUp içinde ayrı pencerede açma, sahneyi yeniden
+gönderme, durum (port, bağlı pencere, ilk gönderim süresi), sunucuyu durdurma.
+
+> İpucu (dizüstü): Windows **Ayarlar > Sistem > Ekran > Grafik** bölümünden tarayıcıyı
+> "Yüksek performans" (RTX) olarak ayarlayın; yoksa tarayıcı dahili Intel GPU'yu kullanabilir.
+
+## Nasıl çalışıyor
+
+```
+SketchUp 2027 (Ruby eklentisi)                     Render penceresi
+┌─────────────────────────────┐   WebSocket    ┌──────────────────────────┐
+│ Observer'lar → "kirli" liste │  127.0.0.1    │ Sahne ağacı (tanım/örnek)│
+│ 30 ms zamanlayıcı → dışa aktar├──────────────►│ PBR ışık, gölge, ortam    │
+│ HTTP + WebSocket sunucusu    │◄──────────────┤ Kamera izleme             │
+└─────────────────────────────┘   JSON mesaj   └──────────────────────────┘
+```
+
+- **Eklenti** (`sketchup/lens_render/`): `EntitiesObserver`, `DefinitionsObserver`,
+  `MaterialsObserver`, `ViewObserver`, `LayersObserver`, `ModelObserver` değişiklikleri
+  yakalar. Bir grup yalnızca taşındıysa 16 sayılık matrisi gider; içi değiştiyse yalnızca
+  o tanım yeniden gönderilir. Aynı bileşenin 500 kopyası tek geometri olarak gider.
+  Büyük tanımlar parça parça dışa aktarılır, SketchUp arayüzü kilitlenmez. Geometri ikili
+  biçimde gider ve önbelleklenir. Sunucu yalnızca 127.0.0.1'i dinler, başka sitelerden
+  gelen bağlantıları reddeder.
+- **Görüntüleyici** (`sketchup/lens_render/viewer/`): three.js (WebGL) ile, eklentinin
+  kendi sunucusundan açılır; kurulacak ayrı program yok, internet gerekmez.
+- **Protokol**: [docs/protokol.md](docs/protokol.md). Motordan bağımsız.
+
+### Neden deneme için UE5 değil de hafif görüntüleyici?
+
+Mimari belge MVP için UE5 öneriyor ve bu karar geçerli. Ancak bu denemenin sorusu
+"SketchUp tarafı değişikliği anında ve doğru yakalayıp aktarabiliyor mu?". Bunun için
+UE5 projesi, C++ eklentisi ve paketleme haftalar alırdı ve Özcan'ın denemesi için
+gigabaytlık kurulum gerekirdi. Bu görüntüleyici tek .rbz ile çalışıyor. Protokol motordan
+bağımsız olduğu için sonraki adımda UE5 istemcisi aynı mesajları okuyacak; SketchUp
+tarafındaki kodun tamamı korunuyor.
+
+## Testler (SketchUp olmadan)
+
+```
+ruby -Itest test/sync_test.rb        # senkron mantığı, sahte SketchUp API'siyle
+ruby -Itest test/ws_server_test.rb   # WebSocket/HTTP sunucusu (Node 22 gerekir)
+ruby test/demo_server.rb             # demo: küp sürekli döner, renk değişir
+node test/viewer_e2e.js              # demo açıkken tarayıcı testi (Playwright)
+```
+
+## Bilinen sınırlar
+
+Doku ve resim yok (ortalama renk), yumuşak kenarlar düz gölgeli. Ayrıntı:
+[docs/protokol.md](docs/protokol.md#bilinen-sınırlar-deneme-sürümü).
