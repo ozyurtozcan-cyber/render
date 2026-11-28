@@ -148,13 +148,14 @@ const port = process.env.LENS_PORT || 8765;
     sketchupIzleme: window.lens.env.settings.follow,
     aracKapandi: !window.lens.north.placing,
     surukleme: window.lens.controls.enabled,
+    rozet: window.lens.env.settings.northBadge && window.lens.north.badge.visible,
+    rozetAcisi: +(-window.lens.north.badge.rotation.z * 180 / Math.PI).toFixed(1),
+    rozetKutusu: document.getElementById('e-northBadge').checked,
   }));
   result.kuzey_elle.pusulaGorunur = pusulaGorunur;
   if (process.env.SHOT_NORTH) {
-    await page.click('#e-compass');
-    await page.waitForTimeout(800);
-    await page.screenshot({ path: path.join(out, 'kuzey.png') });
-    await page.click('#e-compass');
+    await page.waitForTimeout(3000); // pusula kaybolsun, yalnız rozet kalsın
+    await page.screenshot({ path: path.join(out, 'kuzey-rozet.png') });
   }
 
   // --- Varsayılana dön: tek tuşla her şey ilk hâline ---

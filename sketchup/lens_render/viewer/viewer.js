@@ -347,7 +347,7 @@ function updateBounds() {
   const radius = Math.max(size.length() / 2, 1);
 
   // Güneş gölgesi sahneyi tam kapsasın; zemin modelin en altında.
-  env.setBounds(center, radius, box.min.z);
+  env.setBounds(center, radius, box.min.z, box);
   perspCamera.far = Math.max(FAR, radius * 50);
   perspCamera.updateProjectionMatrix();
   orthoCamera.near = -radius * 50;

@@ -29,6 +29,7 @@ export const DEFAULTS = Object.freeze({
   lon: 28.98,
   tz: 3,
   north: 0,            // kuzey: yeşil eksenden saat yönünde derece
+  northBadge: false,   // modelin yanında kalıcı kuzey rozeti
   sunPower: 1,
   sky: 'fiziksel',     // fiziksel | hdri | renk
   skyPower: 1,
@@ -583,7 +584,8 @@ export class Environment {
 
   // --- Sahne sınırları (gölge kamerası ve zemin) ---------------------------
 
-  setBounds(center, radius, minZ) {
+  setBounds(center, radius, minZ, box = null) {
+    this.box = box ? box.clone() : null;
     this.center.copy(center);
     this.radius = radius;
     this.groundZ = minZ;
