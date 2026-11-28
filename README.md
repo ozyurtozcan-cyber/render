@@ -16,19 +16,20 @@ yerel bağlantıyla gecikmesiz aktarmanın çalıştığını göstermek.
 kaydırır, tekerlek imlecin olduğu yere yakınlaştırır, çift orta tık o noktayı ortaya getirir,
 Shift + Z tümünü gösterir. Ek olarak sol tuşa basılı tutup sürükleyince de kaydırır (pan).
 
-### Üst çubuk ve modüller
+### Üst çubuk ve modüller (Ada tasarımı)
 
-Görüntü tüm pencereyi doldurur. Üstte her zaman görünen bir çubuk var; düğmeye basılan
-modülün paneli sağ altta açılır (aynı düğmeye yeniden basınca kapanır):
+Görüntü tüm pencereyi doldurur. Üstte ortada yüzen bir çubuk var; düğmeler yalnız ikondur, adı
+fare üstüne gelince çıkar. Düğmeye basılan modülün paneli sağ altta açılır (yeniden basınca kapanır):
 
-- **Görünüm:** SketchUp kamerasını izle, aynı kadraj, gölgeler, zemin, görünüme sığdır.
+- **Ortam:** aşağıda.
 - **Sahne:** SketchUp sahneleri listelenir; tıklayınca SketchUp o sahneye geçer. "Sahne ekle"
   SketchUp'a gerçek bir sahne ekler (Lens'te kamera elle gezdirildiyse o bakışla); .skp ile kaydedilir.
-- **Ortam:** aşağıda.
-- **Gruplar (Lens grupları):** Lens'in sahneye kattığı öğeler türlerine göre: Yardımcılar (zemin,
-  kuzey rozeti, pusula, gölgeler), Hava efektleri (yağmur damlaları, kar taneleri). Grup başlığı
-  topluca açar/kapatır. Aydınlatma ve Kütüphane grupları o modüller gelince dolacak.
-- **Bilgi:** model, nesne/üçgen sayısı, gecikme, güneş.
+- **Lens grupları:** Lens'in sahneye kattığı öğeler türlerine göre: Yardımcılar (zemin, kuzey
+  rozeti, pusula, gölgeler), Hava efektleri (yağmur damlaları, kar taneleri). Grup başlığı topluca
+  açar/kapatır. Aydınlatma ve Kütüphane grupları o modüller gelince dolacak.
+- Malzeme, Kütüphane, Aydınlatma, Cephe kaplama, Görsel / Video: yakında (soluk).
+- Sağda: bağlantı noktası ve kare hızı, **göz** (SketchUp kamerasını izle), **dişli** (Ayarlar:
+  koyu/açık tema, kamera ve görünüm seçenekleri, model bilgisi). Tema tarayıcıda hatırlanır.
 
 ### Ortam paneli
 

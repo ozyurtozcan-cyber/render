@@ -5,6 +5,18 @@ import { CITIES, PRESETS, DEFAULTS, daysInMonth, fmtHour } from './environment.j
 const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
 const DIRS = ['K', 'KD', 'D', 'GD', 'G', 'GB', 'B', 'KB'];
 
+// Hazır ayar düğmelerindeki küçük gökyüzü önizlemesi.
+const SWATCH = {
+  sabah: 'linear-gradient(#C9B9C9,#F1D2B0)',
+  ogle: 'linear-gradient(#5F86B8,#BFD3E6)',
+  gunbatimi: 'linear-gradient(#B98AA6,#F2B27E)',
+  gece: 'radial-gradient(circle at 30% 40%,#fff 1px,transparent 1.5px) 0 0/9px 9px,linear-gradient(#070B1F,#1A2140)',
+  bulutlu: 'linear-gradient(#A9AFB8,#D3D6DA)',
+  yagmurlu: 'repeating-linear-gradient(105deg,transparent 0 5px,rgba(255,255,255,.35) 5px 6px),linear-gradient(#7D8692,#B5BCC4)',
+  karli: 'radial-gradient(circle,#fff 1.2px,transparent 1.6px) 0 0/8px 8px,linear-gradient(#C3CAD3,#EEF1F4)',
+  sisli: 'linear-gradient(#C8CCD2,#DDE0E3 60%,#B9BEC5)',
+};
+
 const $ = (id) => document.getElementById(id);
 const pct = (v) => `%${Math.round(v * 100)}`;
 const times = (v) => `${v.toFixed(2)}×`;
@@ -18,12 +30,23 @@ const SLIDERS = {
 };
 const CHECKS = ['follow', 'hdriSun', 'snowCover', 'autoExp', 'northBadge'];
 
+/** Kaydırıcının dolu kısmı (Ada tasarımı: turuncu gradyan). */
+export function paintRange(el) {
+  const min = Number(el.min || 0);
+  const max = Number(el.max || 100);
+  const v = max > min ? ((Number(el.value) - min) / (max - min)) * 100 : 0;
+  el.style.setProperty('--v', `${Math.max(0, Math.min(100, v)).toFixed(1)}%`);
+}
+
 export function initEnvPanel(env, north) {
   // Hazır ayar düğmeleri
   const pbox = $('presets');
   for (const [key, p] of Object.entries(PRESETS)) {
     const b = document.createElement('button');
-    b.textContent = p.label;
+    b.className = 'pr';
+    const sw = document.createElement('i');
+    sw.style.background = SWATCH[key] || '#888';
+    b.append(sw, p.label);
     b.dataset.preset = key;
     b.addEventListener('click', () => { stopPlay(); env.applyPreset(key); });
     pbox.appendChild(b);
@@ -138,6 +161,7 @@ export function initEnvPanel(env, north) {
     for (const [key, f] of Object.entries(SLIDERS)) {
       const el = $(`e-${key}`);
       if (document.activeElement !== el) el.value = vals[key];
+      paintRange(el);
       const out = $(`v-${key}`);
       if (out) out.textContent = f ? f(vals[key]) : fmtHour(vals[key]);
     }

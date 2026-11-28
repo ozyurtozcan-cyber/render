@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import { Environment, patchMaterial, cleanSettings } from './environment.js';
-import { initEnvPanel } from './env_panel.js';
+import { initEnvPanel, paintRange } from './env_panel.js';
 import { NorthTool } from './north_tool.js';
 import { initScenes, initGroups } from './modules.js';
 import { initNavigation } from './navigation.js';
@@ -440,7 +440,7 @@ function updateStats() {
   let instances = 0;
   for (const s of instNodes.values()) instances += s.size;
   $('s-model').textContent = modelName;
-  $('s-model-bar').textContent = modelName && modelName !== '-' ? `· ${modelName}` : '';
+  $('s-model-bar').textContent = modelName && modelName !== '-' ? modelName : '';
   $('s-objects').textContent = `${fmt(defs.size)} / ${fmt(instances)}`;
   $('s-tris').textContent = fmt(tris);
 }
@@ -464,6 +464,19 @@ $('c-shadows').addEventListener('change', (e) => {
 $('c-ground').addEventListener('change', (e) => { ground.visible = e.target.checked; });
 $('b-fit').addEventListener('click', () => { setFollow(false); fitView(); });
 $('b-resync').addEventListener('click', () => send({ t: 'resync' }));
+// Çubuktaki göz düğmesi: SketchUp kamerasını izle aç/kapat.
+$('b-follow').addEventListener('click', () => $('c-follow').click());
+$('c-follow').addEventListener('change', (e) => $('b-follow').classList.toggle('on', e.target.checked));
+
+// Koyu / açık tema (varsayılan koyu); tercih tarayıcıda saklanır.
+function setTheme(t) {
+  document.documentElement.dataset.t = t;
+  for (const b of $('theme').children) b.classList.toggle('on', b.dataset.v === t);
+  try { localStorage.setItem('lens.tema', t); } catch (e) { /* yok say */ }
+}
+for (const b of $('theme').children) b.addEventListener('click', () => setTheme(b.dataset.v));
+setTheme(document.documentElement.dataset.t === 'acik' ? 'acik' : 'koyu');
+document.addEventListener('input', (e) => { if (e.target.type === 'range') paintRange(e.target); });
 
 // Üst çubuk: düğmeye basılan modülün paneli sağ altta açılır; aynı anda bir panel.
 const MOD_KEY = 'lens.modul';
@@ -481,6 +494,7 @@ try { const m = localStorage.getItem(MOD_KEY); if (m) openModule(m); } catch (e)
 function setFollow(v) {
   follow = v;
   $('c-follow').checked = v;
+  $('b-follow').classList.toggle('on', v);
 }
 
 // Kullanıcı görüntüleyicide kamerayı kendisi oynatırsa izlemeyi bırak.
@@ -525,7 +539,7 @@ env.onChange((settings, meta) => {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     send({ t: 'env', env: settings });
-    $('e-saved').textContent = 'Ortam ayarı modele kaydedildi (.skp ile saklanır).';
+    $('e-saved').textContent = 'Ortam ayarı .skp dosyasına kaydedildi';
   }, 800);
 });
 
@@ -577,7 +591,7 @@ function handle(msg) {
     case 'env':
       env.replace(cleanSettings(msg.env));
       panel.refresh();
-      $('e-saved').textContent = 'Ortam ayarı modelden yüklendi.';
+      $('e-saved').textContent = 'Ortam ayarı modelden yüklendi';
       break;
     case 'ready':
       $('progress').firstElementChild.style.width = '100%';

@@ -13,15 +13,21 @@ const { chromium } = require('playwright');
   const box = (sel) => page.evaluate((s) => { const b = document.querySelector(s).getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom].map(Math.round); }, sel);
   const visible = () => page.evaluate(() => [...document.querySelectorAll('section.mod')].filter((s) => !s.classList.contains('hidden')).map((s) => s.id));
   r.cubuk = await box('#bar');
+  // Ada: ikonların altında yazı yok, ad fare üstüne gelince ipucu olarak çıkar.
+  r.ikonlar = await page.evaluate(() => [...document.querySelectorAll('#bar .tb')].map((b) => ({ yazi: b.textContent.trim(), ipucu: b.dataset.tip })));
+  await page.hover('#bar button[data-mod="sahne"]');
+  r.ipucuGorunur = await page.evaluate(() => getComputedStyle(document.querySelector('#bar button[data-mod="sahne"]'), '::after').content);
+  // Tema: varsayılan koyu, açığa geçince renkler değişir ve hatırlanır.
+  r.temaVarsayilan = await page.evaluate(() => document.documentElement.dataset.t);
   r.acikBaslangic = await visible();
   // Her modül sağ altta açılır, öbürleri kapanır.
   r.paneller = {};
-  for (const m of ['gorunum', 'sahne', 'ortam', 'gruplar', 'bilgi']) {
+  for (const m of ['ortam', 'sahne', 'gruplar', 'ayarlar']) {
     await page.click(`#bar button[data-mod="${m}"]`);
     const b = await box(`#mod-${m}`);
-    r.paneller[m] = { acik: await visible(), sagAlt: b[2] === 1270 && b[3] === 710 };
+    r.paneller[m] = { acik: await visible(), sagAlt: b[2] === 1264 && b[3] === 704 };
   }
-  await page.click('#bar button[data-mod="bilgi"]');
+  await page.click('#bar button[data-mod="ayarlar"]');
   r.ikinciBasinKapanir = (await visible()).length === 0;
   // Sahne: Lens'ten iki sahne ekle, birine geç.
   await page.click('#bar button[data-mod="sahne"]');
@@ -58,8 +64,17 @@ const { chromium } = require('playwright');
   await page.click('#gr-list input[data-g="1"][data-i="0"]');
   r.yagmurGizli = await page.evaluate(() => !window.lens.env.rain.visible && window.lens.env.settings.rain === 0.7);
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}_gruplar.png` });
+  await page.click('#bar button[data-mod="ayarlar"]');
+  await page.click('#theme button[data-v="acik"]');
+  r.temaAcik = await page.evaluate(() => ({ t: document.documentElement.dataset.t, bg: getComputedStyle(document.getElementById('bar')).backgroundColor }));
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}_acik.png` });
+  await page.reload();
+  await page.waitForFunction(() => window.lens && window.lens.defs.size >= 5, null, { timeout: 20000 });
+  r.temaHatirlandi = await page.evaluate(() => document.documentElement.dataset.t);
+  await page.evaluate(() => { localStorage.removeItem('lens.tema'); });
   const p = r.paneller;
-  const ok = errs.length === 0 && r.cubuk[1] === 0 && r.cubuk[2] === 1280 && r.acikBaslangic.length === 0 &&
+  const ok = errs.length === 0 && r.cubuk[1] === 14 && r.acikBaslangic.length === 0 && r.ikonlar.every((i) => i.yazi === '' && i.ipucu) &&
+    r.ipucuGorunur === '"Sahne"' && r.temaVarsayilan === 'koyu' && r.temaAcik.t === 'acik' && /251, 249, 246/.test(r.temaAcik.bg) && r.temaHatirlandi === 'acik' &&
     Object.entries(p).every(([m, v]) => v.sagAlt && v.acik.length === 1 && v.acik[0] === `mod-${m}`) && r.ikinciBasinKapanir &&
     r.sahneler.list[0] === NAME && /^Lens sahne \d+$/.test(r.sahneler.list[1]) && r.sahneler.secili === r.sahneler.list[1] && r.sahneGecis === NAME &&
     r.zeminKapali && r.yardimcilarAcik && r.yagmurGizli && r.uzunListe.satirYuksekligi >= 28 && r.uzunListe.yaziKesilmiyor && r.uzunListe.kayar;

@@ -1,95 +1,153 @@
 <!doctype html>
-<html lang="tr">
+<html lang="tr" data-t="koyu">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Lens · Canlı Render</title>
   <link rel="icon" type="image/svg+xml" href="lens.svg">
+  <script>
+    // Tema: koyu (varsayılan) ya da açık; tercih tarayıcıda saklanır.
+    try { const t = localStorage.getItem('lens.tema'); if (t === 'acik' || t === 'koyu') document.documentElement.dataset.t = t; } catch (e) { /* yok say */ }
+  </script>
   <style>
-    :root {
-      --panel: rgba(18, 20, 24, 0.78);
-      --text: #e9ecef;
-      --muted: #9aa3ad;
-      --ok: #3ecf8e;
-      --warn: #f5b942;
-      --bad: #ef5d5d;
-      --accent: #5aa9ff;
-    }
+    /* Ada tasarımı: ortada yüzen hap çubuk, sağ altta yuvarlak panel. */
+    :root { --acc: #FF6A3D; --grad: linear-gradient(135deg, #FFC857, #FF5E3A); --fill: linear-gradient(90deg, #FFC857, #FF5E3A);
+      --ok: #3ecf8e; --warn: #f5b942; --bad: #ef5d5d; }
+    :root, [data-t=koyu] { --tx: #F4F1EC; --mut: #A7A29A; --bg: rgba(28,27,30,.80); --line: rgba(255,255,255,.08); --chip: rgba(255,255,255,.06);
+      --hov: rgba(255,255,255,.08); --trk: rgba(255,255,255,.14); --fld: rgba(255,255,255,.06); --segon: #F4F1EC; --segtx: #1C1B1E;
+      --sh: 0 18px 50px rgba(0,0,0,.45); --tipbg: #F4F1EC; --tiptx: #1C1B1E; color-scheme: dark; }
+    [data-t=acik] { --tx: #22201D; --mut: #7A746B; --bg: rgba(251,249,246,.86); --line: rgba(34,32,29,.08); --chip: rgba(34,32,29,.05);
+      --hov: rgba(34,32,29,.06); --trk: rgba(34,32,29,.12); --fld: rgba(34,32,29,.05); --segon: #22201D; --segtx: #fff;
+      --sh: 0 18px 50px rgba(40,30,20,.22); --tipbg: #22201D; --tiptx: #fff; color-scheme: light; }
     * { box-sizing: border-box; }
-    html, body { margin: 0; height: 100%; overflow: hidden; background: #0d0f12; color: var(--text);
-      font: 13px/1.4 "Segoe UI", system-ui, -apple-system, sans-serif; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #0d0f12; color: var(--tx);
+      font: 13px/1.4 "Segoe UI", Inter, system-ui, -apple-system, sans-serif; }
     #view { position: fixed; left: 0; top: 0; display: block; }
-    .panel, .card { background: var(--panel); backdrop-filter: blur(8px);
-      border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 10px 12px; }
-    .panel { position: fixed; }
-    /* Üst araç çubuğu: her zaman görünür. Düğmeye basılan modülün paneli sağ altta açılır. */
-    #bar { position: fixed; left: 0; right: 0; top: 0; height: 40px; z-index: 10; display: flex; align-items: center;
-      gap: 10px; padding: 0 10px; background: rgba(14, 16, 20, 0.72); backdrop-filter: blur(8px);
-      border-bottom: 1px solid rgba(255,255,255,0.08); }
-    #bar .brand { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 14px; white-space: nowrap; }
-    #bar .brand img { width: 20px; height: 20px; }
-    #bar .brand small { color: var(--muted); font-weight: 400; font-size: 12px; max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
-    #modules { display: flex; gap: 4px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-    #bar button[data-mod] { background: transparent; border-color: transparent; padding: 5px 11px; white-space: nowrap; }
-    #bar button[data-mod]:hover:not(:disabled) { background: rgba(255,255,255,0.10); }
-    #bar button[data-mod].on { background: rgba(90,169,255,0.24); border-color: rgba(90,169,255,0.6); }
-    #modules button:disabled { color: var(--muted); opacity: .5; cursor: default; background: transparent; border-color: transparent; padding: 5px 11px; white-space: nowrap; }
-    #bar .bar-right { display: flex; align-items: center; gap: 10px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 12px; }
-    #bar #status { margin: 0; }
-    .mod { position: fixed; right: 10px; bottom: 10px; z-index: 9; width: 310px; max-height: calc(100% - 60px);
-      overflow-y: auto; scrollbar-width: thin; }
-    .mod-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 6px; }
-    .mod-head b { font-size: 14px; font-weight: 600; }
-    .mod-head button.x { padding: 0 7px; font-size: 15px; line-height: 20px; }
-    .row { display: flex; justify-content: space-between; gap: 16px; color: var(--muted); }
-    .row b { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; }
-    #status { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 6px; }
-    #status i { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); display: inline-block; }
-    #status.ok i { background: var(--ok); }
-    #status.bad i { background: var(--bad); }
-    #controls { display: flex; flex-direction: column; gap: 6px; }
-    label.chk, #controls label { display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; }
-    button { background: rgba(255,255,255,0.08); color: var(--text); border: 1px solid rgba(255,255,255,0.12);
-      border-radius: 6px; padding: 5px 10px; cursor: pointer; font: inherit; }
-    button:hover { background: rgba(255,255,255,0.14); }
-    button.on { background: rgba(90,169,255,0.28); border-color: rgba(90,169,255,0.7); }
-    button.mini { padding: 2px 8px; }
-    #presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-bottom: 6px; }
-    #presets button { padding: 5px 2px; font-size: 12px; }
-    details { border-top: 1px solid rgba(255,255,255,0.08); padding: 6px 0 2px; }
-    summary { cursor: pointer; font-weight: 600; padding: 2px 0 6px; user-select: none; }
-    .ctl { display: grid; grid-template-columns: 82px 1fr 44px; align-items: center; gap: 6px; margin: 4px 0; color: var(--muted); }
-    .ctl b { color: var(--text); font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; font-size: 12px; }
-    .ctl.wide { grid-template-columns: 82px 1fr; }
-    .ctl.two { grid-template-columns: 82px 1fr 1fr; }
-    .ctl.hour { grid-template-columns: 82px 1fr 44px 28px; }
-    input[type=range] { width: 100%; accent-color: var(--accent); margin: 0; }
-    select, input[type=number] { width: 100%; background: rgba(0,0,0,0.3); color: var(--text); border: 1px solid rgba(255,255,255,0.15);
-      border-radius: 5px; padding: 3px 4px; font: inherit; }
-    input[type=color] { width: 100%; height: 24px; border: none; background: none; padding: 0; }
-    .note { color: var(--muted); font-size: 12px; margin: 2px 0 6px; }
-    .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-bottom: 6px; }
-    label.file { display: block; margin: 4px 0; cursor: pointer; color: var(--accent); }
-    label.file input { display: none; }
+    svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+    svg.i.s { width: 15px; height: 15px; }
     .hidden { display: none !important; }
-    .scene-list { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; max-height: min(50vh, 420px); overflow-y: auto; scrollbar-width: thin; padding-right: 2px; }
-    .scene-list button.scene { flex: 0 0 auto; min-height: 30px; line-height: 1.35; padding: 5px 10px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    /* Çubuk */
+    #bar { position: fixed; z-index: 10; left: 50%; transform: translateX(-50%); top: 14px; display: flex; align-items: center;
+      gap: 8px; padding: 6px 8px 6px 12px; max-width: calc(100vw - 24px); background: var(--bg); backdrop-filter: blur(18px) saturate(1.4);
+      border: 1px solid var(--line); border-radius: 22px; box-shadow: var(--sh); color: var(--tx); }
+    #bar .brand img { width: 24px; height: 24px; display: block; }
+    #modules { display: flex; align-items: center; gap: 2px; min-width: 0; }
+    .tb { position: relative; display: grid; place-items: center; width: 42px; height: 40px; border: 0; border-radius: 14px;
+      background: none; color: var(--mut); cursor: pointer; padding: 0; font: inherit; }
+    .tb:hover:not(:disabled) { background: var(--hov); color: var(--tx); }
+    .tb.on { background: var(--grad); color: #2A1408; }
+    .tb:disabled { opacity: .42; cursor: default; }
+    .tb.ib { width: 34px; height: 34px; border-radius: 12px; }
+    .tb.ib.on { background: var(--hov); color: var(--acc); }
+    /* Fare üstüne gelince ipucu (ikonların altında yazı yok) */
+    .tb[data-tip]:hover::after { content: attr(data-tip); position: absolute; top: calc(100% + 10px); left: 50%; transform: translateX(-50%);
+      background: var(--tipbg); color: var(--tiptx); font-size: 12px; font-weight: 500; white-space: nowrap; padding: 4px 9px;
+      border-radius: 8px; pointer-events: none; box-shadow: 0 4px 14px rgba(0,0,0,.25); z-index: 20; }
+    .sep { width: 1px; height: 22px; background: var(--line); flex: none; }
+    #status { display: flex; align-items: center; gap: 7px; color: var(--mut); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; padding: 0 2px; }
+    #status i { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); box-shadow: 0 0 0 3px rgba(245,185,66,.18); flex: none; }
+    #status.ok i { background: var(--ok); box-shadow: 0 0 0 3px rgba(62,207,142,.18); }
+    #status.bad i { background: var(--bad); box-shadow: 0 0 0 3px rgba(239,93,93,.18); }
+    #status.ok #status-text { display: none; }
+    #progress { position: absolute; left: 18px; right: 18px; bottom: 2px; height: 2px; border-radius: 2px; overflow: hidden; pointer-events: none; }
+    #progress div { height: 100%; width: 0; background: var(--fill); transition: width .2s; }
+
+    /* Panel */
+    .mod { position: fixed; z-index: 9; right: 16px; bottom: 16px; width: 356px; max-height: calc(100% - 100px); display: flex; flex-direction: column;
+      background: var(--bg); backdrop-filter: blur(18px) saturate(1.4); border: 1px solid var(--line); border-radius: 22px; box-shadow: var(--sh);
+      padding: 6px; color: var(--tx); }
+    .ph { display: flex; align-items: center; gap: 8px; padding: 10px 8px 8px 10px; flex: none; }
+    .ph .pic { width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; background: var(--grad); color: #2A1408; flex: none; }
+    .ph .pic svg.i { width: 18px; height: 18px; }
+    .ph b { font-size: 15px; font-weight: 650; flex: 1; }
+    .pb { overflow-y: auto; scrollbar-width: thin; padding: 4px 10px 10px; min-height: 0; }
+    .pf { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--mut); font-size: 11.5px; padding: 6px 12px 6px; flex: none; }
+    .pf span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sec { background: var(--chip); border-radius: 14px; padding: 10px 12px 6px; margin-top: 8px; }
+    .sec:first-child { margin-top: 0; }
+    .sec h4 { margin: 0 0 6px; font-size: 12.5px; font-weight: 600; color: var(--tx); display: flex; align-items: center; gap: 6px; }
+    .row { display: flex; justify-content: space-between; gap: 16px; color: var(--mut); margin: 4px 0; }
+    .row b { color: var(--tx); font-weight: 500; font-variant-numeric: tabular-nums; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .note { color: var(--mut); font-size: 12px; margin: 2px 0 6px; }
+
+    button { font: inherit; }
+    .btn, .mini { border: 0; background: var(--chip); color: var(--tx); border-radius: 10px; padding: 5px 10px; font-size: 12px; cursor: pointer; }
+    .btn:hover, .mini:hover { background: var(--hov); }
+    .btn.on { box-shadow: 0 0 0 2px var(--acc); }
+    .x { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 10px; border: 0; background: none; color: var(--mut); cursor: pointer; padding: 0; }
+    .x:hover { background: var(--hov); color: var(--tx); }
+    .x svg.i { width: 18px; height: 18px; }
+
+    /* Hazır ayarlar */
+    .presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; margin-bottom: 2px; }
+    .pr { border: 0; background: var(--chip); color: var(--tx); border-radius: 12px; padding: 4px 4px 6px; font-size: 11.5px; cursor: pointer;
+      display: flex; flex-direction: column; gap: 5px; align-items: stretch; text-align: center; }
+    .pr i { display: block; height: 34px; border-radius: 9px; }
+    .pr:hover { background: var(--hov); }
+    .pr.on { box-shadow: 0 0 0 2px var(--acc); }
+
+    /* Denetimler */
+    .ctl { display: grid; grid-template-columns: 90px 1fr 46px; align-items: center; gap: 8px; margin: 6px 0; color: var(--mut); }
+    .ctl b { color: var(--tx); font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; font-size: 12px; }
+    .ctl.wide { grid-template-columns: 90px 1fr; }
+    .ctl.two { grid-template-columns: 90px 1fr 1fr; }
+    .ctl.hour { grid-template-columns: 90px 1fr 42px 30px; }
+    input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 18px; margin: 0; background: transparent; --v: 50%; cursor: pointer; }
+    input[type=range]::-webkit-slider-runnable-track { height: 3px; border-radius: 2px;
+      background: linear-gradient(90deg, #FFC857, #FF5E3A) 0 0 / var(--v) 100% no-repeat, var(--trk); }
+    input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5.5px; border-radius: 50%;
+      background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.35), 0 0 0 3px rgba(255,106,61,.22); }
+    input[type=range]::-moz-range-track { height: 3px; border-radius: 2px; background: var(--trk); }
+    input[type=range]::-moz-range-progress { height: 3px; border-radius: 2px; background: var(--fill); }
+    input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.35), 0 0 0 3px rgba(255,106,61,.22); }
+    select, input[type=number], input[type=text] { width: 100%; background: var(--fld); color: var(--tx); border: 0; border-radius: 9px;
+      padding: 5px 8px; font: inherit; font-size: 12px; outline: none; }
+    select:focus, input[type=number]:focus, input[type=text]:focus { box-shadow: 0 0 0 2px rgba(255,106,61,.45); }
+    select option { background: #2a2826; color: #F4F1EC; }
+    input[type=color] { width: 100%; height: 26px; border: none; background: none; padding: 0; }
+    /* Onay kutuları anahtar (switch) görünümünde */
+    input[type=checkbox] { -webkit-appearance: none; appearance: none; width: 28px; height: 16px; border-radius: 9px; background: var(--trk);
+      position: relative; flex: none; margin: 0; cursor: pointer; transition: background .2s; }
+    input[type=checkbox]::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: left .2s; }
+    input[type=checkbox]:checked { background: var(--acc); }
+    input[type=checkbox]:checked::after { left: 14px; }
+    input[type=checkbox]:disabled { opacity: .4; cursor: default; }
+    label.chk, #controls label { display: flex; align-items: center; gap: 8px; color: var(--tx); font-size: 12.5px; margin: 6px 0; cursor: pointer; user-select: none; }
+    .seg { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--fld); border-radius: 10px; padding: 2px; gap: 2px; margin-bottom: 6px; }
+    .seg.two { grid-template-columns: repeat(2, 1fr); }
+    .seg button { border: 0; background: none; color: var(--mut); font-size: 12px; padding: 4px 0; border-radius: 8px; cursor: pointer; }
+    .seg button.on { background: var(--segon); color: var(--segtx); font-weight: 600; }
+    label.file { display: block; margin: 4px 0; cursor: pointer; color: var(--acc); }
+    label.file input { display: none; }
+
+    /* Sahne ve gruplar */
+    .scene-list { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; max-height: min(46vh, 400px); overflow-y: auto; scrollbar-width: thin; padding: 2px; }
+    .scene-list button.scene { flex: 0 0 auto; min-height: 30px; line-height: 1.35; padding: 5px 10px; text-align: left; overflow: hidden;
+      text-overflow: ellipsis; white-space: nowrap; border: 0; border-radius: 10px; background: var(--chip); color: var(--tx); cursor: pointer; }
+    .scene-list button.scene:hover { background: var(--hov); }
+    .scene-list button.scene.on { box-shadow: 0 0 0 2px var(--acc); font-weight: 600; }
     .sc-add { display: grid; grid-template-columns: 1fr auto; gap: 6px; margin-bottom: 4px; }
-    input[type=text] { width: 100%; background: rgba(0,0,0,0.3); color: var(--text); border: 1px solid rgba(255,255,255,0.15);
-      border-radius: 5px; padding: 4px 6px; font: inherit; }
-    .grp { border-top: 1px solid rgba(255,255,255,0.08); padding: 6px 0 4px; }
-    .grp:first-child { border-top: none; padding-top: 0; }
     .grp-head { display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; margin-bottom: 3px; }
-    .grp-head .cnt { color: var(--muted); font-size: 12px; margin-left: auto; }
-    .grp-item { margin: 3px 0 3px 22px; }
-    #flash { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); opacity: 0;
-      transition: opacity .25s; pointer-events: none; }
+    .grp-head b { font-size: 12.5px; font-weight: 600; }
+    .grp-head .cnt { color: var(--mut); font-size: 12px; margin-left: auto; }
+    .grp-item { margin: 6px 0 6px 2px; }
+    #gr-list .grp { background: var(--chip); border-radius: 14px; padding: 10px 12px 6px; margin-top: 8px; }
+    #gr-list .grp:first-child { margin-top: 0; }
+    #controls { display: flex; flex-direction: column; }
+    .north-row { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; margin: 4px 0 6px; }
+    .north-row label.chk { margin: 0; white-space: nowrap; }
+    #controls .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0 4px; }
+
+    #flash { position: fixed; z-index: 11; bottom: 18px; left: 50%; transform: translateX(-50%); opacity: 0; transition: opacity .25s;
+      pointer-events: none; background: var(--bg); backdrop-filter: blur(18px); border: 1px solid var(--line); border-radius: 14px;
+      box-shadow: var(--sh); padding: 8px 14px; color: var(--tx); max-width: calc(100vw - 32px); }
     #flash.on { opacity: 1; }
-    #progress { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; overflow: hidden; pointer-events: none; }
-    #progress div { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
-    @media (max-width: 600px) {
-      #bar .brand small, #status-text { display: none; }
-      .mod { left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 55%; }
+    @media (max-width: 760px) {
+      #bar { left: 12px; right: 12px; transform: none; overflow-x: auto; scrollbar-width: none; }
+      .tb { width: 38px; }
+      #status-text { display: none; }
+      .mod { left: 10px; right: 10px; bottom: 10px; width: auto; max-height: 60%; }
     }
   </style>
   <script type="importmap">
@@ -99,80 +157,109 @@
 <body>
   <canvas id="view"></canvas>
 
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-ortam" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M9 1.8v1.4M3.6 3.6l1 1M1.8 8h1.4M14.4 3.6l-1 1"/><path d="M7.5 20h10a4 4 0 0 0 .4-8A5.5 5.5 0 0 0 7.6 13.6 3.2 3.2 0 0 0 7.5 20z"/></symbol>
+    <symbol id="i-sahne" viewBox="0 0 24 24"><rect x="3" y="7" width="14" height="12" rx="2"/><path d="M7 3.5h11.5A2.5 2.5 0 0 1 21 6v9"/><path d="M8.5 10.5l4 2.5-4 2.5z"/></symbol>
+    <symbol id="i-grup" viewBox="0 0 24 24"><path d="M12 3l9 4.5-9 4.5-9-4.5z"/><path d="M3 12l9 4.5 9-4.5"/><path d="M3 16.5L12 21l9-4.5"/></symbol>
+    <symbol id="i-malz" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M7.5 9.5a5 5 0 0 1 4-3"/><path d="M3.5 13.5c3 2 14 2 17 0"/></symbol>
+    <symbol id="i-kut" viewBox="0 0 24 24"><path d="M12 21v-6"/><path d="M12 15c-4.5 0-7-2.3-7-5.5S8 3 12 3s7 3.3 7 6.5S16.5 15 12 15z"/><path d="M12 15l-3-3M12 13l3-2.5"/></symbol>
+    <symbol id="i-isik" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/></symbol>
+    <symbol id="i-cephe" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M4 9h16M4 15h16M10 3v18M14 9v6"/></symbol>
+    <symbol id="i-foto" viewBox="0 0 24 24"><path d="M4 8h3l1.5-2.5h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+    <symbol id="i-kam" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/></symbol>
+    <symbol id="i-ayar" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-gunes" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-gok" viewBox="0 0 24 24"><path d="M3 15c3-4 6-6 9-6s6 2 9 6"/><path d="M3 19h18"/></symbol>
+    <symbol id="i-hava" viewBox="0 0 24 24"><path d="M7 16h10a4 4 0 0 0 .4-8A5.5 5.5 0 0 0 7 9.6 3.2 3.2 0 0 0 7 16z"/><path d="M8 19l-1 2M12 19l-1 2M16 19l-1 2"/></symbol>
+    <symbol id="i-poz" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17"/><path d="M12 7.5a4.5 4.5 0 0 1 0 9" fill="currentColor"/></symbol>
+    <symbol id="i-tema" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+    <symbol id="i-bilgi" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.6v.1"/></symbol>
+  </svg>
+
   <header id="bar">
-    <div class="brand"><img src="lens.svg" alt="">Lens <small id="s-model-bar"></small></div>
+    <div class="brand" title="Lens canlı render"><img src="lens.svg" alt="Lens"></div>
     <nav id="modules">
-      <button data-mod="gorunum" title="Kamera, kadraj, gölge ve zemin">Görünüm</button>
-      <button data-mod="sahne" title="SketchUp sahneleri; Lens'ten yeni sahne ekleme">Sahne</button>
-      <button data-mod="ortam" title="Güneş, saat, gökyüzü ve hava durumu">Ortam</button>
-      <button data-mod="gruplar" title="Lens grupları: Lens'in sahneye kattığı öğeleri göster/gizle">Gruplar</button>
-      <button disabled title="Yakında">Malzeme</button>
-      <button disabled title="Yakında">Aydınlatma</button>
-      <button disabled title="Yakında">Kütüphane</button>
+      <button class="tb" data-mod="ortam" data-tip="Ortam" aria-label="Ortam"><svg class="i"><use href="#i-ortam"/></svg></button>
+      <button class="tb" data-mod="sahne" data-tip="Sahne" aria-label="Sahne"><svg class="i"><use href="#i-sahne"/></svg></button>
+      <button class="tb" data-mod="gruplar" data-tip="Lens grupları" aria-label="Lens grupları"><svg class="i"><use href="#i-grup"/></svg></button>
+      <button class="tb" disabled data-tip="Malzeme (yakında)" aria-label="Malzeme"><svg class="i"><use href="#i-malz"/></svg></button>
+      <button class="tb" disabled data-tip="Kütüphane (yakında)" aria-label="Kütüphane"><svg class="i"><use href="#i-kut"/></svg></button>
+      <button class="tb" disabled data-tip="Aydınlatma (yakında)" aria-label="Aydınlatma"><svg class="i"><use href="#i-isik"/></svg></button>
+      <button class="tb" disabled data-tip="Cephe kaplama (yakında)" aria-label="Cephe kaplama"><svg class="i"><use href="#i-cephe"/></svg></button>
+      <button class="tb" disabled data-tip="Görsel / Video (yakında)" aria-label="Görsel / Video"><svg class="i"><use href="#i-foto"/></svg></button>
     </nav>
-    <div class="bar-right">
-      <span id="status"><i></i><span id="status-text">Bağlanıyor…</span></span>
-      <b id="s-fps">-</b>
-      <button data-mod="bilgi" title="Model ve bağlantı bilgisi">Bilgi</button>
-    </div>
+    <span class="sep"></span>
+    <span id="status"><i></i><span id="status-text">Bağlanıyor…</span><b id="s-fps">-</b></span>
+    <button class="tb ib on" id="b-follow" data-tip="SketchUp kamerasını izle" aria-label="SketchUp kamerasını izle"><svg class="i"><use href="#i-kam"/></svg></button>
+    <button class="tb ib" data-mod="ayarlar" data-tip="Ayarlar" aria-label="Ayarlar"><svg class="i"><use href="#i-ayar"/></svg></button>
     <div id="progress"><div></div></div>
   </header>
 
-  <section id="mod-bilgi" class="mod card hidden">
-    <div class="mod-head"><b>Bilgi</b><button class="x mini" data-close title="Kapat">×</button></div>
-    <div class="row">Model <b id="s-model">-</b></div>
-    <div class="row">Tanım / örnek <b id="s-objects">0 / 0</b></div>
-    <div class="row">Üçgen <b id="s-tris">0</b></div>
-    <div class="row">Gecikme <b id="s-latency">-</b></div>
-    <div class="row">Güneş <b id="s-sun">-</b></div>
-  </section>
-
-  <section id="mod-gorunum" class="mod card hidden">
-    <div class="mod-head"><b>Görünüm</b><button class="x mini" data-close title="Kapat">×</button></div>
-    <div id="controls">
-    <label><input type="checkbox" id="c-follow" checked> SketchUp kamerasını izle</label>
-    <label title="Görüntü tüm pencereyi doldurur; SketchUp'ın gördüğü alan ortada tam sığar, ufuk ve kadraj SketchUp ile aynı yerde kalır."><input type="checkbox" id="c-frame" checked> SketchUp ile aynı kadraj</label>
-    <label><input type="checkbox" id="c-shadows" checked> Gölgeler</label>
-    <label><input type="checkbox" id="c-ground" checked> Zemin</label>
-    <button id="b-fit">Görünüme sığdır</button>
-    <button id="b-resync">Sahneyi yeniden al</button>
+  <section id="mod-ayarlar" class="mod hidden">
+    <div class="ph"><span class="pic"><svg class="i"><use href="#i-ayar"/></svg></span><b>Ayarlar</b><button class="x" data-close title="Kapat"><svg class="i"><use href="#i-x"/></svg></button></div>
+    <div class="pb">
+      <div class="sec">
+        <h4><svg class="i s"><use href="#i-tema"/></svg>Görünüm teması</h4>
+        <div class="seg two" id="theme"><button data-v="koyu">Koyu</button><button data-v="acik">Açık</button></div>
+      </div>
+      <div class="sec">
+        <h4><svg class="i s"><use href="#i-kam"/></svg>Kamera ve görünüm</h4>
+        <div id="controls">
+          <label><input type="checkbox" id="c-follow" checked> SketchUp kamerasını izle</label>
+          <label title="Görüntü tüm pencereyi doldurur; SketchUp'ın gördüğü alan ortada tam sığar, ufuk ve kadraj SketchUp ile aynı yerde kalır."><input type="checkbox" id="c-frame" checked> SketchUp ile aynı kadraj</label>
+          <label><input type="checkbox" id="c-shadows" checked> Gölgeler</label>
+          <label><input type="checkbox" id="c-ground" checked> Zemin</label>
+          <div class="btns"><button id="b-fit" class="btn" title="Shift + Z">Tümünü göster</button><button id="b-resync" class="btn">Sahneyi yeniden al</button></div>
+        </div>
+      </div>
+      <div class="sec">
+        <h4><svg class="i s"><use href="#i-bilgi"/></svg>Bilgi</h4>
+        <div class="row">Model <b id="s-model">-</b></div>
+        <div class="row">Tanım / örnek <b id="s-objects">0 / 0</b></div>
+        <div class="row">Üçgen <b id="s-tris">0</b></div>
+        <div class="row">Gecikme <b id="s-latency">-</b></div>
+        <div class="row">Güneş <b id="s-sun">-</b></div>
+      </div>
+      <div class="note" style="margin:8px 2px 0">Fare SketchUp ile aynı: orta tuş döndürür, Shift + orta tuş kaydırır, tekerlek yakınlaştırır, çift orta tık ortalar. Sol tuşla sürükleyince de kaydırır.</div>
     </div>
   </section>
 
-  <section id="mod-sahne" class="mod card hidden">
-    <div class="mod-head"><b>Sahne</b><button class="x mini" data-close title="Kapat">×</button></div>
-    <div id="sc-list" class="scene-list"></div>
-    <div class="sc-add"><input type="text" id="sc-name" maxlength="64" placeholder="Yeni sahne adı"><button id="sc-add">Sahne ekle</button></div>
-    <div class="note">Sahneler SketchUp'taki sahnelerle aynıdır; Lens'ten eklenen sahne SketchUp'ta da görünür ve .skp ile kaydedilir.</div>
+  <section id="mod-sahne" class="mod hidden">
+    <div class="ph"><span class="pic"><svg class="i"><use href="#i-sahne"/></svg></span><b>Sahne</b><button class="x" data-close title="Kapat"><svg class="i"><use href="#i-x"/></svg></button></div>
+    <div class="pb">
+      <div id="sc-list" class="scene-list"></div>
+      <div class="sc-add"><input type="text" id="sc-name" maxlength="64" placeholder="Yeni sahne adı"><button id="sc-add" class="btn">Sahne ekle</button></div>
+    </div>
+    <div class="pf"><span>Sahneler SketchUp ile ortaktır, .skp ile kaydedilir</span></div>
   </section>
 
-  <section id="mod-gruplar" class="mod card hidden">
-    <div class="mod-head"><b>Lens grupları</b><button class="x mini" data-close title="Kapat">×</button></div>
-    <div id="gr-list"></div>
+  <section id="mod-gruplar" class="mod hidden">
+    <div class="ph"><span class="pic"><svg class="i"><use href="#i-grup"/></svg></span><b>Lens grupları</b><button class="x" data-close title="Kapat"><svg class="i"><use href="#i-x"/></svg></button></div>
+    <div class="pb"><div id="gr-list"></div></div>
   </section>
 
-  <section id="mod-ortam" class="mod card hidden">
-    <div class="mod-head"><b>Ortam</b><span><button id="env-reset" class="mini" title="Tüm ortam ayarlarını ve görünümü ilk hâline getirir: güneş SketchUp'tan, öğle gökyüzü, hava açık, kamera SketchUp'ı izler.">Varsayılana dön</button> <button class="x mini" data-close title="Kapat">×</button></span></div>
-    <div id="env-body">
-      <div id="presets"></div>
+  <section id="mod-ortam" class="mod hidden">
+    <div class="ph"><span class="pic"><svg class="i"><use href="#i-ortam"/></svg></span><b>Ortam</b><button id="env-reset" class="btn" title="Tüm ortam ayarlarını ve görünümü ilk hâline getirir: güneş SketchUp'tan, öğle gökyüzü, hava açık, kamera SketchUp'ı izler.">Varsayılan</button><button class="x" data-close title="Kapat"><svg class="i"><use href="#i-x"/></svg></button></div>
+    <div id="env-body" class="pb">
+      <div id="presets" class="presets"></div>
 
-      <details open>
-        <summary>Güneş ve saat</summary>
+      <div class="sec">
+        <h4><svg class="i s"><use href="#i-gunes"/></svg>Güneş ve saat</h4>
         <label class="chk"><input type="checkbox" id="e-follow"> SketchUp gölge ayarını izle</label>
         <div class="note" id="e-su"></div>
-        <div class="ctl hour"><span>Saat</span><input type="range" id="e-hour" min="0" max="24" step="0.0833"><b id="v-hour"></b><button id="e-play" class="mini" title="Günü oynat">▶</button></div>
+        <div class="ctl hour"><span>Saat</span><input type="range" id="e-hour" min="0" max="24" step="0.0833"><b id="v-hour"></b><button id="e-play" class="mini btn" title="Günü oynat">▶</button></div>
         <div class="ctl two"><span>Tarih</span><input type="number" id="e-day" min="1" max="31"><select id="e-month"></select></div>
         <div class="ctl wide"><span>Şehir</span><select id="e-city"></select></div>
         <div class="ctl two" id="e-custom"><span>Enlem / boylam</span><input type="number" id="e-lat" step="0.01" min="-90" max="90"><input type="number" id="e-lon" step="0.01" min="-180" max="180"></div>
         <div class="ctl"><span title="Kuzeyin SketchUp yeşil ekseninden saat yönünde açısı">Kuzey yönü</span><input type="range" id="e-north" min="-180" max="180" step="1"><b id="v-north"></b></div>
-        <div class="ctl two"><span></span><button id="e-place-north" title="Zeminde iki nokta tıklayın: önce bir nokta, sonra kuzeyin olduğu yön">Kuzeyi elle yerleştir</button><label class="chk"><input type="checkbox" id="e-compass"> Pusula</label></div>
-        <div class="ctl two"><span></span><label class="chk" title="Modelin köşesinde, zeminde kalıcı kuzey işareti. Kuzeyi elle yerleştirince kendiliğinden açılır; .skp ile kaydedilir."><input type="checkbox" id="e-northBadge"> Kuzey rozeti</label><span></span></div>
+        <div class="north-row"><button id="e-place-north" class="btn" title="Zeminde iki nokta tıklayın: önce bir nokta, sonra kuzeyin olduğu yön">Kuzeyi elle yerleştir</button><label class="chk"><input type="checkbox" id="e-compass"> Pusula</label><label class="chk" title="Modelin köşesinde, zeminde kalıcı kuzey işareti. Kuzeyi elle yerleştirince kendiliğinden açılır; .skp ile kaydedilir."><input type="checkbox" id="e-northBadge"> Rozet</label></div>
         <div class="ctl"><span>Güneş gücü</span><input type="range" id="e-sunPower" min="0" max="3" step="0.05"><b id="v-sunPower"></b></div>
         <div class="note" id="e-suninfo"></div>
-      </details>
+      </div>
 
-      <details open>
-        <summary>Gökyüzü</summary>
+      <div class="sec">
+        <h4><svg class="i s"><use href="#i-gok"/></svg>Gökyüzü</h4>
         <div class="seg" id="e-sky"><button data-v="fiziksel">Fiziksel</button><button data-v="hdri">HDRI</button><button data-v="renk">Düz renk</button></div>
         <div id="hdri-box">
           <label class="file"><input type="file" id="e-hdri" accept=".hdr"><span id="v-hdri">HDRI dosyası seç (.hdr)…</span></label>
@@ -182,10 +269,10 @@
         </div>
         <div class="ctl wide" id="color-box"><span>Renk</span><input type="color" id="e-color"></div>
         <div class="ctl"><span>Gökyüzü ışığı</span><input type="range" id="e-skyPower" min="0" max="3" step="0.05"><b id="v-skyPower"></b></div>
-      </details>
+      </div>
 
-      <details open>
-        <summary>Hava durumu</summary>
+      <div class="sec">
+        <h4><svg class="i s"><use href="#i-hava"/></svg>Hava durumu</h4>
         <div class="ctl"><span>Bulut</span><input type="range" id="e-cloud" min="0" max="1" step="0.01"><b id="v-cloud"></b></div>
         <div class="ctl"><span>Sis</span><input type="range" id="e-fog" min="0" max="1" step="0.01"><b id="v-fog"></b></div>
         <div class="ctl"><span>Yağmur</span><input type="range" id="e-rain" min="0" max="1" step="0.01"><b id="v-rain"></b></div>
@@ -193,18 +280,18 @@
         <label class="chk"><input type="checkbox" id="e-snowCover"> Yüzeylerde kar birikmesi</label>
         <div class="ctl"><span>Islaklık</span><input type="range" id="e-wet" min="0" max="1" step="0.01"><b id="v-wet"></b></div>
         <div class="ctl"><span>Rüzgar</span><input type="range" id="e-wind" min="0" max="1" step="0.01"><b id="v-wind"></b></div>
-      </details>
+      </div>
 
-      <details>
-        <summary>Pozlama</summary>
+      <div class="sec">
+        <h4><svg class="i s"><use href="#i-poz"/></svg>Pozlama</h4>
         <label class="chk"><input type="checkbox" id="e-autoExp"> Otomatik pozlama (gece açılır)</label>
         <div class="ctl"><span>Pozlama</span><input type="range" id="e-exposure" min="-3" max="3" step="0.1"><b id="v-exposure"></b></div>
-      </details>
-      <div class="note" id="e-saved"></div>
+      </div>
     </div>
+    <div class="pf"><span id="e-saved">Ayarlar .skp dosyasına kaydedilir</span><span id="s-model-bar"></span></div>
   </section>
 
-  <div id="flash" class="panel"></div>
+  <div id="flash"></div>
 
   <script type="module" src="./viewer.js"></script>
 </body>
