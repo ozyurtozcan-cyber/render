@@ -246,7 +246,38 @@ module LensRender
         persp: cam.perspective?
       }
       msg[:h] = cam.height.to_f * INCH if !msg[:persp] && cam.respond_to?(:height)
+      # Ufuk çizgisinin aynı yerde olması için görüş açısının hangi kenara göre
+      # ölçüldüğü ve SketchUp penceresinin en/boy oranı da gider.
+      msg[:fovh] = cam.fov_is_height? if cam.respond_to?(:fov_is_height?)
+      if view.respond_to?(:vpwidth) && view.vpheight.to_i.positive?
+        msg[:aspect] = (view.vpwidth.to_f / view.vpheight.to_f).round(5)
+      end
       msg
+    end
+
+    # SketchUp Gölgeler panelindeki güneş: yön (model ekseninde, kuzey açısı
+    # dahil), konum ve saat. Saat, SketchUp'ın gösterdiği yerel saattir.
+    def sun_message(model)
+      return nil unless model.respond_to?(:shadow_info)
+      si = model.shadow_info
+      dir = si['SunDirection']
+      msg = { t: 'sun' }
+      msg[:dir] = [dir.x.to_f, dir.y.to_f, dir.z.to_f] if dir
+      msg[:lat] = si['Latitude'].to_f
+      msg[:lon] = si['Longitude'].to_f
+      msg[:north] = si['NorthAngle'].to_f
+      msg[:tz] = si['TZOffset'].to_f
+      city = si['City'].to_s
+      msg[:city] = city unless city.empty?
+      t = si['ShadowTime']
+      if t.respond_to?(:getutc)
+        u = t.getutc # SketchUp yerel saati UTC alanlarında tutar
+        msg[:date] = [u.year, u.month, u.day, u.hour, u.min]
+      end
+      msg[:shadows] = si['DisplayShadows'] ? true : false
+      msg
+    rescue StandardError
+      nil
     end
 
     def point_m(pt)

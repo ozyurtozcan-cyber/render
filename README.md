@@ -6,11 +6,26 @@ yerel bağlantıyla gecikmesiz aktarmanın çalıştığını göstermek.
 
 ## Kurulum (SketchUp 2027, Windows)
 
-1. `lens_render_0.2.1.rbz` dosyasını alın (ya da `python tools/paketle.py` ile üretin).
+1. `lens_render_0.3.0.rbz` dosyasını alın (ya da `python tools/paketle.py` ile üretin).
 2. SketchUp > **Uzantılar > Extension Manager > Install Extension** ile .rbz'yi seçin.
 3. Bir model açın, **Uzantılar > Lens > Canlı görüntüleyiciyi tarayıcıda aç**.
 4. Tarayıcı penceresini SketchUp'ın yanına koyun. Bir grubu taşıyın: render
    penceresinde aynı anda taşınır. SketchUp kamerasını döndürün: render kamerası izler.
+
+### Ortam paneli (sağda)
+
+- **Hazır ayarlar:** Sabah, Öğle, Gün batımı, Gece, Bulutlu, Yağmurlu, Karlı, Sisli.
+- **Güneş ve saat:** "SketchUp gölge ayarını izle" açıkken güneş SketchUp'ın Gölgeler
+  panelindeki konum, tarih, saat ve kuzey yönünden gelir; SketchUp'ta saati değiştirince render
+  da değişir. Kapatınca saat kaydırıcısı (▶ ile günü oynatma), tarih, Türkiye şehirleri ya da
+  enlem/boylam ve **kuzey yönü** ile güneş gerçek konumuna göre hesaplanır.
+- **Gökyüzü:** fiziksel gökyüzü (saate göre renk, gece yıldız ve ay), kendi HDRI dosyanız
+  (.hdr; döndürme, parlaklık, güneşi HDRI'den bulma) ya da düz renk.
+- **Hava durumu:** bulut, sis, yağmur, kar (yüzeylerde birikme), ıslaklık, rüzgar.
+- **Pozlama:** otomatik (gece açılır) ya da elle.
+- Ayarlar **.skp dosyasının içine** kaydedilir; model açılınca aynı ortamla gelir.
+- **SketchUp ile aynı kadraj:** render penceresi SketchUp penceresinin en/boy oranına gelir;
+  ufuk çizgisi ve kadraj SketchUp ile birebir aynıdır.
 
 Menüdeki diğer seçenekler: SketchUp içinde ayrı pencerede açma, sahneyi yeniden
 gönderme, durum (port, bağlı pencere, ilk gönderim süresi), sunucuyu durdurma.
@@ -56,6 +71,7 @@ ruby -Itest test/sync_test.rb        # senkron mantığı, sahte SketchUp API'si
 ruby -Itest test/ws_server_test.rb   # WebSocket/HTTP sunucusu (Node 22 gerekir)
 ruby test/demo_server.rb             # demo: küp sürekli döner, renk değişir
 node test/viewer_e2e.js              # demo açıkken tarayıcı testi (Playwright)
+node test/env_e2e.js [klasör]        # demo açıkken ortam testi: ufuk, HDRI, güneş + ekran görüntüleri
 ```
 
 ## Bilinen sınırlar

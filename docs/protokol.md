@@ -1,4 +1,4 @@
-# Lens canlı senkron protokolü (sürüm 2)
+# Lens canlı senkron protokolü (sürüm 3)
 
 SketchUp eklentisi `127.0.0.1:8765` adresinde (doluysa 8766…8774) bir HTTP + WebSocket
 sunucusu açar. Görüntüleyici `ws://127.0.0.1:<port>/ws` adresine bağlanır. Geometri (`def`) ikili
@@ -32,7 +32,9 @@ Kimlikler SketchUp oturumu boyunca geçerlidir (`entityID`), dosyaya kalıcı de
 | `undef` | tanım silinince | `id` |
 | `xf` | yalnızca bir örneğin konumu değişince | `id`, `m`, `ts` |
 | `xfs` | aynı adımda birden çok örnek taşınınca | `items` [{`id`, `m`}], `ts` |
-| `cam` | SketchUp kamerası değişince | `eye`, `target`, `up`, `fov` (dikey, derece), `persp` |
+| `cam` | SketchUp kamerası değişince | `eye`, `target`, `up`, `fov` (derece), `persp`, `fovh` (`fov` dikey mi), `aspect` (SketchUp penceresinin en/boy oranı) |
+| `sun` | başta + SketchUp Gölgeler paneli değişince | `dir` (güneşe doğru birim vektör, model ekseni, kuzey dahil), `lat`, `lon`, `tz`, `north`, `city`, `date` [yıl, ay, gün, saat, dakika] (SketchUp'ın gösterdiği saat), `shadows` |
+| `env` | başta (modelde kayıtlıysa) + başka pencere ortamı değiştirince + Geri Al | `env` (ortam ayarı nesnesi, aşağıda) |
 | `ready` | ilk gönderim bitince | `defs`, `tris`, `ms` |
 
 ### İkili `def` çerçevesi
@@ -56,6 +58,40 @@ gelmemiş tanımlara boş yer tutucu koyar, tanım gelince doldurur.
 |---|---|
 | `resync` | tüm sahneyi baştan gönder |
 | `camera` | güncel SketchUp kamerasını gönder |
+| `env` | ortam ayarını kaydet: `env` nesnesi. Eklenti onu modelin `LensRender` sözlüğüne `env` anahtarıyla JSON olarak yazar (tek "Lens ortam ayarı" geri-al adımı), diğer pencerelere yollar. En fazla 16 KB. |
+
+## Ortam ayarı (`env`)
+
+Küçük, düz bir JSON nesnesi; .skp dosyasında saklanır, motordan bağımsızdır (UE5 istemcisi de
+aynı alanları okuyacak). Bilinmeyen alanlar yok sayılır, eksikler varsayılanla dolar.
+
+| Alan | Anlamı |
+|---|---|
+| `follow` | `true`: güneş SketchUp Gölgeler panelinden (`sun` mesajı) gelir |
+| `hour`, `month`, `day` | yerel saat (ondalık) ve tarih (izleme kapalıyken) |
+| `city`, `lat`, `lon`, `tz` | konum ve saat dilimi |
+| `north` | kuzeyin yeşil eksenden saat yönünde açısı (derece) |
+| `sunPower`, `skyPower`, `exposure`, `autoExp` | güneş/gökyüzü ışığı çarpanı, pozlama (EV), otomatik pozlama |
+| `sky` | `fiziksel` \| `hdri` \| `renk`; `color`, `hdriName`, `hdriRot`, `hdriPower`, `hdriSun` |
+| `cloud`, `fog`, `rain`, `snow`, `wet`, `wind` | 0-1 arası hava durumu; `snowCover`: yüzeylerde kar birikmesi |
+| `preset` | son seçilen hazır ayar (`sabah`, `ogle`, `gunbatimi`, `gece`, `bulutlu`, `yagmurlu`, `karli`, `sisli`) |
+
+HDRI dosyasının kendisi kaydedilmez (büyük olabilir), yalnızca adı ve ayarları.
+
+### Güneş, saat ve kuzey
+
+SketchUp'ın `ShadowTime` değerinin hangi saat dilimiyle yorumlanacağı belirsiz olduğundan,
+görüntüleyici `date` + konumdan güneşi kendisi de hesaplar ve `dir` ile karşılaştırır: yükseklik
+1,5° içinde tutan yorumu (yerel ya da ±`tz`) seçer, kuzey açısını da `dir`'in yönünden bulur.
+İzlemeyi bırakınca elle ayar aynı güneşten devam eder.
+
+### Ufuk
+
+Ufkun SketchUp ile aynı satırda olması için: `fovh` yanlışsa yatay görüş açısı `aspect` ile dikeye
+çevrilir; "SketchUp ile aynı kadraj" açıkken görüntü alanı `aspect` oranına getirilir; zemin
+kamerayı izleyen 20 km'lik bir düzlemdir (kenarı gerçek ufka 0,01°'den yakın) ve gökyüzü kubbesi
+ufkun altını zemin rengiyle çizer. Uçtan uca test (`test/env_e2e.js`) ufuk satırını 0-1 piksel
+farkla doğrular.
 
 ## Güvenlik
 
@@ -93,6 +129,8 @@ gönderilir; bir taşıma onlarca olay üretse bile tek mesaj gider.
 ## Bilinen sınırlar (deneme sürümü)
 
 - Doku (texture) yok; dokulu malzemeler ortalama renkleriyle gelir.
+- Yağmur/kar parçacıkları çatı altında da görünür; kar birikmesi yukarı bakan her yüzeye
+  (kapalı mekân zeminine de) uygulanır. SketchUp'ın 2 noktalı perspektifi (`is_2d?`) henüz yok.
 - Yumuşatılmış kenarlar düz gölgelenir (yüzey başına tek normal).
 - Kökteki gruplanmamış geometri değişince kökün tamamı yeniden gönderilir.
 - Dışa aktarılan tanımlar bellekte önbelleklenir (ikinci görüntüleyici anında beslenir);
