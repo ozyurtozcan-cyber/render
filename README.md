@@ -6,7 +6,7 @@ yerel bağlantıyla gecikmesiz aktarmanın çalıştığını göstermek.
 
 ## Kurulum (SketchUp 2027, Windows)
 
-1. `lens_render_0.3.2.rbz` dosyasını alın (ya da `python tools/paketle.py` ile üretin).
+1. `lens_render_0.3.3.rbz` dosyasını alın (ya da `python tools/paketle.py` ile üretin).
 2. SketchUp > **Uzantılar > Extension Manager > Install Extension** ile .rbz'yi seçin.
 3. Bir model açın, **Uzantılar > Lens > Canlı görüntüleyiciyi tarayıcıda aç**.
 4. Tarayıcı penceresini SketchUp'ın yanına koyun. Bir grubu taşıyın: render
@@ -35,6 +35,9 @@ yakınlaştırır. Sağ tuş da kaydırır; Shift + orta tuş döndürür.
 **Menüdeki yeri:** Lens'in yükleyici dosyası `000_lens_render.rb` adındadır; SketchUp eklentileri
 ada göre yükleyip menüye o sırayla eklediği için Lens, Uzantılar menüsünde üstte, `000_` ile
 başlayan diğer eklentilerin arasında durur.
+
+**Araç çubuğu:** Lens logolu "Lens" araç çubuğu ilk açılışta görünür; düğmesi render
+penceresini SketchUp içinde açar. Logo dosyaları `sketchup/lens_render/icons/` altındadır.
 
 Menüdeki diğer seçenekler: SketchUp içinde ayrı pencerede açma, sahneyi yeniden
 gönderme, durum (port, bağlı pencere, ilk gönderim süresi), sunucuyu durdurma.

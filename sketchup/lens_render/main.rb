@@ -120,14 +120,46 @@ module LensRender
     end
   end
 
+  ICON_DIR = File.join(PLUGIN_DIR, 'icons')
+
+  # Lens logosu: Windows'ta SVG (her ölçekte keskin), diğerlerinde PNG.
+  def self.icon(size)
+    svg = File.join(ICON_DIR, 'lens.svg')
+    return svg if Sketchup.platform == :platform_win && File.exist?(svg)
+    File.join(ICON_DIR, "lens_#{size}.png")
+  end
+
+  def self.command(text, tip, &block)
+    cmd = UI::Command.new(text, &block)
+    cmd.small_icon = icon(16)
+    cmd.large_icon = icon(32)
+    cmd.tooltip = tip
+    cmd.status_bar_text = tip
+    cmd
+  end
+
   unless file_loaded?(__FILE__)
+    open_cmd = command('Lens canlı render', 'Lens canlı render penceresini SketchUp içinde aç') do
+      LensRender.open_in_dialog
+    end
+    browser_cmd = command('Canlı görüntüleyiciyi tarayıcıda aç',
+                          'Lens canlı render penceresini tarayıcıda aç') { LensRender.open_in_browser }
+
     menu = UI.menu('Extensions').add_submenu('Lens')
-    menu.add_item('Canlı görüntüleyiciyi tarayıcıda aç') { LensRender.open_in_browser }
-    menu.add_item('Canlı görüntüleyiciyi SketchUp penceresinde aç') { LensRender.open_in_dialog }
+    menu.add_item(browser_cmd)
+    open_cmd_menu = command('Canlı görüntüleyiciyi SketchUp penceresinde aç',
+                            'Lens canlı render penceresini SketchUp içinde aç') { LensRender.open_in_dialog }
+    menu.add_item(open_cmd_menu)
     menu.add_separator
     menu.add_item('Sahneyi yeniden gönder') { LensRender.resync }
     menu.add_item('Durum') { UI.messagebox(LensRender.status_text) }
     menu.add_item('Sunucuyu durdur') { LensRender.stop }
+
+    # Araç çubuğu: Lens logolu tek düğme (render penceresini açar). İlk
+    # kurulumda görünür; kullanıcı kapatırsa SketchUp o tercihi hatırlar.
+    toolbar = UI::Toolbar.new('Lens')
+    toolbar.add_item(open_cmd)
+    toolbar.get_last_state == TB_NEVER_SHOWN ? toolbar.show : toolbar.restore
     file_loaded(__FILE__)
   end
 end
