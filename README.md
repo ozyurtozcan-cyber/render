@@ -6,7 +6,7 @@ yerel bağlantıyla gecikmesiz aktarmanın çalıştığını göstermek.
 
 ## Kurulum (SketchUp 2027, Windows)
 
-1. `lens_render_0.3.3.rbz` dosyasını alın (ya da `python tools/paketle.py` ile üretin).
+1. `lens_render_0.3.4.rbz` dosyasını alın (ya da `python tools/paketle.py` ile üretin).
 2. SketchUp > **Uzantılar > Extension Manager > Install Extension** ile .rbz'yi seçin.
 3. Bir model açın, **Uzantılar > Lens > Canlı görüntüleyiciyi tarayıcıda aç**.
 4. Tarayıcı penceresini SketchUp'ın yanına koyun. Bir grubu taşıyın: render
@@ -24,6 +24,8 @@ yakınlaştırır. Sağ tuş da kaydırır; Shift + orta tuş döndürür.
   enlem/boylam ve **kuzey yönü** ile güneş gerçek konumuna göre hesaplanır.
   **Kuzeyi elle yerleştir:** düğmeye basıp zeminde iki nokta tıklayın (önce bir nokta, sonra
   kuzeyin olduğu yön); zeminde pusula görünür, güneş o yöne göre yeniden hesaplanır.
+  Bitince modelin köşesine, zemine kalıcı bir **kuzey rozeti** konur ("Kuzey rozeti" kutusuyla
+  gizlenir/gösterilir, .skp ile kaydedilir).
 - **Gökyüzü:** fiziksel gökyüzü (saate göre renk, gece yıldız ve ay), kendi HDRI dosyanız
   (.hdr; döndürme, parlaklık, güneşi HDRI'den bulma) ya da düz renk.
 - **Hava durumu:** bulut, sis, yağmur, kar (yüzeylerde birikme), ıslaklık, rüzgar.

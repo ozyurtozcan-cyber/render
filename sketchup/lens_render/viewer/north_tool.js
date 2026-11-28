@@ -51,6 +51,37 @@ function compassTexture() {
   return tex;
 }
 
+// Kalıcı kuzey rozeti: Lens logosunun renkleriyle (lacivert zemin, turuncu ok).
+function badgeTexture() {
+  const s = 512;
+  const c = document.createElement('canvas');
+  c.width = s;
+  c.height = s;
+  const g = c.getContext('2d');
+  const m = s / 2;
+  g.translate(m, m);
+  const grad = g.createLinearGradient(0, -m, 0, m);
+  grad.addColorStop(0, '#FFC857');
+  grad.addColorStop(1, '#FF5E3A');
+  g.fillStyle = 'rgba(20,26,43,0.92)';
+  g.beginPath(); g.arc(0, 0, m * 0.96, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = grad;
+  g.lineWidth = m * 0.07;
+  g.beginPath(); g.arc(0, 0, m * 0.86, 0, Math.PI * 2); g.stroke();
+  // Ok: kuzeye bakan yarı dolu, güney yarısı çizgi
+  g.fillStyle = grad;
+  g.beginPath(); g.moveTo(0, -m * 0.62); g.lineTo(m * 0.2, m * 0.22); g.lineTo(0, m * 0.08); g.lineTo(-m * 0.2, m * 0.22); g.closePath(); g.fill();
+  g.fillStyle = '#ffffff';
+  g.font = `bold ${Math.round(m * 0.3)}px "Segoe UI", sans-serif`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText('K', 0, m * 0.52);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
 export class NorthTool {
   constructor({ scene, canvas, env, controls, getCamera, flash }) {
     this.env = env;
@@ -71,6 +102,14 @@ export class NorthTool {
     this.compass.renderOrder = 5;
     this.compass.visible = false;
     scene.add(this.compass);
+
+    this.badge = new THREE.Mesh(
+      new THREE.CircleGeometry(1, 64),
+      new THREE.MeshBasicMaterial({ map: badgeTexture(), transparent: true, depthWrite: false, toneMapped: false, fog: false })
+    );
+    this.badge.renderOrder = 5;
+    this.badge.visible = false;
+    scene.add(this.badge);
 
     // Yerleştirirken iki nokta arasındaki çizgi
     const lg = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
@@ -156,8 +195,8 @@ export class NorthTool {
     if (a === null) return;
     const north = Math.round(a * 10) / 10;
     this.finish();
-    this.env.set({ north, preset: '' });
-    this.flash(`Kuzey yerleştirildi: yeşil eksenden ${Math.round(north)}°. Güneş yeniden hesaplandı.`, 3000);
+    this.env.set({ north, northBadge: true, preset: '' });
+    this.flash(`Kuzey yerleştirildi: yeşil eksenden ${Math.round(north)}°. Güneş yeniden hesaplandı, modelin yanına kuzey rozeti kondu.`, 3500);
   }
 
   onMove(ev) {
@@ -176,6 +215,7 @@ export class NorthTool {
 
   /** Her karede: pusulanın yeri, boyu ve yönü. */
   update() {
+    this.updateBadge();
     const show = this.pinned || this.placing || performance.now() < this.hideAt;
     this.compass.visible = show;
     if (!show) return;
@@ -185,5 +225,18 @@ export class NorthTool {
     this.compass.scale.set(r, r, 1);
     const north = this.placing && this.first && this.previewNorth !== undefined ? this.previewNorth : env.currentSolar().north;
     this.compass.rotation.z = -north * D2R;
+  }
+
+  /** Rozet: modelin sağ ön köşesinin biraz dışında, zeminde, kuzeye döner. */
+  updateBadge() {
+    const env = this.env;
+    const show = !!env.settings.northBadge && !!env.box && !env.box.isEmpty();
+    this.badge.visible = show;
+    if (!show) return;
+    const b = env.box;
+    const size = Math.min(Math.max(env.radius * 0.14, 0.8), 10);
+    this.badge.position.set(b.max.x + size * 1.4, b.min.y - size * 1.4, env.groundZ + 0.025);
+    this.badge.scale.set(size, size, 1);
+    this.badge.rotation.z = -env.currentSolar().north * D2R;
   }
 }

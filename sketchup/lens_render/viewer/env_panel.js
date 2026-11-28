@@ -16,7 +16,7 @@ const SLIDERS = {
   cloud: pct, fog: pct, rain: pct, snow: pct, wet: pct, wind: pct,
   exposure: (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)}`,
 };
-const CHECKS = ['follow', 'hdriSun', 'snowCover', 'autoExp'];
+const CHECKS = ['follow', 'hdriSun', 'snowCover', 'autoExp', 'northBadge'];
 
 export function initEnvPanel(env, north) {
   // Hazır ayar düğmeleri
