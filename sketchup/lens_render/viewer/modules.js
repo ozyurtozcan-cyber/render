@@ -21,20 +21,25 @@ export function initScenes({ send, isFollowing, setFollow, currentView, flash })
     box.innerHTML = list.map((s, i) => `<button class="scene${s.name === selected ? ' on' : ''}" data-i="${i}" title="SketchUp'ta bu sahneye geç">${esc(s.name)}</button>`).join('');
   }
 
+  const listeners = [];
+  function go(name) {
+    if (!list.some((s) => s.name === name)) return;
+    if (!isFollowing()) setFollow(true);
+    send({ t: 'scene_go', name });
+    selected = name;
+    render();
+    listeners.forEach((cb) => cb());
+  }
   box.addEventListener('click', (e) => {
     const b = e.target.closest('button.scene');
     if (!b) return;
     const s = list[Number(b.dataset.i)];
-    if (!s) return;
-    if (!isFollowing()) setFollow(true);
-    send({ t: 'scene_go', name: s.name });
-    selected = s.name;
-    render();
+    if (s) go(s.name);
   });
 
-  function add() {
+  function add(given) {
     const input = $('sc-name');
-    const name = input.value.trim();
+    const name = typeof given === 'string' ? given : input.value.trim();
     const msg = { t: 'scene_add', name };
     // Kamera SketchUp'ı izliyorsa SketchUp'ın bakışı zaten aynı; değilse Lens'teki bakış gider.
     if (!isFollowing()) Object.assign(msg, { cam: currentView() });
@@ -43,7 +48,7 @@ export function initScenes({ send, isFollowing, setFollow, currentView, flash })
     flash(isFollowing() ? 'Sahne SketchUp\'a eklendi.' : 'Lens\'teki bakış SketchUp\'a sahne olarak eklendi.');
     if (!isFollowing()) setFollow(true);
   }
-  $('sc-add').addEventListener('click', add);
+  $('sc-add').addEventListener('click', () => add());
   $('sc-name').addEventListener('keydown', (e) => { if (e.key === 'Enter') add(); });
 
   render();
@@ -52,7 +57,10 @@ export function initScenes({ send, isFollowing, setFollow, currentView, flash })
       list = Array.isArray(msg.list) ? msg.list : [];
       selected = msg.selected ?? null;
       render();
+      listeners.forEach((cb) => cb());
     },
+    go, add,
+    onChange: (cb) => listeners.push(cb),
     get list() { return list; },
     get selected() { return selected; },
   };

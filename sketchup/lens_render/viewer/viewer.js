@@ -11,6 +11,7 @@ import { NorthTool } from './north_tool.js';
 import { initScenes, initGroups } from './modules.js';
 import { initNavigation, MOUSE_DEFAULTS } from './navigation.js';
 import { VIEWS, placeView, makeAxes, scaleDashes } from './views.js';
+import { initSceneFan } from './scene_fan.js';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 
@@ -539,6 +540,66 @@ const scenes = initScenes({
   flash: (t) => flash(t),
 });
 
+// Sahne yelpazesi (sol alt): sahne kartlarının küçük resimleri o sahnenin
+// kamerasıyla, ana görüntüyle aynı karede ve aynı tuvalde çizilir.
+const thumbs = new Map(); // ad -> { sig, url }
+const thumbQueue = [];
+const thumbCamP = new THREE.PerspectiveCamera(35, 1.6, 0.05, FAR);
+const thumbCamO = new THREE.OrthographicCamera(-1, 1, 1, -1, -5000, 5000);
+const thumbCanvas = document.createElement('canvas');
+thumbCanvas.width = 236;
+thumbCanvas.height = 140;
+function requestThumbs(all) {
+  for (const s of scenes.list) {
+    if (!s.cam) continue;
+    const sig = JSON.stringify(s.cam);
+    const c = thumbs.get(s.name);
+    if (!all && c && c.sig === sig) continue;
+    if (!thumbQueue.some((q) => q.name === s.name)) thumbQueue.push({ name: s.name, cam: s.cam, sig });
+  }
+}
+function renderThumb(job) {
+  const c = job.cam;
+  const w = renderer.domElement.width;
+  const h = renderer.domElement.height;
+  const aspect = w / Math.max(1, h);
+  let cam;
+  if (c.persp === false && c.h) {
+    cam = thumbCamO;
+    const hh = c.h / 2;
+    cam.top = hh; cam.bottom = -hh; cam.left = -hh * aspect; cam.right = hh * aspect;
+  } else {
+    cam = thumbCamP;
+    cam.aspect = aspect;
+    let fov = c.fov || 35;
+    if (c.fovh === false) fov = 2 * THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(fov / 2)) / 1.6));
+    // Kart 1,6 oranında kırpılır: dikey açı kart oranına göre korunur.
+    cam.fov = aspect >= 1.6 ? fov : 2 * THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(fov / 2)) * 1.6 / aspect));
+  }
+  cam.position.fromArray(c.eye);
+  cam.up.fromArray(c.up);
+  cam.lookAt(new THREE.Vector3().fromArray(c.target));
+  cam.updateProjectionMatrix();
+  const skyPos = env.skyMesh.position.clone();
+  const gx = ground.position.x;
+  const gy = ground.position.y;
+  env.skyMesh.position.copy(cam.position);
+  ground.position.x = Math.round(cam.position.x);
+  ground.position.y = Math.round(cam.position.y);
+  renderer.render(scene, cam);
+  // Ortadan 1,6 oranında kırp.
+  let sw = w;
+  let sh = w / 1.6;
+  if (sh > h) { sh = h; sw = h * 1.6; }
+  const ctx = thumbCanvas.getContext('2d');
+  ctx.drawImage(renderer.domElement, (w - sw) / 2, (h - sh) / 2, sw, sh, 0, 0, thumbCanvas.width, thumbCanvas.height);
+  thumbs.set(job.name, { sig: job.sig, url: thumbCanvas.toDataURL('image/jpeg', 0.82) });
+  env.skyMesh.position.copy(skyPos);
+  ground.position.x = gx;
+  ground.position.y = gy;
+}
+const fan = initSceneFan($('fan'), { scenes, getThumb: (n) => thumbs.get(n)?.url, requestThumbs, flash: (t) => flash(t) });
+
 // Lens grupları: Lens'in sahneye kattığı öğeler, türlerine göre.
 const groups = initGroups();
 const checkbox = (id) => ({ get: () => $(id).checked, set: (v) => { if ($(id).checked !== v) $(id).click(); } });
@@ -553,14 +614,19 @@ groups.register('yardimci', { label: 'Gölgeler', ...checkbox('c-shadows') });
 groups.register('yardimci', { label: 'Eksenler', get: () => axes.visible, set: (v) => { axes.visible = v; try { localStorage.setItem('lens.eksen', v ? '1' : '0'); } catch (e) { /* yok say */ } } });
 
 // Hazır görünümler (Sahne panelinde): Üst (plan), Ön, Sağ, Arka, Sol, İzometrik.
+let izoCorner = -1; // İzo düğmesine art arda basınca sıradaki köşe
 function setView(key) {
   if (follow) $('c-follow').click(); // SketchUp kamerasını izlemeyi bırak
+  const izoOn = $('sc-views').querySelector('button[data-view="izo"].on');
+  izoCorner = key === 'izo' ? (izoOn ? (izoCorner + 1) % 4 : 0) : -1;
   useCamera(perspCamera);
   nav.stopInertia();
-  if (!placeView(key, { camera, target: controls.target, box: worldBounds(), aspect: viewport.w / Math.max(1, viewport.h) })) return;
+  if (!placeView(key, { camera, target: controls.target, box: worldBounds(), aspect: viewport.w / Math.max(1, viewport.h), corner: Math.max(0, izoCorner) })) return;
   camera.updateProjectionMatrix();
   controls.update();
   for (const b of $('sc-views').children) b.classList.toggle('on', b.dataset.view === key);
+  const izoB = $('sc-views').querySelector('button[data-view="izo"]');
+  izoB.innerHTML = izoCorner >= 0 ? `İzo <sup>${izoCorner + 1}</sup>` : 'İzo';
 }
 $('sc-views').innerHTML = Object.entries(VIEWS).map(([k, v]) => `<button class="vw" data-view="${k}" title="${v.tip}">${v.label}</button>`).join('');
 for (const b of $('sc-views').children) b.addEventListener('click', () => setView(b.dataset.view));
@@ -642,6 +708,7 @@ function handle(msg) {
       $('progress').firstElementChild.style.width = '100%';
       setTimeout(() => { $('progress').firstElementChild.style.width = '0'; }, 800);
       updateBounds();
+      requestThumbs(true); // model yüklendi: sahne küçük resimlerini yeniden çiz
       if (!follow) fitView();
       flash(`Sahne yüklendi: ${fmt(msg.defs)} tanım, ${fmt(msg.tris)} üçgen, ${fmt(msg.ms)} ms`);
       break;
@@ -703,6 +770,11 @@ function frame(now) {
     updateBounds();
     updateStats();
   }
+  // Bekleyen sahne küçük resmi: ana görüntüden hemen önce, aynı karede.
+  if (thumbQueue.length && !nav.orbiting && world.children.length) {
+    renderThumb(thumbQueue.shift());
+    if (!thumbQueue.length) fan.refreshThumbs();
+  }
   renderer.render(scene, camera);
   frames++;
   if (now - fpsAt > 1000) {
@@ -737,4 +809,4 @@ function adaptResolution(fps) {
 requestAnimationFrame(frame);
 
 // Test ve hata ayıklama için.
-window.lens = { panel, nav, axes, setView, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, openModule, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get pixelRatio() { return pixelRatio; } };
+window.lens = { panel, nav, axes, setView, fan, thumbs, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, openModule, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get pixelRatio() { return pixelRatio; } };

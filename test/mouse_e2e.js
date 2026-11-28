@@ -119,6 +119,12 @@ const { chromium } = require('playwright');
     await page.evaluate((k) => window.lens.setView(k), k);
     r.gorunumler[k] = (await dirNow()).map((v) => +v.toFixed(2));
   }
+  // İzo: art arda dört tık dört farklı köşe, beşinci tık başa döner.
+  await page.evaluate(() => window.lens.openModule('sahne'));
+  r.izo = [];
+  for (let i = 0; i < 5; i++) { await page.click('#sc-views button[data-view="izo"]'); r.izo.push((await dirNow()).map((v) => Math.sign(Math.round(v * 10)))); }
+  r.izoOk = new Set(r.izo.slice(0, 4).map((d) => d.join())).size === 4 && r.izo[4].join() === r.izo[0].join();
+  await page.evaluate(() => window.lens.openModule(''));
   await page.evaluate(() => window.lens.fitView());
   // Ayarlar > Fare: sol tuşa Döndür, sağ tuşa Yok ata; yeniden yüklenince hatırlanır.
   await page.evaluate(() => window.lens.openModule('ayarlar'));
@@ -134,7 +140,7 @@ const { chromium } = require('playwright');
   r.atama.sifir = await page.evaluate(() => ({ ...window.lens.nav.mouse, secili: [...document.querySelectorAll('#mouse-sec .seg button.on')].map((b) => b.dataset.v) }));
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}_fare.png` });
   const g = r.gorunumler;
-  const ok = r.bosOrta.korundu && r.planDondur.kilitYok && r.yaklas.takilmadi && r.yakinKaydirOk && g.ust[2] === -1 && g.on[1] === 1 && g.sag[0] === -1 && g.arka[1] === -1 && g.sol[0] === 1 &&
+  const ok = r.izoOk && r.bosOrta.korundu && r.planDondur.kilitYok && r.yaklas.takilmadi && r.yakinKaydirOk && g.ust[2] === -1 && g.on[1] === 1 && g.sag[0] === -1 && g.arka[1] === -1 && g.sol[0] === 1 &&
     r.sag.kaydi && !r.sag.dondu && !r.sol.kaydi && !r.sol.dondu &&
     r.atama.solDondur.dondu && !r.atama.sagYok.kaydi && !r.atama.sagYok.dondu && r.atama.hafiza.sol === 'dondur' && r.atama.sifir.sag === 'kaydir' && r.shiftOrta.kaydi && !r.shiftOrta.dondu && r.orta.dondu && r.orta.pivotSabit &&
     r.ciftTik && r.ciftTik.ortada && r.shiftZ && errs.length === 0;

@@ -13,10 +13,10 @@
     /* Ada tasarımı: ortada yüzen hap çubuk, sağ altta yuvarlak panel. */
     :root { --acc: #FF6A3D; --grad: linear-gradient(135deg, #FFC857, #FF5E3A); --fill: linear-gradient(90deg, #FFC857, #FF5E3A);
       --ok: #3ecf8e; --warn: #f5b942; --bad: #ef5d5d; }
-    :root, [data-t=koyu] { --tx: #F4F1EC; --mut: #A7A29A; --bg: rgba(28,27,30,.80); --line: rgba(255,255,255,.08); --chip: rgba(255,255,255,.06);
+    :root, [data-t=koyu] { --tx: #F4F1EC; --mut: #A7A29A; --bg: rgba(28,27,30,.58); --line: rgba(255,255,255,.08); --chip: rgba(255,255,255,.06);
       --hov: rgba(255,255,255,.08); --trk: rgba(255,255,255,.14); --fld: rgba(255,255,255,.06); --segon: #F4F1EC; --segtx: #1C1B1E;
       --sh: 0 18px 50px rgba(0,0,0,.45); --tipbg: #F4F1EC; --tiptx: #1C1B1E; color-scheme: dark; }
-    [data-t=acik] { --tx: #22201D; --mut: #7A746B; --bg: rgba(251,249,246,.86); --line: rgba(34,32,29,.08); --chip: rgba(34,32,29,.05);
+    [data-t=acik] { --tx: #22201D; --mut: #7A746B; --bg: rgba(251,249,246,.62); --line: rgba(34,32,29,.08); --chip: rgba(34,32,29,.05);
       --hov: rgba(34,32,29,.06); --trk: rgba(34,32,29,.12); --fld: rgba(34,32,29,.05); --segon: #22201D; --segtx: #fff;
       --sh: 0 18px 50px rgba(40,30,20,.22); --tipbg: #22201D; --tiptx: #fff; color-scheme: light; }
     * { box-sizing: border-box; }
@@ -29,7 +29,7 @@
 
     /* Çubuk */
     #bar { position: fixed; z-index: 10; left: 50%; transform: translateX(-50%); top: 14px; display: flex; align-items: center;
-      gap: 8px; padding: 6px 8px 6px 12px; max-width: calc(100vw - 24px); background: var(--bg); backdrop-filter: blur(18px) saturate(1.4);
+      gap: 8px; padding: 6px 8px 6px 12px; max-width: calc(100vw - 24px); background: var(--bg); backdrop-filter: blur(22px) saturate(1.5);
       border: 1px solid var(--line); border-radius: 22px; box-shadow: var(--sh); color: var(--tx); }
     #bar .brand img { width: 24px; height: 24px; display: block; }
     #modules { display: flex; align-items: center; gap: 2px; min-width: 0; }
@@ -55,7 +55,7 @@
 
     /* Panel */
     .mod { position: fixed; z-index: 9; right: 16px; bottom: 16px; width: 356px; max-height: calc(100% - 100px); display: flex; flex-direction: column;
-      background: var(--bg); backdrop-filter: blur(18px) saturate(1.4); border: 1px solid var(--line); border-radius: 22px; box-shadow: var(--sh);
+      background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: 22px; box-shadow: var(--sh);
       padding: 6px; color: var(--tx); }
     .ph { display: flex; align-items: center; gap: 8px; padding: 10px 8px 8px 10px; flex: none; }
     .ph .pic { width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; background: var(--grad); color: #2A1408; flex: none; }
@@ -236,9 +236,29 @@
     .pc.drop-r::before { right: -5px; }
     .sorting { cursor: grabbing; }
     /* Mini ayar (sağ tık) */
-    .mini-pop { position: fixed; z-index: 12; top: 70px; width: 340px; padding: 10px; background: var(--bg); backdrop-filter: blur(18px) saturate(1.4);
+    .mini-pop { position: fixed; z-index: 12; top: 70px; width: 340px; padding: 10px; background: var(--bg); backdrop-filter: blur(22px) saturate(1.5);
       border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--sh); color: var(--tx); }
     .mini-pop .strip { margin-top: 10px; }
+    /* Sahne yelpazesi (sol alt) */
+    #fan { position: fixed; z-index: 9; left: 18px; bottom: 18px; width: 0; height: 0; }
+    #fan .th { position: absolute; width: 118px; padding: 0; border-radius: 12px; overflow: hidden; background: var(--bg); border: 1px solid var(--line);
+      box-shadow: 0 10px 28px rgba(0,0,0,.35); backdrop-filter: blur(14px); color: var(--tx); font: inherit; text-align: left; cursor: pointer; }
+    #fan .th img, #fan .th .ph { display: block; width: 100%; height: 70px; object-fit: cover; }
+    #fan .th .ph { background: linear-gradient(#5F86B8, #BFD3E6 62%, #9a9a9f 62%); opacity: .7; }
+    #fan .th span { display: block; font-size: 11.5px; padding: 5px 8px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #fan .th.on { box-shadow: 0 0 0 2px var(--acc), 0 10px 28px rgba(0,0,0,.35); }
+    #fan .th.add { display: grid; place-items: center; height: 46px; color: var(--mut); font-size: 12px; border: 1.5px dashed var(--mut); }
+    #fan .fan-cards .th { transform-origin: 50% 100%; transition: left .28s cubic-bezier(.2,.8,.2,1), bottom .28s cubic-bezier(.2,.8,.2,1), transform .28s, opacity .2s;
+      opacity: 0; pointer-events: none; }
+    #fan .fan-cards.open .th { opacity: 1; pointer-events: auto; }
+    #fan .fan-cards .th:hover { z-index: 2; box-shadow: 0 0 0 2px rgba(255,106,61,.6), 0 14px 32px rgba(0,0,0,.4); }
+    #fan .pile { position: absolute; left: 0; bottom: 0; width: 124px; height: 96px; border: 0; background: none; padding: 0; cursor: pointer; }
+    #fan .pile .th { left: 4px; bottom: 4px; width: 110px; pointer-events: none; transition: transform .2s; }
+    #fan .pile .th img, #fan .pile .th .ph { height: 66px; }
+    #fan .pile .th.add { height: 66px; font-size: 22px; }
+    #fan .pile:hover .th:last-of-type { transform: translateY(-3px) !important; }
+    #fan .pile .badge { position: absolute; left: 100px; bottom: 66px; background: var(--grad); color: #2A1408; font-weight: 700; font-size: 11px; border-radius: 10px; padding: 2px 7px; }
+    #fan .pile.open .badge { box-shadow: 0 0 0 2px var(--bg); }
     #flash { position: fixed; z-index: 11; bottom: 18px; left: 50%; transform: translateX(-50%); opacity: 0; transition: opacity .25s;
       pointer-events: none; background: var(--bg); backdrop-filter: blur(18px); border: 1px solid var(--line); border-radius: 14px;
       box-shadow: var(--sh); padding: 8px 14px; color: var(--tx); max-width: calc(100vw - 32px); }
@@ -420,6 +440,9 @@
     <div class="pcs z" id="m-zaman"></div>
     <div id="m-strip"></div>
   </div>
+
+  <!-- Sahne yelpazesi: sol altta sahne yığını -->
+  <div id="fan"></div>
 
   <div id="flash"></div>
 

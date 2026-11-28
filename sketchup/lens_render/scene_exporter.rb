@@ -235,6 +235,21 @@ module LensRender
     end
 
     # SketchUp kamerası -> protokol.
+    # Sahne (Page) kamerası: Lens sahne kartlarının küçük resmi bu bakışla çizilir.
+    def page_camera(cam)
+      return nil unless cam
+      out = { eye: point_m(cam.eye), target: point_m(cam.target),
+              up: [cam.up.x.to_f, cam.up.y.to_f, cam.up.z.to_f], fov: cam.fov.to_f, persp: cam.perspective? ? true : false }
+      out[:fovh] = cam.fov_is_height? if cam.respond_to?(:fov_is_height?)
+      out[:h] = cam.height.to_f * INCH if !out[:persp] && cam.respond_to?(:height)
+      out[:eye] = out[:eye].map { |v| v.round(4) }
+      out[:target] = out[:target].map { |v| v.round(4) }
+      out[:up] = out[:up].map { |v| v.round(5) }
+      out
+    rescue StandardError
+      nil
+    end
+
     def camera_message(view)
       cam = view.camera
       msg = {

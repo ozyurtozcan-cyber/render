@@ -6,7 +6,7 @@ yerel bağlantıyla gecikmesiz aktarmanın çalıştığını göstermek.
 
 ## Kurulum (SketchUp 2027, Windows)
 
-1. `lens_render_0.3.9.rbz` dosyasını alın (ya da `python tools/paketle.py` ile üretin).
+1. `lens_render_0.4.0.rbz` dosyasını alın (ya da `python tools/paketle.py` ile üretin).
 2. SketchUp > **Uzantılar > Extension Manager > Install Extension** ile .rbz'yi seçin.
 3. Bir model açın, **Uzantılar > Lens > Canlı görüntüleyiciyi tarayıcıda aç**.
 4. Tarayıcı penceresini SketchUp'ın yanına koyun. Bir grubu taşıyın: render
@@ -31,7 +31,8 @@ fare üstüne gelince çıkar. Düğmeye basılan modülün paneli sağ altta a�
 
 - **Ortam:** aşağıda.
 - **Sahne:** üstte hazır görünümler: Üst (plan), Ön, Sağ, Arka, Sol, İzometrik (model ekrana
-  sığar, SketchUp kamerasını izleme kapanır). Altında SketchUp sahneleri listelenir; tıklayınca SketchUp o sahneye geçer. "Sahne ekle"
+  sığar, SketchUp kamerasını izleme kapanır; İzo'ya art arda basınca proje sırayla dört köşeden
+  gösterilir, beşincide başa döner). Altında SketchUp sahneleri listelenir; tıklayınca SketchUp o sahneye geçer. "Sahne ekle"
   SketchUp'a gerçek bir sahne ekler (Lens'te kamera elle gezdirildiyse o bakışla); .skp ile kaydedilir.
 - **Lens grupları:** Lens'in sahneye kattığı öğeler türlerine göre: Yardımcılar (zemin, kuzey
   rozeti, pusula, gölgeler, SketchUp eksenleri: kırmızı/yeşil/mavi, artı yönde düz, eksi yönde
@@ -40,6 +41,14 @@ fare üstüne gelince çıkar. Düğmeye basılan modülün paneli sağ altta a�
 - Malzeme, Kütüphane, Aydınlatma, Cephe kaplama, Görsel / Video: yakında (soluk).
 - Sağda: bağlantı noktası ve kare hızı, **göz** (SketchUp kamerasını izle), **dişli** (Ayarlar:
   koyu/açık tema, kamera ve görünüm seçenekleri, model bilgisi). Tema tarayıcıda hatırlanır.
+
+**Sahne yelpazesi (sol alt):** sahneler küçük resimli kartlar olarak üst üste bir yığında durur
+(üstünde sahne sayısı). Yığına tıklayınca kartlar Mac yığınları gibi hafif açılı bir yay hâlinde
+yukarı açılır; karta tıklayınca SketchUp o sahneye geçer, boşluğa tıklayınca ya da Esc ile kapanır.
+En üstteki "+ Sahne ekle" o anki bakışı SketchUp'a sahne olarak ekler. Küçük resimler her sahnenin
+kendi kamerasıyla Lens'te çizilir (model yüklenince ve yelpaze açılınca yenilenir).
+
+Paneller ve kartlar yarı saydamdır (arkası bulanık görünür).
 
 ### Ortam paneli
 

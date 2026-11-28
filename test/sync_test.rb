@@ -447,6 +447,10 @@ class SyncTest < Minitest::Test
     20.times { @sync.tick }
     sc = @server.take.find { |m| m['t'] == 'scenes' }
     assert_equal %w[Giriş Bahçe], sc['list'].map { |x| x['name'] }
+    cam = sc['list'].first['cam']
+    refute_nil cam, 'sahne kamerası (küçük resim için) gitmeli'
+    assert_equal 3, cam['eye'].size
+    assert_equal true, cam['persp']
     assert_equal 'Bahçe', sc['selected']
   end
 

@@ -54,6 +54,21 @@ const { chromium } = require('playwright');
   });
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}_sahne.png` });
   await page.evaluate(() => window.lens.scenes.update(window.__keepScenes));
+  // Sahne yelpazesi (sol alt): yığına tıkla, kartlar açılır, küçük resimler çizilir, karta tıklayınca sahneye geçer.
+  await page.evaluate(() => window.lens.openModule(''));
+  await page.click('#fan .pile');
+  await page.waitForFunction(() => window.lens.scenes.list.filter((s) => s.cam).every((s) => window.lens.thumbs.has(s.name)), null, { timeout: 15000 });
+  r.yelpaze = await page.evaluate(() => ({
+    acik: window.lens.fan.open,
+    kart: document.querySelectorAll('#fan .fan-cards button.th[data-name]').length,
+    sahne: window.lens.scenes.list.length,
+    resim: document.querySelectorAll('#fan .fan-cards button.th img').length,
+  }));
+  if (process.env.SHOT) { await page.waitForTimeout(500); await page.screenshot({ path: `${process.env.SHOT}_yelpaze.png` }); }
+  const ilk = await page.evaluate(() => window.lens.scenes.list[0].name);
+  await page.click(`#fan .fan-cards button.th[data-name="${ilk.replace(/"/g, '\\"')}"]`);
+  await page.waitForTimeout(300);
+  r.yelpazeSecim = await page.evaluate((n) => window.lens.scenes.selected === n && !window.lens.fan.open, ilk);
   // Gruplar: Zemin kapat, sonra Yardımcılar grubunu topluca aç.
   await page.click('#bar button[data-mod="gruplar"]');
   await page.click('#gr-list input[data-g="0"][data-i="0"]');

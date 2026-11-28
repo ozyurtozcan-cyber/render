@@ -9,19 +9,22 @@ export const VIEWS = {
   sag: { label: 'Sağ', tip: 'Sağ görünüm', dir: [1, 0, 0], up: [0, 0, 1] },
   arka: { label: 'Arka', tip: 'Arka görünüm', dir: [0, 1, 0], up: [0, 0, 1] },
   sol: { label: 'Sol', tip: 'Sol görünüm', dir: [-1, 0, 0], up: [0, 0, 1] },
-  izo: { label: 'İzo', tip: 'İzometrik görünüm', dir: [1, -1, 0.82], up: [0, 0, 1] },
+  // İzo: her tıkta bir köşe (ön-sağ, arka-sağ, arka-sol, ön-sol), sonra başa döner.
+  izo: { label: 'İzo', tip: 'İzometrik: her tıkta bir köşe', dir: [1, -1, 0.82], up: [0, 0, 1],
+    corners: [[1, -1, 0.82], [1, 1, 0.82], [-1, 1, 0.82], [-1, -1, 0.82]] },
 };
 
 /**
  * Kamerayı hazır görünüme alır; model ekrana sığar.
  * box: modelin sınır kutusu, aspect: pencere en/boy oranı.
  */
-export function placeView(key, { camera, target, box, aspect }) {
+export function placeView(key, { camera, target, box, aspect, corner = 0 }) {
   const v = VIEWS[key];
   if (!v || box.isEmpty()) return false;
+  const vdir = v.corners ? v.corners[((corner % v.corners.length) + v.corners.length) % v.corners.length] : v.dir;
   const center = box.getCenter(new THREE.Vector3());
   const radius = Math.max(box.getSize(new THREE.Vector3()).length() / 2, 0.5);
-  const dir = new THREE.Vector3(...v.dir).normalize();
+  const dir = new THREE.Vector3(...vdir).normalize();
   const vfov = THREE.MathUtils.degToRad(camera.fov || 35);
   const hfov = 2 * Math.atan(Math.tan(vfov / 2) * (aspect || 1));
   const dist = (radius / Math.sin(Math.min(vfov, hfov) / 2)) * 1.02;

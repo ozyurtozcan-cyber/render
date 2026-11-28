@@ -35,7 +35,7 @@ Kimlikler SketchUp oturumu boyunca geçerlidir (`entityID`), dosyaya kalıcı de
 | `cam` | SketchUp kamerası değişince | `eye`, `target`, `up`, `fov` (derece), `persp`, `fovh` (`fov` dikey mi), `aspect` (SketchUp penceresinin en/boy oranı) |
 | `sun` | başta + SketchUp Gölgeler paneli değişince | `dir` (güneşe doğru birim vektör, model ekseni, kuzey dahil), `lat`, `lon`, `tz`, `north`, `city`, `date` [yıl, ay, gün, saat, dakika] (SketchUp'ın gösterdiği saat), `shadows` |
 | `env` | başta (modelde kayıtlıysa) + başka pencere ortamı değiştirince + Geri Al | `env` (ortam ayarı nesnesi, aşağıda) |
-| `scenes` | başta + sahne eklenince/silinince/adı değişince/başka sahneye geçilince (en geç 0,5 sn) | `list` (`[{name}]`, SketchUp'taki sırayla), `selected` (seçili sahnenin adı ya da `null`) |
+| `scenes` | başta + sahne eklenince/silinince/adı ya da kamerası değişince/başka sahneye geçilince (en geç 0,5 sn) | `list` (`[{name, cam}]`, SketchUp'taki sırayla; `cam`: sahne kamerası `eye`, `target` (m), `up`, `fov`, `fovh`, `persp`, paralelse `h`; küçük resim için), `selected` (seçili sahnenin adı ya da `null`) |
 | `style` | başta + SketchUp stilinde gökyüzü/zemin rengi ya da açık/kapalı değişince (en geç 0,5 sn) | `sky`, `ground`, `bg` (`[r,g,b]` 0-255), `draw_sky`, `draw_ground` (Stiller > Arka plan: Gökyüzü, Zemin) |
 | `viewer_updated` | eklentinin `viewer/` klasöründeki dosyalar değişip bir denetim (1 sn) boyunca sabit kalınca | (yok) görüntüleyici sayfayı yeniler |
 | `ready` | ilk gönderim bitince | `defs`, `tris`, `ms` |

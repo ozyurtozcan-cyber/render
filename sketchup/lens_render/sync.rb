@@ -348,7 +348,13 @@ module LensRender
       return nil unless @model.respond_to?(:pages)
       pages = @model.pages
       sel = pages.selected_page
-      { t: 'scenes', list: pages.map { |pg| { name: pg.name.to_s } }, selected: sel&.name&.to_s }
+      list = pages.map do |pg|
+        item = { name: pg.name.to_s }
+        cam = pg.respond_to?(:camera) ? SceneExporter.page_camera(pg.camera) : nil
+        item[:cam] = cam if cam
+        item
+      end
+      { t: 'scenes', list: list, selected: sel&.name&.to_s }
     end
 
     # SketchUp stilindeki gökyüzü ve zemin renkleri (Stiller > Arka plan).
@@ -531,7 +537,7 @@ module LensRender
       @scenes_next = t + SCENES_POLL_S
       msg = scenes_message
       return unless msg
-      sig = [msg[:list].map { |x| x[:name] }, msg[:selected]]
+      sig = [msg[:list].map { |x| [x[:name], x[:cam]] }, msg[:selected]]
       return if sig == @scenes_sig
       @scenes_sig = sig
       broadcast(msg)
