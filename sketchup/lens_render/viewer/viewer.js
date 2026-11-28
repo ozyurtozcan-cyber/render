@@ -30,8 +30,11 @@ const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.55;
 
-const camera = new THREE.PerspectiveCamera(35, window.innerWidth / window.innerHeight, 0.05, 5000);
-camera.position.set(8, -10, 6);
+const perspCamera = new THREE.PerspectiveCamera(35, window.innerWidth / window.innerHeight, 0.05, 5000);
+perspCamera.position.set(8, -10, 6);
+const orthoCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, -5000, 5000);
+let camera = perspCamera;
+let orthoHeight = 10;
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
@@ -73,6 +76,8 @@ const defs = new Map();      // defId -> { meshes:[{geometry, mat}], children:[.
 const defNodes = new Map();  // defId -> Set<Object3D>  (içeriği o tanım olan kapsayıcılar)
 const instNodes = new Map(); // instId -> Set<Object3D>
 const materials = new Map(); // matId -> THREE.Material
+const tagVisible = new Map(); // tagId -> bool
+const pendingParts = new Map(); // defId -> [parça başlıkları] (son parça gelene kadar)
 const defaultMaterial = new THREE.MeshStandardMaterial({ color: 0xe6e3de, roughness: 0.8, side: THREE.DoubleSide });
 
 let modelName = '-';
@@ -124,13 +129,15 @@ function buildContent(container, depth = 0) {
     mesh.receiveShadow = true;
     mesh.matrixAutoUpdate = false;
     mesh.userData.isPart = true;
+    if (part.tag) { mesh.userData.tag = part.tag; mesh.visible = tagVisible.get(part.tag) !== false; }
     container.add(mesh);
   }
   for (const c of def.children) {
     const g = new THREE.Group();
     g.matrixAutoUpdate = false;
     g.matrix.fromArray(c.m);
-    g.userData = { instId: c.id, defId: c.def, inheritMat: c.mat || inheritMat };
+    g.userData = { instId: c.id, defId: c.def, inheritMat: c.mat || inheritMat, tag: c.tag };
+    if (c.tag) g.visible = tagVisible.get(c.tag) !== false;
     registry(instNodes, c.id).add(g);
     registry(defNodes, c.def).add(g);
     container.add(g);
@@ -152,24 +159,53 @@ function clearContent(container) {
   while (container.children.length) container.remove(container.children[0]);
 }
 
-function makeGeometry(part) {
+// İkili çerçevedeki tamponlardan geometri (kopyasız görünümler).
+function makeGeometry(part, body) {
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(part.p, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(part.n, 3));
-  const count = part.p.length / 3;
-  g.setIndex(count > 65535 ? new THREE.Uint32BufferAttribute(part.i, 1) : new THREE.Uint16BufferAttribute(part.i, 1));
+  const pos = new Float32Array(body.buffer, body.byteOffset + part.p, part.vc * 3);
+  const nrm = new Int8Array(body.buffer, body.byteOffset + part.n, part.vc * 3);
+  const idx = part.i32
+    ? new Uint32Array(body.buffer, body.byteOffset + part.i, part.ic)
+    : new Uint16Array(body.buffer, body.byteOffset + part.i, part.ic);
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3, true));
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
   g.computeBoundingSphere();
   return g;
 }
 
+function decodeBinary(buf) {
+  const view = new DataView(buf);
+  const len = view.getUint32(0, true);
+  const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, len)));
+  const body = new Uint8Array(buf, 4 + len);
+  return { header, body };
+}
+
+// Büyük tanımlar birden çok parça halinde gelir; son parçada hepsi birden uygulanır.
+function receiveDefPart(header, body) {
+  let parts = pendingParts.get(header.id);
+  if (header.part === 0 || !parts) { parts = []; pendingParts.set(header.id, parts); }
+  parts.push({ header, body });
+  if (!header.final) return;
+  pendingParts.delete(header.id);
+  const meshes = [];
+  const children = [];
+  let tris = 0;
+  for (const p of parts) {
+    for (const m of p.header.meshes) {
+      if (!m.vc) continue;
+      tris += m.ic / 3;
+      meshes.push({ geometry: makeGeometry(m, p.body), mat: m.mat || null, tag: m.tag || null });
+    }
+    children.push(...p.header.children);
+  }
+  applyDef({ id: header.id, meshes, children, tris });
+}
+
 function applyDef(msg) {
   const old = defs.get(msg.id);
-  let tris = 0;
-  const meshes = msg.meshes.map((part) => {
-    tris += part.i.length / 3;
-    return { geometry: makeGeometry(part), mat: part.mat || null };
-  });
-  defs.set(msg.id, { meshes, children: msg.children, tris });
+  defs.set(msg.id, { meshes: msg.meshes, children: msg.children, tris: msg.tris });
   for (const node of [...(defNodes.get(msg.id) || [])]) {
     clearContent(node);
     buildContent(node);
@@ -183,6 +219,14 @@ function removeDef(id) {
   defs.delete(id);
   for (const node of [...(defNodes.get(id) || [])]) clearContent(node);
   if (old) for (const part of old.meshes) part.geometry.dispose();
+}
+
+function applyTags(items) {
+  for (const [id, v] of Object.entries(items)) tagVisible.set(id, v);
+  world.traverse((o) => {
+    const t = o.userData.tag;
+    if (t) o.visible = tagVisible.get(t) !== false;
+  });
 }
 
 function applyTransform(id, m) {
@@ -200,6 +244,7 @@ function resetScene() {
   defs.clear();
   instNodes.clear();
   defNodes.clear();
+  pendingParts.clear();
   registry(defNodes, 'root').add(world);
   totalExpected = 0;
 }
@@ -208,8 +253,32 @@ function resetScene() {
 // Kamera ve sınırlar
 // ---------------------------------------------------------------------------
 
+function setOrthoFrustum() {
+  const aspect = window.innerWidth / window.innerHeight;
+  orthoCamera.top = orthoHeight / 2;
+  orthoCamera.bottom = -orthoHeight / 2;
+  orthoCamera.left = (-orthoHeight * aspect) / 2;
+  orthoCamera.right = (orthoHeight * aspect) / 2;
+  orthoCamera.updateProjectionMatrix();
+}
+
+function useCamera(cam) {
+  if (camera === cam) return;
+  cam.position.copy(camera.position);
+  cam.up.copy(camera.up);
+  camera = cam;
+  controls.object = cam;
+}
+
 function applyCamera(msg) {
-  if (!follow || !msg.persp) return;
+  if (!follow) return;
+  if (msg.persp === false) {
+    orthoHeight = msg.h || orthoHeight;
+    setOrthoFrustum();
+    useCamera(orthoCamera);
+  } else {
+    useCamera(perspCamera);
+  }
   camera.position.fromArray(msg.eye);
   controls.target.fromArray(msg.target);
   // Normalde dünya Z'si yukarı; yalnızca tam tepeden bakışta SketchUp'ın
@@ -217,7 +286,7 @@ function applyCamera(msg) {
   const dir = controls.target.clone().sub(camera.position).normalize();
   if (Math.abs(dir.z) > 0.999) camera.up.fromArray(msg.up);
   else camera.up.set(0, 0, 1);
-  if (msg.fov) camera.fov = msg.fov;
+  if (msg.fov && camera.isPerspectiveCamera) camera.fov = msg.fov;
   camera.updateProjectionMatrix();
   camera.lookAt(controls.target);
 }
@@ -246,11 +315,15 @@ function updateBounds() {
   ground.position.set(center.x, center.y, box.min.z - 0.001);
   const g = Math.max(radius * 20, 50);
   ground.scale.set(g, g, 1);
-  camera.far = Math.max(5000, radius * 50);
-  camera.updateProjectionMatrix();
+  perspCamera.far = Math.max(5000, radius * 50);
+  perspCamera.updateProjectionMatrix();
+  orthoCamera.near = -radius * 50;
+  orthoCamera.far = radius * 50;
+  orthoCamera.updateProjectionMatrix();
 }
 
 function fitView() {
+  useCamera(perspCamera);
   const box = worldBounds();
   if (box.isEmpty()) return;
   const center = box.getCenter(new THREE.Vector3());
@@ -328,8 +401,9 @@ function setFollow(v) {
 controls.addEventListener('start', () => { camera.up.set(0, 0, 1); if (follow) { setFollow(false); flash('Kamera serbest. SketchUp kamerasını izlemek için kutuyu işaretleyin.'); } });
 
 window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
+  perspCamera.aspect = window.innerWidth / window.innerHeight;
+  perspCamera.updateProjectionMatrix();
+  setOrthoFrustum();
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
@@ -355,11 +429,8 @@ function handle(msg) {
     case 'mat':
       applyMaterial(msg);
       break;
-    case 'def':
-      applyDef(msg);
-      showLatency(msg.ts);
-      totalExpected++;
-      $('progress').firstElementChild.style.width = `${Math.min(95, 5 + totalExpected)}%`;
+    case 'tags':
+      applyTags(msg.items);
       break;
     case 'undef':
       removeDef(msg.id);
@@ -392,9 +463,21 @@ function connect() {
   const url = new URLSearchParams(location.search).get('ws') || `${proto}://${location.host}/ws`;
   setStatus('', 'Bağlanıyor…');
   ws = new WebSocket(url);
+  ws.binaryType = 'arraybuffer';
   ws.onopen = () => setStatus('ok', 'SketchUp’a bağlı');
   ws.onmessage = (ev) => {
     try {
+      if (typeof ev.data !== 'string') {
+        const { header, body } = decodeBinary(ev.data);
+        if (header.t === 'def') {
+          receiveDefPart(header, body);
+          if (header.final) {
+            totalExpected++;
+            $('progress').firstElementChild.style.width = `${Math.min(95, 5 + totalExpected)}%`;
+          }
+        }
+        return;
+      }
       handle(JSON.parse(ev.data));
     } catch (err) {
       console.error('Lens mesaj hatası', err);
@@ -435,4 +518,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // Test ve hata ayıklama için.
-window.lens = { scene, world, defs, instNodes, defNodes, camera, controls, fitView };
+window.lens = { scene, world, defs, instNodes, defNodes, tagVisible, get camera() { return camera; }, controls, fitView };

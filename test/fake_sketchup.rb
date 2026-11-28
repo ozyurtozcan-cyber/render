@@ -4,6 +4,10 @@
 # Yalnızca Lens'in kullandığı yöntemleri taklit eder.
 
 module Sketchup
+  class << self
+    attr_accessor :fake_model
+  end
+
   class EntitiesObserver; end
   class DefinitionsObserver; end
   class MaterialsObserver; end
@@ -51,11 +55,12 @@ module Sketchup
   end
 
   class Layer < Entity
-    attr_accessor :visible
+    attr_accessor :visible, :folder
 
     def initialize
       super
       @visible = true
+      @folder = nil
     end
 
     def visible?
@@ -97,6 +102,15 @@ module Sketchup
   class Drawingelement < Entity
     attr_accessor :material, :hidden, :layer, :parent
 
+    # SketchUp, kullanıcı bir grubun içindeyken o bağlamdaki öğeleri dünya
+    # koordinatında verir. Bu yardımcı o davranışı taklit eder.
+    def active_context_transform
+      model = Sketchup.fake_model
+      return nil if model.nil? || model.active_path.nil? || model.active_path.empty?
+      return nil unless model.active_entities.parent.equal?(@parent)
+      model.edit_transform
+    end
+
     def initialize
       super
       @hidden = false
@@ -115,6 +129,11 @@ module Sketchup
       @points = points
       @polygons = (1...(points.length - 1)).map { |k| [1, k + 1, -(k + 2)] }
     end
+
+    def transform!(tr)
+      @points = @points.map { |p| p.transform(tr) }
+      self
+    end
   end
 
   class Face < Drawingelement
@@ -126,7 +145,8 @@ module Sketchup
     end
 
     def mesh(_flags = 0)
-      PolygonMesh.new(@points)
+      tr = active_context_transform
+      PolygonMesh.new(tr ? @points.map { |p| p.transform(tr) } : @points)
     end
 
     def normal
@@ -135,17 +155,29 @@ module Sketchup
       v = [c.x - a.x, c.y - a.y, c.z - a.z]
       n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
       l = Math.sqrt(n.sum { |x| x * x })
-      Geom::Vector3d.new(*n.map { |x| x / l })
+      v = Geom::Vector3d.new(*n.map { |x| x / l })
+      tr = active_context_transform
+      tr ? v.transform(tr).normalize : v
     end
   end
 
   class ComponentInstance < Drawingelement
-    attr_accessor :definition, :transformation
+    attr_accessor :definition
+    attr_writer :transformation
 
     def initialize(definition, transformation)
       super()
       @definition = definition
       @transformation = transformation
+    end
+
+    def transformation
+      tr = active_context_transform
+      tr ? tr * @transformation : @transformation
+    end
+
+    def local_transformation
+      @transformation
     end
   end
 
@@ -268,20 +300,42 @@ module Sketchup
 
   class Layers
     include Observable
+    include Enumerable
+
+    def initialize
+      @items = [DEFAULT_LAYER]
+    end
+
+    def each(&blk)
+      @items.each(&blk)
+    end
+
+    def add(_name)
+      l = Layer.new
+      @items << l
+      notify(:onLayerAdded, self, l)
+      l
+    end
+
+    def changed(layer)
+      notify(:onLayerChanged, self, layer)
+    end
   end
 
   class Camera
-    attr_accessor :eye, :target, :up, :fov
+    attr_accessor :eye, :target, :up, :fov, :perspective, :height
 
     def initialize(eye, target, up, fov = 35.0)
       @eye = Geom::Point3d.new(*eye)
       @target = Geom::Point3d.new(*target)
       @up = Geom::Vector3d.new(*up)
       @fov = fov
+      @perspective = true
+      @height = 400.0
     end
 
     def perspective?
-      true
+      @perspective
     end
   end
 
@@ -301,8 +355,22 @@ module Sketchup
   class Model
     include Observable
     attr_reader :entities, :definitions, :materials, :layers, :active_view, :title
+    attr_accessor :active_path
+
+    # Kullanıcı bir grubun içine girdiğinde SketchUp'ın yaptığı gibi.
+    def active_entities
+      @active_path.nil? || @active_path.empty? ? @entities : @active_path.last.definition.entities
+    end
+
+    def edit_transform
+      tr = Geom::Transformation.new
+      (@active_path || []).each { |i| tr = tr * i.local_transformation }
+      tr
+    end
 
     def initialize(title)
+      Sketchup.fake_model = self
+      @active_path = nil
       @title = title
       @entities = Entities.new(self)
       @definitions = Definitions.new
@@ -324,7 +392,28 @@ module Geom
     end
   end
 
-  class Vector3d < Point3d; end
+  class Point3d
+    def transform(tr)
+      a = tr.to_a
+      Point3d.new(a[0] * x + a[4] * y + a[8] * z + a[12],
+                  a[1] * x + a[5] * y + a[9] * z + a[13],
+                  a[2] * x + a[6] * y + a[10] * z + a[14])
+    end
+  end
+
+  class Vector3d < Point3d
+    def transform(tr)
+      a = tr.to_a
+      Vector3d.new(a[0] * x + a[4] * y + a[8] * z,
+                   a[1] * x + a[5] * y + a[9] * z,
+                   a[2] * x + a[6] * y + a[10] * z)
+    end
+
+    def normalize
+      l = Math.sqrt(x * x + y * y + z * z)
+      Vector3d.new(x / l, y / l, z / l)
+    end
+  end
 
   class Transformation
     def initialize(arr = nil)
@@ -344,6 +433,43 @@ module Geom
 
     def to_a
       @a.dup
+    end
+
+    # Sütun öncelikli 4x4 çarpım: self * other
+    def *(other)
+      a = @a
+      b = other.to_a
+      r = Array.new(16, 0.0)
+      4.times do |c|
+        4.times do |row|
+          r[c * 4 + row] = (0..3).sum { |k| a[k * 4 + row] * b[c * 4 + k] }
+        end
+      end
+      Transformation.new(r)
+    end
+
+    # Afin dönüşümün tersi.
+    def inverse
+      a = @a
+      m = [[a[0], a[4], a[8]], [a[1], a[5], a[9]], [a[2], a[6], a[10]]]
+      det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) -
+            m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) +
+            m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
+      inv = Array.new(3) { Array.new(3, 0.0) }
+      3.times do |i|
+        3.times do |j|
+          r = [0, 1, 2] - [j]
+          c = [0, 1, 2] - [i]
+          minor = m[r[0]][c[0]] * m[r[1]][c[1]] - m[r[0]][c[1]] * m[r[1]][c[0]]
+          inv[i][j] = ((i + j).even? ? 1 : -1) * minor / det
+        end
+      end
+      t = [a[12], a[13], a[14]]
+      it = (0..2).map { |i| -(0..2).sum { |k| inv[i][k] * t[k] } }
+      Transformation.new([inv[0][0], inv[1][0], inv[2][0], 0,
+                          inv[0][1], inv[1][1], inv[2][1], 0,
+                          inv[0][2], inv[1][2], inv[2][2], 0,
+                          it[0], it[1], it[2], 1].map(&:to_f))
     end
   end
 end

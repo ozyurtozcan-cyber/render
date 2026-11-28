@@ -4,6 +4,19 @@ require 'minitest/autorun'
 require 'json'
 require_relative 'demo_scene'
 
+# İkili tanım çerçevesini çözer (görüntüleyicinin yaptığı gibi).
+def decode_def(bytes)
+  len = bytes.byteslice(0, 4).unpack1('V')
+  header = JSON.parse(bytes.byteslice(4, len))
+  body = bytes.byteslice(4 + len, bytes.bytesize - 4 - len)
+  header['meshes'].each do |m|
+    m['pos'] = body.byteslice(m['p'], m['vc'] * 12).unpack('e*')
+    m['nrm'] = body.byteslice(m['n'], m['vc'] * 3).unpack('c*')
+    m['idx'] = body.byteslice(m['i'], m['ic'] * (m['i32'] ? 4 : 2)).unpack(m['i32'] ? 'V*' : 'v*')
+  end
+  header
+end
+
 # Ağ kullanmadan Sync'in ne göndereceğini yakalayan sahte sunucu.
 class CaptureServer
   attr_reader :sent
@@ -16,8 +29,7 @@ class CaptureServer
 
   def initialize
     @sent = []
-    @client = Client.new({})
-    @connected = false
+    @clients = []
   end
 
   def on_open(&blk)
@@ -27,18 +39,24 @@ class CaptureServer
   def on_message(&blk); end
 
   def connect
-    @connected = true
-    @open.call(@client)
+    c = Client.new({})
+    @clients << c
+    @open.call(c)
+    c
   end
 
   def websocket_clients
-    @connected ? [@client] : []
+    @clients
   end
 
   def poll(_budget = 0); end
 
   def send_text(_c, s)
     @sent << JSON.parse(s)
+  end
+
+  def send_binary(_c, b)
+    @sent << decode_def(b)
   end
 
   def broadcast(s)
@@ -53,6 +71,8 @@ class CaptureServer
 end
 
 class SyncTest < Minitest::Test
+  M = DemoScene::M
+
   def setup
     @scene = DemoScene.build
     @model = @scene[:model]
@@ -64,15 +84,21 @@ class SyncTest < Minitest::Test
     @initial = @server.take
   end
 
+  def defs_in(msgs)
+    msgs.select { |m| m['t'] == 'def' }
+  end
+
   def test_initial_sync_sends_whole_tree
     types = @initial.map { |m| m['t'] }
     assert_equal 'hello', types.first
     assert_includes types, 'reset'
+    assert_includes types, 'tags'
     assert_equal 'ready', types.last
-    defs = @initial.select { |m| m['t'] == 'def' }
+    defs = defs_in(@initial)
     ids = defs.map { |m| m['id'] }
     assert_equal ids.uniq, ids, 'her tanım bir kez gitmeli'
     assert_equal 5, ids.size # kök, küp, sandalye, sırtlık, cam
+    assert(defs.all? { |d| d['final'] })
     root = defs.find { |m| m['id'] == 'root' }
     assert_equal 6, root['children'].size # küp + 4 sandalye + cam
     chair_ids = root['children'].map { |c| c['def'] }.tally.select { |_, n| n == 4 }
@@ -81,10 +107,12 @@ class SyncTest < Minitest::Test
     assert(@initial.any? { |m| m['t'] == 'cam' })
   end
 
-  def test_units_are_metres
-    cube = @initial.find { |m| m['t'] == 'def' && m['meshes'].any? && m['meshes'][0]['p'].max.round(3) == 1.0 }
+  def test_binary_geometry_in_metres
+    cube = defs_in(@initial).find { |m| m['meshes'].any? && m['meshes'][0]['pos'].max.round(3) == 1.0 }
     refute_nil cube, '1 m küpün köşesi 1.0 olmalı'
-    assert_equal 12, cube['meshes'].sum { |p| p['i'].size / 3 } # 6 yüz x 2 üçgen
+    assert_equal 12, cube['meshes'].sum { |p| p['ic'] / 3 } # 6 yüz x 2 üçgen
+    nrm = cube['meshes'][0]['nrm']
+    assert(nrm.all? { |v| v.abs == 127 || v.zero? })
   end
 
   def test_moving_a_group_sends_only_its_matrix
@@ -116,6 +144,37 @@ class SyncTest < Minitest::Test
     assert_equal "d#{@scene[:chair].entityID}", out[0]['id']
   end
 
+  # Test raporundaki kritik hata: grup içinde düzenlerken dünya koordinatı.
+  def test_editing_inside_open_group_stays_local
+    cube = @scene[:cube]
+    cube.transformation = Geom::Transformation.translation(3 * M, 2 * M, 0)
+    @model.entities.modified(cube)
+    @sync.tick
+    @server.take
+    @model.active_path = [cube] # kullanıcı küpün içine girdi
+    cube.definition.entities.add_face([0, 0, 2 * M], [M, 0, 2 * M], [M, M, 2 * M])
+    @sync.tick
+    d = defs_in(@server.take).first
+    pts = d['meshes'].flat_map { |m| m['pos'] }
+    xs = pts.each_slice(3).map(&:first)
+    assert_in_delta 1.0, xs.max, 1e-4, 'yerel koordinat olmalı (dünya değil: 4.0)'
+    assert_in_delta 0.0, xs.min, 1e-4
+  end
+
+  def test_moving_child_inside_open_component_sends_local_matrix
+    chair = @scene[:chair]
+    inst = @model.entities.find { |e| e.is_a?(Sketchup::ComponentInstance) && e.definition == chair }
+    back = chair.entities.find { |e| e.is_a?(Sketchup::Group) }
+    @model.active_path = [inst]
+    back.transformation = Geom::Transformation.translation(0, 0.30 * M, 0.45 * M)
+    chair.entities.modified(back)
+    @sync.tick
+    out = @server.take
+    assert_equal ['xf'], out.map { |m| m['t'] }
+    assert_in_delta 0.30, out[0]['m'][13], 1e-4
+    assert_in_delta 0.45, out[0]['m'][14], 1e-4
+  end
+
   def test_material_change_on_instance_resends_parent
     @scene[:cube].material = @model.materials.to_a[1]
     @model.entities.modified(@scene[:cube])
@@ -133,24 +192,43 @@ class SyncTest < Minitest::Test
     assert_equal [1, 2, 3], out.find { |m| m['t'] == 'mat' }['c']
   end
 
+  def test_tag_toggle_sends_only_visibility
+    layer = @model.layers.add('Mobilya')
+    @scene[:cube].layer = layer
+    @model.entities.modified(@scene[:cube]) # etiket değişti -> kök yeniden
+    @sync.tick
+    @server.take
+    layer.visible = false
+    @model.layers.changed(layer)
+    @sync.tick
+    out = @server.take
+    assert_equal ['tags'], out.map { |m| m['t'] }
+    assert_equal false, out[0]['items']["l#{layer.entityID}"]
+  end
+
   def test_new_component_sends_its_definition_too
     lamp = @model.definitions.add('Lamba')
     lamp.entities.add_box(10, 10, 10)
     @model.entities.add_instance(lamp, Geom::Transformation.new)
     @sync.tick
+    @sync.tick
     out = @server.take
-    ids = out.select { |m| m['t'] == 'def' }.map { |m| m['id'] }
+    ids = defs_in(out).map { |m| m['id'] }
     assert_includes ids, 'root'
     assert_includes ids, "d#{lamp.entityID}"
   end
 
-  def test_camera_change
-    @model.active_view.camera.eye = Geom::Point3d.new(0, -100, 50)
+  def test_camera_change_and_ortho
+    cam = @model.active_view.camera
+    cam.eye = Geom::Point3d.new(0, -100, 50)
+    cam.perspective = false
     @model.active_view.changed
     @sync.tick
     out = @server.take
     assert_equal ['cam'], out.map { |m| m['t'] }
     assert_in_delta(-2.54, out[0]['eye'][1], 1e-6)
+    assert_equal false, out[0]['persp']
+    assert_in_delta 400 * 0.0254, out[0]['h'], 1e-6
   end
 
   def test_undo_rescan_finds_moved_instance
@@ -159,5 +237,39 @@ class SyncTest < Minitest::Test
     @sync.tick
     out = @server.take
     assert_equal ['xf'], out.map { |m| m['t'] }
+  end
+
+  # İkinci görüntüleyici önbellekten beslenir ve taşınan küpün güncel
+  # konumunu alır (önbellek eski matrisi tutmamalı).
+  def test_second_client_uses_fresh_cache
+    @scene[:cube].transformation = Geom::Transformation.translation(7 * M, 0, 0)
+    @model.entities.modified(@scene[:cube])
+    @sync.tick
+    @server.take
+    @server.connect
+    20.times { @sync.tick }
+    out = @server.take
+    root = defs_in(out).find { |m| m['id'] == 'root' }
+    cube = root['children'].find { |c| c['id'] == "i#{@scene[:cube].entityID}" }
+    assert_in_delta 7.0, cube['m'][12], 1e-4
+    assert_equal 5, defs_in(out).size
+  end
+
+  def test_large_definition_is_split_into_parts
+    big = @model.definitions.add('Büyük')
+    n = 0
+    200.times do |x|
+      160.times do |y|
+        big.entities.add_face([x, y, 0], [x + 1, y, 0], [x + 1, y + 1, 0], [x, y + 1, 0])
+        n += 1
+      end
+    end
+    @model.entities.add_instance(big, Geom::Transformation.new)
+    100.times { @sync.tick }
+    parts = defs_in(@server.take).select { |m| m['id'] == "d#{big.entityID}" }
+    assert_operator parts.size, :>=, 2, 'büyük tanım parçalara bölünmeli'
+    assert_equal [true], parts.map { |p| p['final'] }.uniq.last(1)
+    assert parts.last['final']
+    assert_equal n * 2, parts.sum { |p| p['meshes'].sum { |m| m['ic'] / 3 } }
   end
 end

@@ -46,6 +46,36 @@ class WsServerTest < Minitest::Test
     assert_equal '404', res.code
   end
 
+  def raw_request(lines)
+    sock = TCPSocket.new('127.0.0.1', @server.port)
+    sock.write(lines.join("\r\n") + "\r\n\r\n")
+    resp = sock.readpartial(4096)
+    sock.close
+    resp
+  end
+
+  def ws_request(host:, origin: nil)
+    lines = ['GET /ws HTTP/1.1', "Host: #{host}", 'Upgrade: websocket', 'Connection: Upgrade',
+             'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==', 'Sec-WebSocket-Version: 13']
+    lines << "Origin: #{origin}" if origin
+    raw_request(lines)
+  end
+
+  def test_rejects_foreign_origin
+    assert_match(/\AHTTP\/1.1 403/, ws_request(host: "127.0.0.1:#{@server.port}", origin: 'https://kotu-site.example'))
+  end
+
+  def test_rejects_dns_rebinding_host
+    assert_match(/\AHTTP\/1.1 403/, ws_request(host: "kotu-site.example:#{@server.port}"))
+    resp = raw_request(['GET / HTTP/1.1', "Host: kotu-site.example:#{@server.port}"])
+    assert_match(/\AHTTP\/1.1 403/, resp)
+  end
+
+  def test_accepts_own_origin
+    assert_match(/\AHTTP\/1.1 101/, ws_request(host: "localhost:#{@server.port}", origin: "http://localhost:#{@server.port}"))
+    assert_match(/\AHTTP\/1.1 101/, ws_request(host: "127.0.0.1:#{@server.port}", origin: "http://127.0.0.1:#{@server.port}"))
+  end
+
   def test_websocket_echo_small_and_large_utf8
     out, status = Open3.capture2e('node', File.join(__dir__, 'ws_client.mjs'), "ws://127.0.0.1:#{@server.port}/ws")
     assert status.success?, out

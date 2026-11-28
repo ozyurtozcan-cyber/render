@@ -11,6 +11,12 @@
 #
 # Birimler: SketchUp içte inç kullanır; protokol metre kullanır.
 # Eksenler: SketchUp gibi Z yukarı.
+#
+# Geometri ikili (binary) WebSocket çerçevesiyle gider (bkz. docs/protokol.md):
+#   [uint32 başlık uzunluğu][JSON başlık, 4'e hizalı][ham tamponlar]
+# Konumlar float32, normaller int8, indisler uint16/uint32.
+
+require 'json'
 
 module LensRender
   module SceneExporter
@@ -31,37 +37,54 @@ module LensRender
       mat.nil? ? nil : "m#{mat.entityID}"
     end
 
+    def tag_id(entity)
+      layer = entity.respond_to?(:layer) ? entity.layer : nil
+      layer.nil? ? nil : "l#{layer.entityID}"
+    end
+
     # entities.parent -> Sketchup::Model ise kök, değilse tanım.
     def owner_id(entities)
       parent = entities.parent
       parent.is_a?(Sketchup::ComponentDefinition) ? def_id(parent) : ROOT_ID
     end
 
-    # Ruby dizisi olarak 16 sayı (sütun öncelikli), öteleme metreye çevrilmiş.
-    def matrix(tr)
+    # Kullanıcı bir grubun/bileşenin içine girip düzenlerken (active_path),
+    # SketchUp o bağlamdaki öğelerin koordinatlarını DÜNYA koordinatında verir.
+    # Yerel koordinata dönmek için edit_transform'un tersi uygulanır.
+    # Bağlam dışındaki öğeler için nil döner.
+    def context_inverse(model, entities)
+      return nil if model.nil? || !model.respond_to?(:active_path)
+      path = model.active_path
+      return nil if path.nil? || path.empty?
+      active = model.active_entities
+      return nil if active.nil? || active.parent != entities.parent
+      model.edit_transform.inverse
+    end
+
+    # Bir örneğin yerel matrisi (16 sayı, sütun öncelikli, öteleme metre).
+    def local_matrix(inst, inv = nil)
+      tr = inst.transformation
+      tr = inv * tr if inv
       a = tr.to_a.map(&:to_f)
       a[12] *= INCH
       a[13] *= INCH
       a[14] *= INCH
-      a.map { |v| v.round(6) }
+      a
     end
 
-    def visible?(entity)
-      return false if entity.respond_to?(:hidden?) && entity.hidden?
-      layer = entity.respond_to?(:layer) ? entity.layer : nil
-      return false if layer && layer.respond_to?(:visible?) && !layer.visible?
-      true
+    def hidden?(entity)
+      entity.respond_to?(:hidden?) && entity.hidden?
     end
 
     def instance?(entity)
       entity.is_a?(Sketchup::Group) || entity.is_a?(Sketchup::ComponentInstance)
     end
 
-    # Önbellek anahtarı: bir örneğin "yapısal" durumu (tanım + malzeme + görünürlük).
+    # Bir örneğin "yapısal" durumu (tanım + malzeme + gizlilik + etiket).
     # Yalnızca matris değiştiyse hafif "xf" mesajı, diğer durumlarda üst tanım
     # yeniden gönderilir.
     def instance_signature(inst)
-      [def_id(inst.definition), mat_id(inst.material), visible?(inst)]
+      [def_id(inst.definition), mat_id(inst.material), hidden?(inst), tag_id(inst)]
     end
 
     def material_message(mat)
@@ -77,84 +100,203 @@ module LensRender
       msg
     end
 
-    # Bir tanımın (ya da kökün) içeriğini mesaja çevirir.
-    # cache: { inst_id => [matris, imza, örnek] } ; gözlemciler değişimi bununla ayırt eder.
-    # Dönen: [mesaj, alt tanımlar listesi, üçgen sayısı]
-    def export_definition(entities, id, cache = nil)
-      by_mat = {}
-      children = []
-      child_defs = []
-      tris = 0
-
-      entities.each do |e|
-        if e.is_a?(Sketchup::Face)
-          next unless visible?(e)
-          tris += add_face(e, by_mat)
-        elsif instance?(e)
-          defn = e.definition
-          next if defn.nil? || (defn.respond_to?(:image?) && defn.image?)
-          m = matrix(e.transformation)
-          cache[inst_id(e)] = [m, instance_signature(e), e] if cache
-          next unless visible?(e)
-          child = { id: inst_id(e), def: def_id(defn), m: m }
-          mid = mat_id(e.material)
-          child[:mat] = mid if mid
-          children << child
-          child_defs << defn
-        end
+    # Etiketin gerçek görünürlüğü: kendisi ve bulunduğu tüm klasörler görünür mü.
+    def layer_visible?(layer)
+      return false if layer.respond_to?(:visible?) && !layer.visible?
+      folder = layer.respond_to?(:folder) ? layer.folder : nil
+      depth = 0
+      while folder && depth < 64
+        return false if folder.respond_to?(:visible?) && !folder.visible?
+        folder = folder.respond_to?(:folder) ? folder.folder : nil
+        depth += 1
       end
-
-      meshes = by_mat.map do |mid, b|
-        h = { p: b[:p], n: b[:n], i: b[:i] }
-        h[:mat] = mid if mid
-        h
-      end
-      [{ t: 'def', id: id, meshes: meshes, children: children }, child_defs, tris]
+      true
     end
 
-    # Yüzeyi üçgenler. Yüzey düzlemsel olduğu için tek normal yeterli.
-    def add_face(face, by_mat)
-      mat = face.material || face.back_material
-      mid = mat_id(mat)
-      b = (by_mat[mid] ||= { p: [], n: [], i: [] })
-      mesh = face.mesh(0)
-      base = b[:p].length / 3
-      nrm = face.normal
-      nx = nrm.x.to_f.round(4)
-      ny = nrm.y.to_f.round(4)
-      nz = nrm.z.to_f.round(4)
-      pts = mesh.points
-      pts.each do |pt|
-        b[:p] << (pt.x.to_f * INCH).round(5) << (pt.y.to_f * INCH).round(5) << (pt.z.to_f * INCH).round(5)
-        b[:n] << nx << ny << nz
-      end
-      count = 0
-      mesh.polygons.each do |poly|
-        next if poly.length < 3
-        a = poly[0].abs - 1
-        (1...(poly.length - 1)).each do |k|
-          b[:i] << (base + a) << (base + poly[k].abs - 1) << (base + poly[k + 1].abs - 1)
-          count += 1
-        end
-      end
-      count
+    def tags_message(model)
+      items = {}
+      model.layers.each { |l| items["l#{l.entityID}"] = layer_visible?(l) }
+      { t: 'tags', items: items }
     end
 
     # SketchUp kamerası -> protokol.
     def camera_message(view)
       cam = view.camera
-      {
+      msg = {
         t: 'cam',
         eye: point_m(cam.eye),
         target: point_m(cam.target),
-        up: [cam.up.x.to_f.round(5), cam.up.y.to_f.round(5), cam.up.z.to_f.round(5)],
-        fov: cam.fov.to_f.round(3),
+        up: [cam.up.x.to_f, cam.up.y.to_f, cam.up.z.to_f],
+        fov: cam.fov.to_f,
         persp: cam.perspective?
       }
+      msg[:h] = cam.height.to_f * INCH if !msg[:persp] && cam.respond_to?(:height)
+      msg
     end
 
     def point_m(pt)
-      [(pt.x.to_f * INCH).round(5), (pt.y.to_f * INCH).round(5), (pt.z.to_f * INCH).round(5)]
+      [pt.x.to_f * INCH, pt.y.to_f * INCH, pt.z.to_f * INCH]
+    end
+
+    # İkili çerçeve gövdesi: başlık + tamponlar.
+    def encode_binary(header, buffers)
+      offset = 0
+      chunks = []
+      buffers.each do |b|
+        header_ref = b[:ref]
+        header_ref[b[:key]] = offset
+        pad = (4 - (b[:data].bytesize % 4)) % 4
+        chunks << b[:data]
+        chunks << ("\0" * pad).b if pad.positive?
+        offset += b[:data].bytesize + pad
+      end
+      json = JSON.generate(header).b
+      json_pad = (4 - ((4 + json.bytesize) % 4)) % 4
+      json << (' ' * json_pad).b
+      out = [json.bytesize].pack('V').b
+      out << json
+      chunks.each { |c| out << c }
+      out
+    end
+
+    # ------------------------------------------------------------------
+    # Bir tanımı parça parça dışa aktaran iş.
+    #
+    # SketchUp'ı dondurmamak için her `step` çağrısı verilen süre dolunca
+    # bırakır, bir sonraki adımda kaldığı yerden devam eder. Çok büyük
+    # tanımlar birden çok "part" çerçevesine bölünür; görüntüleyici son
+    # parça (final) gelince hepsini birden uygular.
+    # ------------------------------------------------------------------
+    class DefJob
+      PART_TRIS = 60_000
+
+      attr_reader :id, :frames, :child_defs, :tris
+
+      # xf_cache: { inst_id => [matris, imza, örnek] }
+      def initialize(model, id, entities, xf_cache)
+        @model = model
+        @id = id
+        @entities = entities
+        @items = entities.to_a
+        @pos = 0
+        @xf_cache = xf_cache
+        @frames = []
+        @child_defs = []
+        @tris = 0
+        @part = 0
+        @done = false
+        reset_buffer
+      end
+
+      def done?
+        @done
+      end
+
+      # Süre bitene ya da iş tamamlanana kadar çalışır. Tamamlandıysa true.
+      def step(deadline)
+        return true if @done
+        inv = SceneExporter.context_inverse(@model, @entities)
+        count = 0
+        while @pos < @items.length
+          e = @items[@pos]
+          @pos += 1
+          process(e, inv)
+          emit(false) if @buf_tris >= PART_TRIS
+          count += 1
+          next unless (count & 31).zero?
+          break if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
+        end
+        if @pos >= @items.length
+          emit(true)
+          @done = true
+        end
+        @done
+      end
+
+      private
+
+      def reset_buffer
+        @by_key = {}
+        @children = []
+        @buf_tris = 0
+      end
+
+      def process(e, inv)
+        return if e.respond_to?(:valid?) && !e.valid?
+        if e.is_a?(Sketchup::Face)
+          return if SceneExporter.hidden?(e)
+          n = add_face(e, inv)
+          @buf_tris += n
+          @tris += n
+        elsif SceneExporter.instance?(e)
+          defn = e.definition
+          return if defn.nil? || (defn.respond_to?(:image?) && defn.image?)
+          m = SceneExporter.local_matrix(e, inv)
+          @xf_cache[SceneExporter.inst_id(e)] = [m, SceneExporter.instance_signature(e), e]
+          return if SceneExporter.hidden?(e)
+          child = { id: SceneExporter.inst_id(e), def: SceneExporter.def_id(defn), m: m }
+          mid = SceneExporter.mat_id(e.material)
+          child[:mat] = mid if mid
+          tid = SceneExporter.tag_id(e)
+          child[:tag] = tid if tid
+          @children << child
+          @child_defs << defn
+        end
+      end
+
+      # Yüzeyi üçgenler. Yüzey düzlemsel olduğu için tek normal yeterli.
+      def add_face(face, inv)
+        mat = face.material || face.back_material
+        mid = SceneExporter.mat_id(mat)
+        tid = SceneExporter.tag_id(face)
+        b = (@by_key[[mid, tid]] ||= { mat: mid, tag: tid, p: [], n: [], i: [] })
+        mesh = face.mesh(0)
+        mesh.transform!(inv) if inv
+        nrm = face.normal
+        nrm = nrm.transform(inv).normalize if inv
+        nx = (nrm.x.to_f * 127).round
+        ny = (nrm.y.to_f * 127).round
+        nz = (nrm.z.to_f * 127).round
+        p = b[:p]
+        nb = b[:n]
+        base = p.length / 3
+        mesh.points.each do |pt|
+          p << pt.x.to_f * INCH << pt.y.to_f * INCH << pt.z.to_f * INCH
+          nb << nx << ny << nz
+        end
+        idx = b[:i]
+        count = 0
+        mesh.polygons.each do |poly|
+          next if poly.length < 3
+          a = base + poly[0].abs - 1
+          (1...(poly.length - 1)).each do |k|
+            idx << a << (base + poly[k].abs - 1) << (base + poly[k + 1].abs - 1)
+            count += 1
+          end
+        end
+        count
+      end
+
+      def emit(final)
+        meshes = []
+        buffers = []
+        @by_key.each_value do |b|
+          vc = b[:p].length / 3
+          wide = vc > 65_535
+          h = { vc: vc, ic: b[:i].length }
+          h[:mat] = b[:mat] if b[:mat]
+          h[:tag] = b[:tag] if b[:tag]
+          h[:i32] = true if wide
+          buffers << { ref: h, key: :p, data: b[:p].pack('e*') }
+          buffers << { ref: h, key: :n, data: b[:n].pack('c*') }
+          buffers << { ref: h, key: :i, data: b[:i].pack(wide ? 'V*' : 'v*') }
+          meshes << h
+        end
+        header = { t: 'def', id: @id, part: @part, final: final, meshes: meshes, children: @children }
+        @frames << SceneExporter.encode_binary(header, buffers)
+        @part += 1
+        reset_buffer
+      end
     end
   end
 end

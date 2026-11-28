@@ -6,7 +6,7 @@ yerel bağlantıyla gecikmesiz aktarmanın çalıştığını göstermek.
 
 ## Kurulum (SketchUp 2027, Windows)
 
-1. `lens_render_0.1.0.rbz` dosyasını alın (ya da `python tools/paketle.py` ile üretin).
+1. `lens_render_0.2.0.rbz` dosyasını alın (ya da `python tools/paketle.py` ile üretin).
 2. SketchUp > **Uzantılar > Extension Manager > Install Extension** ile .rbz'yi seçin.
 3. Bir model açın, **Uzantılar > Lens > Canlı görüntüleyiciyi tarayıcıda aç**.
 4. Tarayıcı penceresini SketchUp'ın yanına koyun. Bir grubu taşıyın: render
@@ -33,7 +33,9 @@ SketchUp 2027 (Ruby eklentisi)                     Render penceresi
   `MaterialsObserver`, `ViewObserver`, `LayersObserver`, `ModelObserver` değişiklikleri
   yakalar. Bir grup yalnızca taşındıysa 16 sayılık matrisi gider; içi değiştiyse yalnızca
   o tanım yeniden gönderilir. Aynı bileşenin 500 kopyası tek geometri olarak gider.
-  Sunucu hiç bloklamaz, SketchUp arayüzünü kilitlemez, yalnızca 127.0.0.1'i dinler.
+  Büyük tanımlar parça parça dışa aktarılır, SketchUp arayüzü kilitlenmez. Geometri ikili
+  biçimde gider ve önbelleklenir. Sunucu yalnızca 127.0.0.1'i dinler, başka sitelerden
+  gelen bağlantıları reddeder.
 - **Görüntüleyici** (`sketchup/lens_render/viewer/`): three.js (WebGL) ile, eklentinin
   kendi sunucusundan açılır; kurulacak ayrı program yok, internet gerekmez.
 - **Protokol**: [docs/protokol.md](docs/protokol.md). Motordan bağımsız.
@@ -58,6 +60,5 @@ node test/viewer_e2e.js              # demo açıkken tarayıcı testi (Playwrig
 
 ## Bilinen sınırlar
 
-Doku yok (ortalama renk), yumuşak kenarlar düz gölgeli, etiket değişince tam yeniden
-gönderim, JSON protokol (büyük modellerde ikili protokol sonraki adım). Ayrıntı:
+Doku ve resim yok (ortalama renk), yumuşak kenarlar düz gölgeli. Ayrıntı:
 [docs/protokol.md](docs/protokol.md#bilinen-sınırlar-deneme-sürümü).

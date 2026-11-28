@@ -184,6 +184,10 @@ module LensRender
       client.enqueue(self.class.frame(str.to_s.dup.force_encoding(Encoding::BINARY), 0x1))
     end
 
+    def send_binary(client, bytes)
+      client.enqueue(self.class.frame(bytes.b, 0x2))
+    end
+
     def broadcast(str)
       frame = self.class.frame(str.to_s.dup.force_encoding(Encoding::BINARY), 0x1)
       websocket_clients.each { |c| c.enqueue(frame) }
@@ -268,13 +272,40 @@ module LensRender
         headers[k.strip.downcase] = v.to_s.strip if k
       end
 
+      # Güvenlik: başka bir web sitesinin tarayıcı üzerinden bu sunucuya
+      # erişmesini (DNS rebinding, siteler arası WebSocket) engelle.
+      unless allowed_host?(headers['host'])
+        respond(client, 403, 'text/plain; charset=utf-8', 'Yasak')
+        return
+      end
+
       if headers['upgrade'].to_s.downcase == 'websocket' && headers['sec-websocket-key']
+        unless allowed_origin?(headers['origin'])
+          log("izinsiz kaynaktan bağlantı reddedildi: #{headers['origin']}")
+          respond(client, 403, 'text/plain; charset=utf-8', 'Yasak')
+          return
+        end
         handshake(client, headers['sec-websocket-key'])
       elsif method == 'GET' || method == 'HEAD'
         serve_static(client, path.to_s, method == 'HEAD')
       else
         respond(client, 405, 'text/plain; charset=utf-8', 'Yöntem desteklenmiyor')
       end
+    end
+
+    LOCAL_NAMES = %w[127.0.0.1 localhost].freeze
+
+    # Host başlığı yalnızca 127.0.0.1:port ya da localhost:port olabilir.
+    def allowed_host?(host)
+      return false if host.nil?
+      LOCAL_NAMES.any? { |n| host == "#{n}:#{@port}" || host == n }
+    end
+
+    # Origin yoksa (tarayıcı dışı istemci, ör. ileride UE5) izin verilir.
+    # Varsa yalnızca görüntüleyicinin kendi adresi kabul edilir.
+    def allowed_origin?(origin)
+      return true if origin.nil? || origin.empty?
+      LOCAL_NAMES.any? { |n| origin == "http://#{n}:#{@port}" }
     end
 
     def handshake(client, key)
@@ -305,7 +336,7 @@ module LensRender
     end
 
     def respond(client, code, type, body, head_only = false)
-      reason = { 200 => 'OK', 404 => 'Not Found', 405 => 'Method Not Allowed' }[code] || 'OK'
+      reason = { 200 => 'OK', 403 => 'Forbidden', 404 => 'Not Found', 405 => 'Method Not Allowed' }[code] || 'OK'
       body = body.b
       head = "HTTP/1.1 #{code} #{reason}\r\n" \
              "Content-Type: #{type}\r\n" \

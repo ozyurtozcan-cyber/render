@@ -113,7 +113,7 @@ module LensRender
     private
 
     def reattach(model)
-      return unless LensRender.running?
+      return if model.nil? || !LensRender.running?
       LensRender.sync.attach(model)
     rescue StandardError => e
       LensRender.logger.call("[Lens] model değişimi hatası: #{e.message}")

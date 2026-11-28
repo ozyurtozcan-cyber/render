@@ -6,13 +6,19 @@
 # zamanlayıcı adımında (tick) yapılır. Böylece:
 #   * Bir taşıma işlemi onlarca olay üretse bile tek mesaj gider.
 #   * İşlem (operation) ortasında yarım durum okunmaz.
-#   * SketchUp'ın arayüzü kilitlenmez (her adımda süre bütçesi var).
+#   * SketchUp'ın arayüzü kilitlenmez: her adımın süre bütçesi var, büyük
+#     tanımlar birden çok adıma bölünerek dışa aktarılır.
+#
+# Dışa aktarılan her tanımın ikili çerçeveleri önbellekte tutulur. İkinci bir
+# görüntüleyici bağlandığında ya da sahne yeniden istendiğinde değişmemiş
+# tanımlar yeniden hesaplanmaz.
 
 require 'json'
 
 module LensRender
   class Sync
-    PROTOCOL = 1
+    PROTOCOL = 2
+    MAX_PENDING = 64 * 1024 * 1024 # istemci başına bekleyen veri sınırı
 
     attr_reader :model, :stats
 
@@ -20,11 +26,15 @@ module LensRender
       @server = server
       @logger = logger
       @model = nil
-      @xf_cache = {}        # inst_id => [matris, imza]
-      @dirty_defs = {}      # def_id => true
+      @xf_cache = {}        # inst_id => [matris, imza, örnek]
+      @def_cache = {}       # def_id => { frames:, child_defs:, tris: }
+      @dirty_defs = {}      # def_id => true (içerik değişti, yeniden gönderilecek)
       @dirty_mats = {}      # mat entityID => Material
       @pending_xf = {}      # inst_id => matris
+      @job_queue = []       # dışa aktarılacak def_id'ler
+      @job = nil            # şu an çalışan SceneExporter::DefJob
       @camera_dirty = false
+      @tags_dirty = false
       @resync_all = false
       @attached = []        # [entities, observer] çiftleri
       @observed = {}        # entities.object_id => true
@@ -52,10 +62,14 @@ module LensRender
 
     def attach(model)
       detach
+      return if model.nil?
       @model = model
       @xf_cache.clear
+      @def_cache.clear
       @dirty_defs.clear
       @pending_xf.clear
+      @job_queue.clear
+      @job = nil
       attach_entities(model.entities)
       @def_index.clear
       model.definitions.each do |d|
@@ -89,6 +103,9 @@ module LensRender
       safe { @model.remove_observer(@model_observer) }
       safe { @model.active_view.remove_observer(@view_observer) }
       @model = nil
+      @job = nil
+      @job_queue.clear
+      @def_cache.clear
     end
 
     def attach_entities(entities)
@@ -109,24 +126,35 @@ module LensRender
       t.empty? ? 'Adsız' : t
     end
 
+    def model_closed(model)
+      detach if model.equal?(@model)
+    end
+
     # ------------------------------------------------------------------
     # Gözlemcilerden gelen bildirimler
     # ------------------------------------------------------------------
 
     def mark_dirty(entities)
-      @dirty_defs[SceneExporter.owner_id(entities)] = true
+      mark_def_dirty(SceneExporter.owner_id(entities))
+    end
+
+    def mark_def_dirty(id)
+      @dirty_defs[id] = true
+      invalidate(id)
     end
 
     def entity_modified(entities, entity)
       if SceneExporter.instance?(entity)
         id = SceneExporter.inst_id(entity)
         cached = @xf_cache[id]
-        sig = SceneExporter.instance_signature(entity)
-        if cached && cached[1] == sig
-          m = SceneExporter.matrix(entity.transformation)
-          if cached[0] != m
+        if cached && cached[1] == SceneExporter.instance_signature(entity)
+          inv = SceneExporter.context_inverse(@model, entities)
+          m = SceneExporter.local_matrix(entity, inv)
+          if !same_matrix?(cached[0], m)
             cached[0] = m
             @pending_xf[id] = m
+            # Önbellekteki üst tanım artık eski matrisi taşıyor.
+            invalidate(SceneExporter.owner_id(entities))
           end
           return
         end
@@ -148,6 +176,10 @@ module LensRender
       @camera_dirty = true
     end
 
+    def tags_changed
+      @tags_dirty = true
+    end
+
     def request_full_resync
       @resync_all = true
     end
@@ -156,20 +188,20 @@ module LensRender
     def rescan_instances
       @xf_cache.each do |id, entry|
         inst = entry[2]
-        next if inst.nil?
-        if inst.respond_to?(:valid?) && !inst.valid?
+        next if inst.nil? || (inst.respond_to?(:valid?) && !inst.valid?)
+        parent = inst.parent
+        owner = parent.is_a?(Sketchup::ComponentDefinition) ? SceneExporter.def_id(parent) : SceneExporter::ROOT_ID
+        if SceneExporter.instance_signature(inst) != entry[1]
+          mark_def_dirty(owner)
           next
         end
-        sig = SceneExporter.instance_signature(inst)
-        if sig != entry[1]
-          parent = inst.parent
-          @dirty_defs[parent.is_a?(Sketchup::ComponentDefinition) ? SceneExporter.def_id(parent) : SceneExporter::ROOT_ID] = true
-          next
-        end
-        m = SceneExporter.matrix(inst.transformation)
-        next if m == entry[0]
+        ents = parent.respond_to?(:entities) ? parent.entities : nil
+        inv = ents ? SceneExporter.context_inverse(@model, ents) : nil
+        m = SceneExporter.local_matrix(inst, inv)
+        next if same_matrix?(m, entry[0])
         entry[0] = m
         @pending_xf[id] = m
+        invalidate(owner)
       end
     end
 
@@ -183,19 +215,23 @@ module LensRender
       send_to(client, t: 'hello', protocol: PROTOCOL, model: model_title, units: 'm', up: 'z')
       send_to(client, t: 'reset')
       @model.materials.each { |m| send_to(client, SceneExporter.material_message(m)) }
-      client.data[:queue] = [SceneExporter::ROOT_ID]
-      client.data[:seen] = { SceneExporter::ROOT_ID => true }
-      client.data[:started] = now
-      client.data[:sent_defs] = 0
-      client.data[:sent_tris] = 0
-      client.data[:need_camera] = true
+      send_to(client, SceneExporter.tags_message(@model))
+      d = client.data
+      d[:queue] = [SceneExporter::ROOT_ID]  # ilk gönderim sırası
+      d[:updates] = []                      # değişen tanımlar (öncelikli)
+      d[:seen] = { SceneExporter::ROOT_ID => true }
+      d[:started] = now
+      d[:sent_defs] = 0
+      d[:sent_tris] = 0
+      d[:initial] = true
+      d[:need_camera] = true
     end
 
     def handle_client_message(client, text)
       msg = JSON.parse(text)
       case msg['t']
       when 'resync' then start_initial_sync(client)
-      when 'camera' then send_to(client, camera_payload)
+      when 'camera' then send_to(client, camera_payload) if @model
       end
     rescue JSON::ParserError
       nil
@@ -205,8 +241,8 @@ module LensRender
     # Zamanlayıcı adımı
     # ------------------------------------------------------------------
 
-    def tick(budget_s = 0.025)
-      @server.poll(0.008)
+    def tick(budget_s = 0.020)
+      @server.poll(0.006)
       return unless @model && !@server.websocket_clients.empty?
 
       deadline = now + budget_s
@@ -218,11 +254,20 @@ module LensRender
       end
 
       flush_materials
-      flush_defs
+      flush_tags
+      flush_dirty_defs
       flush_xf
       flush_camera
-      continue_initial_syncs(deadline)
-      @server.poll(0.008)
+      # Teslim et -> eksik tanımları dışa aktar -> tekrar teslim et; süre
+      # bitene ya da yapılacak iş kalmayana kadar.
+      loop do
+        deliver(deadline)
+        break if @job.nil? && @job_queue.empty?
+        run_jobs(deadline)
+        break if now > deadline
+      end
+      deliver(deadline)
+      @server.poll(0.006)
     end
 
     private
@@ -241,12 +286,23 @@ module LensRender
       nil
     end
 
+    def same_matrix?(a, b)
+      return false if a.nil? || b.nil?
+      16.times { |k| return false if (a[k] - b[k]).abs > 1e-9 }
+      true
+    end
+
     def send_to(client, hash)
       @server.send_text(client, JSON.generate(hash))
     end
 
     def broadcast(hash)
       @server.broadcast(JSON.generate(hash))
+    end
+
+    def invalidate(id)
+      @def_cache.delete(id)
+      @job = nil if @job && @job.id == id
     end
 
     def flush_materials
@@ -258,21 +314,31 @@ module LensRender
       @dirty_mats.clear
     end
 
-    def flush_defs
+    # Etiket görünürlüğü yalnızca küçük bir harita olarak gider; geometri
+    # yeniden gönderilmez.
+    def flush_tags
+      return unless @tags_dirty
+      @tags_dirty = false
+      broadcast(SceneExporter.tags_message(@model))
+    end
+
+    # Değişen tanımları, onu daha önce almış her istemcinin öncelikli
+    # kuyruğuna koyar. Asıl dışa aktarma iş kuyruğunda yapılır.
+    def flush_dirty_defs
       return if @dirty_defs.empty?
       ids = @dirty_defs.keys
       @dirty_defs.clear
       ids.each do |id|
-        ents = entities_for(id)
-        if ents.nil?
+        if entities_for(id).nil?
           broadcast(t: 'undef', id: id)
           next
         end
-        msg, child_defs, = SceneExporter.export_definition(ents, id, @xf_cache)
-        msg[:ts] = epoch_ms
-        broadcast(msg)
-        # Yeni eklenen bir bileşen, henüz gönderilmemiş tanımlar getirebilir.
-        @server.websocket_clients.each { |c| enqueue_unseen(c, child_defs) }
+        @server.websocket_clients.each do |c|
+          d = c.data
+          next unless d[:seen] && d[:seen][id]
+          next if d[:queue]&.include?(id)
+          d[:updates] << id unless d[:updates].include?(id)
+        end
       end
     end
 
@@ -300,52 +366,86 @@ module LensRender
       msg
     end
 
-    def continue_initial_syncs(deadline)
+    # Önbellekte hazır olan tanımları istemcilere yollar; hazır olmayanlar
+    # için iş kuyruğuna istek bırakır.
+    def deliver(deadline)
       @server.websocket_clients.each do |c|
-        q = c.data[:queue]
-        next if q.nil?
-        if c.data[:need_camera]
+        d = c.data
+        next if d[:queue].nil?
+        if d[:need_camera]
           send_to(c, camera_payload)
-          c.data[:need_camera] = false
+          d[:need_camera] = false
         end
-        until q.empty?
-          # Tarayıcı yetişemiyorsa bekle (bellek şişmesin).
-          break if c.pending_bytes > 32 * 1024 * 1024
-          id = q.shift
-          ents = entities_for(id)
-          next if ents.nil?
-          msg, child_defs, tris = SceneExporter.export_definition(ents, id, @xf_cache)
-          send_to(c, msg)
-          c.data[:sent_defs] += 1
-          c.data[:sent_tris] += tris
-          enqueue_unseen(c, child_defs)
-          break if now > deadline
+        [d[:updates], d[:queue]].each do |q|
+          until q.empty?
+            break if c.pending_bytes > MAX_PENDING
+            id = q.first
+            entry = @def_cache[id]
+            if entry.nil?
+              if entities_for(id).nil?
+                q.shift
+                next
+              end
+              request_job(id, q.equal?(d[:updates]))
+              break
+            end
+            q.shift
+            entry[:frames].each { |f| @server.send_binary(c, f) }
+            d[:sent_defs] += 1
+            d[:sent_tris] += entry[:tris]
+            enqueue_unseen(c, entry[:child_defs])
+            break if now > deadline
+          end
         end
-        next unless q.empty?
-        ms = ((now - c.data[:started]) * 1000).round
-        send_to(c, t: 'ready', defs: c.data[:sent_defs], tris: c.data[:sent_tris], ms: ms)
-        @stats = { defs: c.data[:sent_defs], tris: c.data[:sent_tris], last_ms: ms }
-        log("ilk gönderim bitti: #{c.data[:sent_defs]} tanım, #{c.data[:sent_tris]} üçgen, #{ms} ms")
-        c.data[:queue] = nil
+        finish_initial(c) if d[:initial] && d[:queue].empty? && d[:updates].empty?
       end
     end
 
+    def finish_initial(client)
+      d = client.data
+      d[:initial] = false
+      ms = ((now - d[:started]) * 1000).round
+      send_to(client, t: 'ready', defs: d[:sent_defs], tris: d[:sent_tris], ms: ms)
+      @stats = { defs: d[:sent_defs], tris: d[:sent_tris], last_ms: ms }
+      log("ilk gönderim bitti: #{d[:sent_defs]} tanım, #{d[:sent_tris]} üçgen, #{ms} ms")
+    end
+
     def enqueue_unseen(client, defs)
-      seen = client.data[:seen]
-      return if seen.nil?
-      q = client.data[:queue]
-      defs.each do |d|
-        id = SceneExporter.def_id(d)
-        next if seen[id]
-        seen[id] = true
-        if q
-          q << id
-        else
-          # İlk gönderim bitmiş: yeni tanımı hemen yolla.
-          msg, child_defs, = SceneExporter.export_definition(d.entities, id, @xf_cache)
-          send_to(client, msg)
-          enqueue_unseen(client, child_defs)
+      d = client.data
+      defs.each do |defn|
+        id = SceneExporter.def_id(defn)
+        next if d[:seen][id]
+        d[:seen][id] = true
+        # İlk gönderim bittiyse yeni tanım (ör. yeni eklenen bileşen) öncelikli gider.
+        (d[:initial] ? d[:queue] : d[:updates]) << id
+      end
+    end
+
+    def request_job(id, urgent)
+      return if (@job && @job.id == id) || @def_cache.key?(id)
+      if @job_queue.include?(id)
+        return unless urgent
+        @job_queue.delete(id)
+      end
+      urgent ? @job_queue.unshift(id) : @job_queue.push(id)
+    end
+
+    def run_jobs(deadline)
+      while now < deadline
+        if @job.nil?
+          id = @job_queue.shift
+          return if id.nil?
+          next if @def_cache.key?(id)
+          ents = entities_for(id)
+          next if ents.nil?
+          @job = SceneExporter::DefJob.new(@model, id, ents, @xf_cache)
         end
+        job = @job
+        finished = job.step(deadline)
+        # step sırasında iş iptal edilmiş olabilir (invalidate).
+        next unless finished && @job.equal?(job)
+        @def_cache[job.id] = { frames: job.frames, child_defs: job.child_defs, tris: job.tris }
+        @job = nil
       end
     end
 
@@ -447,8 +547,14 @@ module LensRender
     def onTransactionRedo(_model)
       guard { @sync.rescan_instances }
     end
+
+    def onDeleteModel(model)
+      guard { @sync.model_closed(model) }
+    end
   end
 
+  # Etiket (katman) ve etiket klasörü değişimleri: yalnızca görünürlük haritası
+  # yeniden gönderilir, geometri değil.
   class LayersWatcher < Sketchup::LayersObserver
     include Guarded
     def initialize(sync)
@@ -456,13 +562,12 @@ module LensRender
       @sync = sync
     end
 
-    # Etiket (katman) görünürlüğü değişince en güvenli yol tam yeniden gönderim.
-    def onLayerChanged(_layers, _layer)
-      guard { @sync.request_full_resync }
+    %i[onLayerAdded onLayerChanged onLayerRemoved onCurrentLayerChanged].each do |name|
+      define_method(name) { |*_args| guard { @sync.tags_changed } }
     end
 
-    def onLayerRemoved(_layers, _layer)
-      guard { @sync.request_full_resync }
+    %i[onLayerFolderAdded onLayerFolderChanged onLayerFolderRemoved].each do |name|
+      define_method(name) { |*_args| guard { @sync.tags_changed } }
     end
   end
 end
