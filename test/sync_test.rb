@@ -36,7 +36,19 @@ class CaptureServer
     @open = blk
   end
 
-  def on_message(&blk); end
+  def on_message(&blk)
+    @message = blk
+  end
+
+  # Görüntüleyiciden eklentiye mesaj.
+  def receive(client, hash)
+    @message.call(client, JSON.generate(hash))
+  end
+
+  # [istemci, mesaj] çiftleri (kime gittiği önemli olan testler için).
+  def sent_to
+    @sent_to ||= []
+  end
 
   def connect
     c = Client.new({})
@@ -51,8 +63,9 @@ class CaptureServer
 
   def poll(_budget = 0); end
 
-  def send_text(_c, s)
+  def send_text(c, s)
     @sent << JSON.parse(s)
+    sent_to << [c, JSON.parse(s)]
   end
 
   def send_binary(_c, b)
@@ -344,5 +357,87 @@ class SyncTest < Minitest::Test
     assert_equal [true], parts.map { |p| p['final'] }.uniq.last(1)
     assert parts.last['final']
     assert_equal n * 2, parts.sum { |p| p['meshes'].sum { |m| m['ic'] / 3 } }
+  end
+
+  # ------------------------------------------------------------------
+  # Ortam: güneş, ufuk, kayıtlı ortam ayarı
+  # ------------------------------------------------------------------
+
+  def test_initial_sync_sends_sketchup_sun
+    sun = @initial.find { |m| m['t'] == 'sun' }
+    refute_nil sun
+    assert_in_delta 41.01, sun['lat'], 1e-6
+    assert_equal [2026, 6, 21, 12, 0], sun['date']
+    assert_in_delta 0.8, sun['dir'][2], 1e-6
+    assert_equal 'İstanbul', sun['city']
+  end
+
+  def test_shadow_time_change_sends_sun_once
+    si = @model.shadow_info
+    si['ShadowTime'] = Time.utc(2026, 12, 21, 16, 30)
+    si['SunDirection'] = Geom::Vector3d.new(-0.9, -0.3, 0.05)
+    si['NorthAngle'] = 25.0
+    @sync.tick
+    out = @server.take.select { |m| m['t'] == 'sun' }
+    assert_equal 1, out.size
+    assert_equal [2026, 12, 21, 16, 30], out[0]['date']
+    assert_in_delta 25.0, out[0]['north'], 1e-6
+  end
+
+  def test_camera_sends_fov_axis_and_aspect_for_horizon
+    @model.active_view.changed
+    @sync.tick
+    cam = @server.take.find { |m| m['t'] == 'cam' }
+    assert_equal true, cam['fovh']
+    assert_in_delta 1600.0 / 900, cam['aspect'], 1e-4
+  end
+
+  def test_env_is_saved_in_model_and_shared
+    a = @server.websocket_clients.first
+    b = @server.connect
+    20.times { @sync.tick }
+    @server.sent_to.clear
+    env = { 'v' => 1, 'preset' => 'gece', 'hour' => 22.5, 'cloud' => 0.3 }
+    @server.receive(a, t: 'env', env: env)
+    saved = JSON.parse(@model.get_attribute('LensRender', 'env'))
+    assert_equal env, saved
+    assert_equal ['Lens ortam ayarı'], @model.operations
+    to_b = @server.sent_to.select { |c, m| c.equal?(b) && m['t'] == 'env' }
+    to_a = @server.sent_to.select { |c, m| c.equal?(a) && m['t'] == 'env' }
+    assert_equal 1, to_b.size
+    assert_equal env, to_b[0][1]['env']
+    assert_empty to_a, 'gönderen pencereye geri yollanmamalı'
+    # Aynı ayar tekrar gelirse yeni geri-al adımı açılmaz.
+    @server.receive(a, t: 'env', env: env)
+    assert_equal 1, @model.operations.size
+  end
+
+  def test_saved_env_comes_with_new_viewer
+    @model.set_attribute('LensRender', 'env', JSON.generate('v' => 1, 'preset' => 'karli'))
+    @sync.attach(@model)
+    @server.take
+    @server.connect
+    20.times { @sync.tick }
+    out = @server.take
+    env = out.find { |m| m['t'] == 'env' }
+    assert_equal 'karli', env['env']['preset']
+    assert out.index(env) < out.index { |m| m['t'] == 'ready' }
+  end
+
+  def test_undo_of_env_is_sent_back
+    a = @server.websocket_clients.first
+    @server.receive(a, t: 'env', env: { 'v' => 1, 'hour' => 9 })
+    @server.take
+    @model.set_attribute('LensRender', 'env', JSON.generate('v' => 1, 'hour' => 15))
+    @model.notify(:onTransactionUndo, @model)
+    out = @server.take.select { |m| m['t'] == 'env' }
+    assert_equal 15, out.last['env']['hour']
+  end
+
+  def test_oversized_or_bad_env_is_ignored
+    a = @server.websocket_clients.first
+    @server.receive(a, t: 'env', env: { 'x' => 'a' * 20_000 })
+    @server.receive(a, t: 'env', env: 'metin')
+    assert_nil @model.get_attribute('LensRender', 'env')
   end
 end

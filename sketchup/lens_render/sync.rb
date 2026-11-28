@@ -17,7 +17,10 @@ require 'json'
 
 module LensRender
   class Sync
-    PROTOCOL = 2
+    PROTOCOL = 3
+    ENV_DICT = 'LensRender'
+    ENV_KEY = 'env'
+    MAX_ENV_BYTES = 16 * 1024 # ortam ayarı JSON'u için üst sınır
     MAX_PENDING = 64 * 1024 * 1024 # istemci başına bekleyen veri sınırı
 
     attr_reader :model, :stats
@@ -35,6 +38,8 @@ module LensRender
       @job = nil            # şu an çalışan SceneExporter::DefJob
       @camera_dirty = false
       @tags_dirty = false
+      @sun_dirty = false
+      @env_json = nil       # modelde kayıtlı ortam ayarı (JSON metni)
       @resync_all = false
       @attached = []        # [entities, observer] çiftleri
       @observed = {}        # entities.object_id => true
@@ -49,6 +54,7 @@ module LensRender
       @view_observer = ViewWatcher.new(self)
       @layers_observer = LayersWatcher.new(self)
       @model_observer = ModelWatcher.new(self)
+      @shadow_observer = ShadowWatcher.new(self)
 
       @server.on_open { |c| start_initial_sync(c) }
       @server.on_message { |c, text| handle_client_message(c, text) }
@@ -85,6 +91,8 @@ module LensRender
       model.materials.add_observer(@materials_observer)
       model.layers.add_observer(@layers_observer)
       model.add_observer(@model_observer)
+      model.shadow_info.add_observer(@shadow_observer) if model.respond_to?(:shadow_info)
+      @env_json = read_env
       model.active_view.add_observer(@view_observer) if model.respond_to?(:active_view) && model.active_view
       log("modele bağlanıldı: #{model_title}")
       @server.websocket_clients.each { |c| start_initial_sync(c) }
@@ -105,6 +113,7 @@ module LensRender
       safe { @model.materials.remove_observer(@materials_observer) }
       safe { @model.layers.remove_observer(@layers_observer) }
       safe { @model.remove_observer(@model_observer) }
+      safe { @model.shadow_info.remove_observer(@shadow_observer) }
       safe { @model.active_view.remove_observer(@view_observer) }
       @model = nil
       @job = nil
@@ -191,12 +200,18 @@ module LensRender
       @tags_dirty = true
     end
 
+    # SketchUp'ın Gölgeler panelinde saat/tarih/konum değişti.
+    def sun_changed
+      @sun_dirty = true
+    end
+
     def request_full_resync
       @resync_all = true
     end
 
     # Geri al / yinele sonrası: bilinen tüm örnekleri tarayıp değişeni bul.
     def rescan_instances
+      check_env
       refresh_context
       @xf_cache.each do |id, entry|
         inst = entry[2]
@@ -231,6 +246,9 @@ module LensRender
       return unless @model
       send_to(client, t: 'hello', protocol: PROTOCOL, model: model_title, units: 'm', up: 'z')
       send_to(client, t: 'reset')
+      sun = SceneExporter.sun_message(@model)
+      send_to(client, sun) if sun
+      send_env(client) if @env_json
       @model.materials.each { |m| send_to(client, SceneExporter.material_message(m)) }
       send_to(client, SceneExporter.tags_message(@model))
       d = client.data
@@ -249,6 +267,7 @@ module LensRender
       case msg['t']
       when 'resync' then start_initial_sync(client)
       when 'camera' then send_to(client, camera_payload) if @model
+      when 'env' then save_env(client, msg['env'])
       end
     rescue JSON::ParserError
       nil
@@ -257,6 +276,40 @@ module LensRender
     # ------------------------------------------------------------------
     # Zamanlayıcı adımı
     # ------------------------------------------------------------------
+
+    # ------------------------------------------------------------------
+    # Ortam ayarı (gökyüzü, saat, hava). .skp dosyasının içinde saklanır;
+    # model başka bilgisayarda açılınca da aynı ortamla gelir.
+    # ------------------------------------------------------------------
+
+    def save_env(client, env)
+      return unless @model && env.is_a?(Hash)
+      json = JSON.generate(env)
+      return if json.bytesize > MAX_ENV_BYTES || json == @env_json
+      @env_json = json
+      @model.start_operation('Lens ortam ayarı', true)
+      @model.set_attribute(ENV_DICT, ENV_KEY, json)
+      @model.commit_operation
+      # Diğer açık görüntüleyiciler de aynı ortama geçsin.
+      @server.websocket_clients.each { |c| send_env(c) unless c.equal?(client) }
+    end
+
+    def read_env
+      v = @model.get_attribute(ENV_DICT, ENV_KEY)
+      return nil unless v.is_a?(String) && !v.empty? && v.bytesize <= MAX_ENV_BYTES
+      JSON.parse(v).is_a?(Hash) ? v : nil
+    rescue JSON::ParserError
+      nil
+    end
+
+    # Geri Al / Yinele ortam ayarını da geri alabilir.
+    def check_env
+      return unless @model
+      v = read_env
+      return if v == @env_json
+      @env_json = v
+      @server.websocket_clients.each { |c| send_env(c) } if v
+    end
 
     def tick(budget_s = 0.020)
       @server.poll(0.006)
@@ -273,6 +326,7 @@ module LensRender
 
       flush_materials
       flush_tags
+      flush_sun
       flush_dirty_defs
       flush_xf
       flush_camera
@@ -377,6 +431,17 @@ module LensRender
           d[:updates] << id unless d[:updates].include?(id)
         end
       end
+    end
+
+    def flush_sun
+      return unless @sun_dirty
+      @sun_dirty = false
+      sun = SceneExporter.sun_message(@model)
+      broadcast(sun) if sun
+    end
+
+    def send_env(client)
+      @server.send_text(client, %({"t":"env","env":#{@env_json}}))
     end
 
     def flush_xf
@@ -591,6 +656,18 @@ module LensRender
 
     def onDeleteModel(model)
       guard { @sync.model_closed(model) }
+    end
+  end
+
+  class ShadowWatcher < Sketchup::ShadowInfoObserver
+    include Guarded
+    def initialize(sync)
+      super()
+      @sync = sync
+    end
+
+    def onShadowInfoChanged(_shadow_info, _type)
+      guard { @sync.sun_changed }
     end
   end
 

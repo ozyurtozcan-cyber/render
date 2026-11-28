@@ -5,7 +5,9 @@
 
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
-import { RoomEnvironment } from './vendor/RoomEnvironment.js';
+import { Environment, patchMaterial, cleanSettings } from './environment.js';
+import { initEnvPanel } from './env_panel.js';
+import { NorthTool } from './north_tool.js';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 
@@ -24,13 +26,10 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xc9d6e3);
 
-const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.55;
-
-const perspCamera = new THREE.PerspectiveCamera(35, window.innerWidth / window.innerHeight, 0.05, 5000);
+// Zemin 20 km'ye uzanır ve kamerayı izler: kenarı gerçek ufka çok yakın kalır.
+const FAR = 40000;
+const perspCamera = new THREE.PerspectiveCamera(35, window.innerWidth / window.innerHeight, 0.05, FAR);
 perspCamera.position.set(8, -10, 6);
 const orthoCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, -5000, 5000);
 let camera = perspCamera;
@@ -55,12 +54,16 @@ scene.add(sun.target);
 
 const ground = new THREE.Mesh(
   new THREE.PlaneGeometry(1, 1),
-  new THREE.MeshStandardMaterial({ color: 0xb9b4ab, roughness: 0.95 })
+  patchMaterial(new THREE.MeshStandardMaterial({
+    color: 0xb9b4ab, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4,
+  }))
 );
 ground.receiveShadow = true;
 ground.position.z = -0.001;
-ground.scale.set(400, 400, 1);
+ground.scale.set(20000, 20000, 1);
 scene.add(ground);
+
+const env = new Environment({ renderer, scene, sun, hemi, ground });
 
 // Tüm SketchUp içeriği bu düğümün altında; kök tanımın kapsayıcısıdır.
 const world = new THREE.Group();
@@ -78,7 +81,7 @@ const instNodes = new Map(); // instId -> Set<Object3D>
 const materials = new Map(); // matId -> THREE.Material
 const tagVisible = new Map(); // tagId -> bool
 const pendingParts = new Map(); // defId -> [parça başlıkları] (son parça gelene kadar)
-const defaultMaterial = new THREE.MeshStandardMaterial({ color: 0xe6e3de, roughness: 0.8, side: THREE.DoubleSide });
+const defaultMaterial = patchMaterial(new THREE.MeshStandardMaterial({ color: 0xe6e3de, roughness: 0.8, side: THREE.DoubleSide }));
 
 let modelName = '-';
 let totalExpected = 0;
@@ -98,7 +101,7 @@ function materialFor(id) {
   let m = materials.get(id);
   if (!m) {
     // Malzeme mesajı henüz gelmediyse yer tutucu oluştur; gelince güncellenir.
-    m = new THREE.MeshStandardMaterial({ color: 0xcccccc, roughness: 0.75, side: THREE.DoubleSide });
+    m = patchMaterial(new THREE.MeshStandardMaterial({ color: 0xcccccc, roughness: 0.75, side: THREE.DoubleSide }));
     materials.set(id, m);
   }
   return m;
@@ -253,8 +256,31 @@ function resetScene() {
 // Kamera ve sınırlar
 // ---------------------------------------------------------------------------
 
+// Görüntü alanı: "SketchUp ile aynı kadraj" açıkken SketchUp penceresinin
+// en/boy oranında, ortalanmış (kenarlarda koyu bant).
+let suAspect = 0;
+let matchFrame = true;
+const viewport = { w: window.innerWidth, h: window.innerHeight };
+
+function layoutView() {
+  let w = window.innerWidth;
+  let h = window.innerHeight;
+  if (matchFrame && suAspect > 0) {
+    if (w / h > suAspect) w = Math.round(h * suAspect);
+    else h = Math.round(w / suAspect);
+  }
+  viewport.w = w;
+  viewport.h = h;
+  canvas.style.left = `${Math.round((window.innerWidth - w) / 2)}px`;
+  canvas.style.top = `${Math.round((window.innerHeight - h) / 2)}px`;
+  renderer.setSize(w, h);
+  perspCamera.aspect = w / h;
+  perspCamera.updateProjectionMatrix();
+  setOrthoFrustum();
+}
+
 function setOrthoFrustum() {
-  const aspect = window.innerWidth / window.innerHeight;
+  const aspect = viewport.w / viewport.h;
   orthoCamera.top = orthoHeight / 2;
   orthoCamera.bottom = -orthoHeight / 2;
   orthoCamera.left = (-orthoHeight * aspect) / 2;
@@ -286,7 +312,18 @@ function applyCamera(msg) {
   const dir = controls.target.clone().sub(camera.position).normalize();
   if (Math.abs(dir.z) > 0.999) camera.up.fromArray(msg.up);
   else camera.up.set(0, 0, 1);
-  if (msg.fov && camera.isPerspectiveCamera) camera.fov = msg.fov;
+  if (msg.aspect && Math.abs(msg.aspect - suAspect) > 1e-4) {
+    suAspect = msg.aspect;
+    layoutView();
+  }
+  if (msg.fov && camera.isPerspectiveCamera) {
+    // SketchUp görüş açısı yatay ölçülüyorsa dikeye çevir; ufuk aynı yerde kalır.
+    let fov = msg.fov;
+    if (msg.fovh === false && suAspect > 0) {
+      fov = 2 * THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(fov / 2)) / suAspect));
+    }
+    camera.fov = fov;
+  }
   camera.updateProjectionMatrix();
   camera.lookAt(controls.target);
 }
@@ -303,19 +340,9 @@ function updateBounds() {
   const center = box.getCenter(new THREE.Vector3());
   const radius = Math.max(size.length() / 2, 1);
 
-  // Güneş gölgesi sahneyi tam kapsasın.
-  const dir = new THREE.Vector3(0.55, -0.4, 0.73).normalize();
-  sun.target.position.copy(center);
-  sun.position.copy(center).addScaledVector(dir, radius * 3);
-  const cam = sun.shadow.camera;
-  cam.left = -radius; cam.right = radius; cam.top = radius; cam.bottom = -radius;
-  cam.near = radius * 0.5; cam.far = radius * 6;
-  cam.updateProjectionMatrix();
-
-  ground.position.set(center.x, center.y, box.min.z - 0.001);
-  const g = Math.max(radius * 20, 50);
-  ground.scale.set(g, g, 1);
-  perspCamera.far = Math.max(5000, radius * 50);
+  // Güneş gölgesi sahneyi tam kapsasın; zemin modelin en altında.
+  env.setBounds(center, radius, box.min.z);
+  perspCamera.far = Math.max(FAR, radius * 50);
   perspCamera.updateProjectionMatrix();
   orthoCamera.near = -radius * 50;
   orthoCamera.far = radius * 50;
@@ -351,11 +378,11 @@ function setStatus(kind, text) {
   $('status-text').textContent = text;
 }
 
-function flash(text) {
+function flash(text, ms = 1600) {
   flashEl.textContent = text;
   flashEl.classList.add('on');
   clearTimeout(flashTimer);
-  flashTimer = setTimeout(() => flashEl.classList.remove('on'), 1600);
+  flashTimer = setTimeout(() => flashEl.classList.remove('on'), ms);
 }
 
 function fmt(n) {
@@ -383,9 +410,10 @@ $('c-follow').addEventListener('change', (e) => {
   follow = e.target.checked;
   if (follow) send({ t: 'camera' });
 });
+$('c-frame').addEventListener('change', (e) => { matchFrame = e.target.checked; layoutView(); });
 $('c-shadows').addEventListener('change', (e) => {
   shadowsOn = e.target.checked;
-  sun.castShadow = shadowsOn;
+  env.setShadows(shadowsOn);
   world.traverse((o) => { if (o.isMesh) o.castShadow = shadowsOn; });
 });
 $('c-ground').addEventListener('change', (e) => { ground.visible = e.target.checked; });
@@ -400,11 +428,21 @@ function setFollow(v) {
 // Kullanıcı görüntüleyicide kamerayı kendisi oynatırsa izlemeyi bırak.
 controls.addEventListener('start', () => { camera.up.set(0, 0, 1); if (follow) { setFollow(false); flash('Kamera serbest. SketchUp kamerasını izlemek için kutuyu işaretleyin.'); } });
 
-window.addEventListener('resize', () => {
-  perspCamera.aspect = window.innerWidth / window.innerHeight;
-  perspCamera.updateProjectionMatrix();
-  setOrthoFrustum();
-  renderer.setSize(window.innerWidth, window.innerHeight);
+window.addEventListener('resize', layoutView);
+layoutView();
+
+// Ortam paneli. Kullanıcının değiştirdiği ayar 0,8 sn sonra eklentiye gider,
+// eklenti onu .skp dosyasına yazar.
+const north = new NorthTool({ scene, canvas, env, controls, getCamera: () => camera, flash });
+const panel = initEnvPanel(env, north);
+let saveTimer = 0;
+env.onChange((settings, meta) => {
+  if (meta?.fromSketchUp) return;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    send({ t: 'env', env: settings });
+    $('e-saved').textContent = 'Ortam ayarı modele kaydedildi (.skp ile saklanır).';
+  }, 800);
 });
 
 // ---------------------------------------------------------------------------
@@ -445,6 +483,14 @@ function handle(msg) {
       break;
     case 'cam':
       applyCamera(msg);
+      break;
+    case 'sun':
+      env.setSketchUpSun(msg);
+      break;
+    case 'env':
+      env.replace(cleanSettings(msg.env));
+      panel.refresh();
+      $('e-saved').textContent = 'Ortam ayarı modelden yüklendi.';
       break;
     case 'ready':
       $('progress').firstElementChild.style.width = '100%';
@@ -496,10 +542,14 @@ connect();
 
 let frames = 0;
 let fpsAt = performance.now();
+let lastFrame = performance.now();
 
 function frame(now) {
   requestAnimationFrame(frame);
   controls.update();
+  env.update(Math.min(0.1, (now - lastFrame) / 1000), camera, viewport.h);
+  north.update();
+  lastFrame = now;
   if (boundsDirty && now - lastBoundsAt > 500) {
     boundsDirty = false;
     lastBoundsAt = now;
@@ -518,4 +568,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // Test ve hata ayıklama için.
-window.lens = { scene, world, defs, instNodes, defNodes, tagVisible, get camera() { return camera; }, controls, fitView };
+window.lens = { handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView };

@@ -1,0 +1,189 @@
+// Lens - kuzey pusulası ve "kuzeyi elle yerleştir" aracı.
+//
+// Zeminde modelin çevresinde bir pusula gösterir. Yerleştirme kipinde
+// kullanıcı zeminde iki nokta tıklar: birinci nokta başlangıç, ikinci nokta
+// kuzeyin olduğu yön. Açı yeşil eksenden (+Y) saat yönünde ölçülür; SketchUp'ın
+// kuzey açısıyla aynı anlamdadır.
+
+import * as THREE from 'three';
+
+const D2R = Math.PI / 180;
+
+function compassTexture() {
+  const s = 1024;
+  const c = document.createElement('canvas');
+  c.width = s;
+  c.height = s;
+  const g = c.getContext('2d');
+  const m = s / 2;
+  g.translate(m, m);
+  g.strokeStyle = 'rgba(255,255,255,0.9)';
+  g.fillStyle = 'rgba(255,255,255,0.9)';
+  g.lineWidth = 6;
+  g.beginPath(); g.arc(0, 0, m * 0.86, 0, Math.PI * 2); g.stroke();
+  g.lineWidth = 3;
+  g.beginPath(); g.arc(0, 0, m * 0.80, 0, Math.PI * 2); g.stroke();
+  for (let a = 0; a < 360; a += 15) {
+    const major = a % 90 === 0;
+    const r1 = m * (major ? 0.70 : 0.75);
+    g.lineWidth = major ? 6 : 3;
+    g.beginPath();
+    g.moveTo(Math.sin(a * D2R) * r1, -Math.cos(a * D2R) * r1);
+    g.lineTo(Math.sin(a * D2R) * m * 0.80, -Math.cos(a * D2R) * m * 0.80);
+    g.stroke();
+  }
+  // Kuzey oku (kırmızı) ve güney yarısı (beyaz)
+  g.fillStyle = '#e8483c';
+  g.beginPath(); g.moveTo(0, -m * 0.66); g.lineTo(m * 0.08, 0); g.lineTo(-m * 0.08, 0); g.closePath(); g.fill();
+  g.fillStyle = 'rgba(255,255,255,0.85)';
+  g.beginPath(); g.moveTo(0, m * 0.66); g.lineTo(m * 0.08, 0); g.lineTo(-m * 0.08, 0); g.closePath(); g.fill();
+  g.font = `bold ${Math.round(m * 0.15)}px "Segoe UI", sans-serif`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  const labels = [['K', 0, '#e8483c'], ['D', 90, '#fff'], ['G', 180, '#fff'], ['B', 270, '#fff']];
+  for (const [t, a, col] of labels) {
+    g.fillStyle = col;
+    g.fillText(t, Math.sin(a * D2R) * m * 0.93, -Math.cos(a * D2R) * m * 0.93);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+export class NorthTool {
+  constructor({ scene, canvas, env, controls, getCamera, flash }) {
+    this.env = env;
+    this.canvas = canvas;
+    this.controls = controls;
+    this.getCamera = getCamera;
+    this.flash = flash;
+    this.pinned = false;     // "Pusulayı göster"
+    this.placing = false;
+    this.first = null;
+    this.hideAt = 0;
+    this.listeners = [];
+
+    this.compass = new THREE.Mesh(
+      new THREE.PlaneGeometry(2, 2),
+      new THREE.MeshBasicMaterial({ map: compassTexture(), transparent: true, depthWrite: false, toneMapped: false, fog: false })
+    );
+    this.compass.renderOrder = 5;
+    this.compass.visible = false;
+    scene.add(this.compass);
+
+    // Yerleştirirken iki nokta arasındaki çizgi
+    const lg = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+    this.line = new THREE.Line(lg, new THREE.LineBasicMaterial({ color: 0xe8483c, depthTest: false, toneMapped: false }));
+    this.line.renderOrder = 6;
+    this.line.visible = false;
+    scene.add(this.line);
+
+    this.raycaster = new THREE.Raycaster();
+    this.plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+    this.onDown = this.onDown.bind(this);
+    this.onMove = this.onMove.bind(this);
+    this.onKey = this.onKey.bind(this);
+  }
+
+  onChange(cb) { this.listeners.push(cb); }
+  emit() { for (const cb of this.listeners) cb(); }
+
+  setPinned(v) { this.pinned = v; }
+
+  /** Kaydırıcı oynatılınca pusula birkaç saniye görünür. */
+  peek() { this.hideAt = performance.now() + 2500; }
+
+  groundPoint(ev) {
+    const r = this.canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+    this.raycaster.setFromCamera(ndc, this.getCamera());
+    this.plane.constant = -this.env.groundZ;
+    const p = new THREE.Vector3();
+    return this.raycaster.ray.intersectPlane(this.plane, p) ? p : null;
+  }
+
+  start() {
+    if (this.placing) { this.cancel(); return; }
+    this.placing = true;
+    this.first = null;
+    this.controls.enabled = false;
+    this.canvas.style.cursor = 'crosshair';
+    this.canvas.addEventListener('pointerdown', this.onDown);
+    this.canvas.addEventListener('pointermove', this.onMove);
+    window.addEventListener('keydown', this.onKey);
+    this.flash('Zeminde bir nokta tıklayın, sonra kuzeyin olduğu yönü tıklayın. Vazgeçmek için Esc.', 6000);
+    this.emit();
+  }
+
+  cancel() {
+    this.finish();
+    this.flash('Kuzey yerleştirme iptal edildi.');
+  }
+
+  finish() {
+    this.placing = false;
+    this.first = null;
+    this.line.visible = false;
+    this.controls.enabled = true;
+    this.canvas.style.cursor = '';
+    this.canvas.removeEventListener('pointerdown', this.onDown);
+    this.canvas.removeEventListener('pointermove', this.onMove);
+    window.removeEventListener('keydown', this.onKey);
+    this.peek();
+    this.emit();
+  }
+
+  onKey(ev) { if (ev.key === 'Escape') this.cancel(); }
+
+  angleTo(p) {
+    const dx = p.x - this.first.x;
+    const dy = p.y - this.first.y;
+    if (Math.hypot(dx, dy) < 1e-3) return null;
+    return Math.atan2(dx, dy) / D2R; // +Y'den saat yönünde
+  }
+
+  onDown(ev) {
+    if (ev.button !== 0) return;
+    const p = this.groundPoint(ev);
+    if (!p) return;
+    if (!this.first) {
+      this.first = p;
+      this.flash('Şimdi kuzeyin olduğu yönü tıklayın.', 6000);
+      return;
+    }
+    const a = this.angleTo(p);
+    if (a === null) return;
+    const north = Math.round(a * 10) / 10;
+    this.finish();
+    this.env.set({ north, preset: '' });
+    this.flash(`Kuzey yerleştirildi: yeşil eksenden ${Math.round(north)}°. Güneş yeniden hesaplandı.`, 3000);
+  }
+
+  onMove(ev) {
+    if (!this.first) return;
+    const p = this.groundPoint(ev);
+    if (!p) return;
+    const pos = this.line.geometry.attributes.position;
+    pos.setXYZ(0, this.first.x, this.first.y, this.first.z + 0.03);
+    pos.setXYZ(1, p.x, p.y, p.z + 0.03);
+    pos.needsUpdate = true;
+    this.line.geometry.computeBoundingSphere();
+    this.line.visible = true;
+    const a = this.angleTo(p);
+    if (a !== null) this.previewNorth = a;
+  }
+
+  /** Her karede: pusulanın yeri, boyu ve yönü. */
+  update() {
+    const show = this.pinned || this.placing || performance.now() < this.hideAt;
+    this.compass.visible = show;
+    if (!show) return;
+    const env = this.env;
+    const r = Math.max(env.radius * 1.15, 2);
+    this.compass.position.set(env.center.x, env.center.y, env.groundZ + 0.02);
+    this.compass.scale.set(r, r, 1);
+    const north = this.placing && this.first && this.previewNorth !== undefined ? this.previewNorth : env.currentSolar().north;
+    this.compass.rotation.z = -north * D2R;
+  }
+}

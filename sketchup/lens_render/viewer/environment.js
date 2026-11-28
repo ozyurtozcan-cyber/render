@@ -1,0 +1,841 @@
+// Lens - ortam: güneş, gökyüzü, bulut, sis, yağmur, kar, gece.
+//
+// Tüm ortam tek bir ayar nesnesinden (settings) hesaplanır. Ayar değişince
+// gökyüzü rengi, güneş ışığı, ortam ışığı (PMREM), sis ve parçacıklar
+// yeniden kurulur. Ayar nesnesi küçük bir JSON'dur; eklenti onu .skp
+// dosyasının içine kaydeder.
+//
+// Eksen: Z yukarı, +Y SketchUp'ın yeşil ekseni. Güneş yönü "güneşe doğru"
+// birim vektördür (SketchUp'ın SunDirection'ı ile aynı anlamda).
+
+import * as THREE from 'three';
+import { RoomEnvironment } from './vendor/RoomEnvironment.js';
+import { RGBELoader } from './vendor/RGBELoader.js';
+
+const D2R = Math.PI / 180;
+
+// ---------------------------------------------------------------------------
+// Ayarlar
+// ---------------------------------------------------------------------------
+
+export const DEFAULTS = Object.freeze({
+  v: 1,
+  follow: true,        // SketchUp Gölgeler panelini izle
+  hour: 13,            // yerel saat (ondalık)
+  month: 6,
+  day: 21,
+  city: 'İstanbul',
+  lat: 41.01,
+  lon: 28.98,
+  tz: 3,
+  north: 0,            // kuzey: yeşil eksenden saat yönünde derece
+  sunPower: 1,
+  sky: 'fiziksel',     // fiziksel | hdri | renk
+  skyPower: 1,
+  color: '#c9d6e3',
+  hdriName: '',
+  hdriRot: 0,
+  hdriPower: 1,
+  hdriSun: true,
+  cloud: 0.15,
+  fog: 0,
+  rain: 0,
+  snow: 0,
+  snowCover: true,
+  wind: 0.3,
+  wet: 0,
+  autoExp: true,
+  exposure: 0,         // EV
+  preset: '',
+});
+
+export const CITIES = [
+  ['İstanbul', 41.01, 28.98, 3], ['Ankara', 39.93, 32.86, 3], ['İzmir', 38.42, 27.14, 3],
+  ['Antalya', 36.89, 30.71, 3], ['Bursa', 40.19, 29.06, 3], ['Adana', 37.00, 35.32, 3],
+  ['Konya', 37.87, 32.48, 3], ['Gaziantep', 37.07, 37.38, 3], ['Kayseri', 38.72, 35.49, 3],
+  ['Mersin', 36.81, 34.64, 3], ['Eskişehir', 39.78, 30.52, 3], ['Samsun', 41.29, 36.33, 3],
+  ['Trabzon', 41.00, 39.72, 3], ['Erzurum', 39.90, 41.27, 3], ['Diyarbakır', 37.91, 40.24, 3],
+  ['Van', 38.50, 43.38, 3], ['Muğla (Bodrum)', 37.03, 27.43, 3], ['Denizli', 37.78, 29.09, 3],
+  ['Kocaeli', 40.77, 29.94, 3], ['Tekirdağ', 40.98, 27.51, 3], ['Lefkoşa', 35.19, 33.36, 3],
+  ['Bakü', 40.41, 49.87, 4], ['Berlin', 52.52, 13.40, 1], ['Londra', 51.51, -0.13, 0],
+  ['Dubai', 25.20, 55.27, 4], ['New York', 40.71, -74.01, -5],
+];
+
+export const PRESETS = {
+  sabah:     { label: 'Sabah',      time: 'sabah', cloud: 0.15, fog: 0.08, rain: 0, snow: 0, wet: 0, wind: 0.2 },
+  ogle:      { label: 'Öğle',       time: 'ogle', cloud: 0.1, fog: 0, rain: 0, snow: 0, wet: 0, wind: 0.3 },
+  gunbatimi: { label: 'Gün batımı', time: 'gunbatimi', cloud: 0.25, fog: 0.05, rain: 0, snow: 0, wet: 0, wind: 0.2 },
+  gece:      { label: 'Gece',       time: 'gece', cloud: 0.1, fog: 0, rain: 0, snow: 0, wet: 0, wind: 0.2 },
+  bulutlu:   { label: 'Bulutlu',    cloud: 0.88, fog: 0.12, rain: 0, snow: 0, wet: 0, wind: 0.45 },
+  yagmurlu:  { label: 'Yağmurlu',   cloud: 1, fog: 0.25, rain: 0.7, snow: 0, wet: 0.85, wind: 0.5 },
+  karli:     { label: 'Karlı',      cloud: 0.85, fog: 0.22, rain: 0, snow: 0.7, wet: 0, wind: 0.25, snowCover: true },
+  sisli:     { label: 'Sisli',      cloud: 0.6, fog: 0.75, rain: 0, snow: 0, wet: 0.2, wind: 0.1 },
+};
+
+export function cleanSettings(raw) {
+  const s = { ...DEFAULTS };
+  if (!raw || typeof raw !== 'object') return s;
+  for (const [k, def] of Object.entries(DEFAULTS)) {
+    const v = raw[k];
+    if (typeof v === typeof def && (typeof v !== 'number' || Number.isFinite(v))) s[k] = v;
+  }
+  s.hour = clamp(s.hour, 0, 24);
+  s.month = Math.round(clamp(s.month, 1, 12));
+  s.day = Math.round(clamp(s.day, 1, daysInMonth(s.month)));
+  for (const k of ['cloud', 'fog', 'rain', 'snow', 'wind', 'wet']) s[k] = clamp(s[k], 0, 1);
+  if (!['fiziksel', 'hdri', 'renk'].includes(s.sky)) s.sky = 'fiziksel';
+  return s;
+}
+
+function clamp(v, a, b) { return Math.min(b, Math.max(a, v)); }
+function smoothstep(a, b, x) { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+export function daysInMonth(m) { return [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1] || 31; }
+function wrap180(a) { return ((((a + 180) % 360) + 360) % 360) - 180; }
+
+// ---------------------------------------------------------------------------
+// Güneş konumu (NOAA yaklaşık formülü; ±0,5° içinde)
+// ---------------------------------------------------------------------------
+
+function dayOfYear(month, day) {
+  let n = day;
+  for (let m = 1; m < month; m++) n += daysInMonth(m);
+  return n;
+}
+
+/** Yükseklik ve yön (derece). az: kuzeyden saat yönünde. */
+export function solarPosition(lat, lon, tz, month, day, hour) {
+  const g = (2 * Math.PI / 365) * (dayOfYear(month, day) - 1 + (hour - 12) / 24);
+  const eqt = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g)
+    - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
+  const decl = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g)
+    + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
+  const tst = hour * 60 + eqt + 4 * lon - 60 * tz;
+  const ha = (tst / 4 - 180) * D2R;
+  const phi = lat * D2R;
+  const cosZ = Math.sin(phi) * Math.sin(decl) + Math.cos(phi) * Math.cos(decl) * Math.cos(ha);
+  const el = 90 - Math.acos(clamp(cosZ, -1, 1)) / D2R;
+  const az = (Math.atan2(Math.sin(ha), Math.cos(ha) * Math.sin(phi) - Math.tan(decl) * Math.cos(phi)) / D2R + 180 + 360) % 360;
+  return { el, az };
+}
+
+/** Coğrafi yükseklik/yön -> model ekseninde güneşe doğru birim vektör. */
+export function sunVector(el, az, north) {
+  const a = (az + north) * D2R; // modelde yeşil eksenden saat yönünde
+  const c = Math.cos(el * D2R);
+  return new THREE.Vector3(Math.sin(a) * c, Math.cos(a) * c, Math.sin(el * D2R));
+}
+
+/** Gün doğumu / batımı (yerel saat, ondalık) ya da null. */
+export function sunTimes(lat, lon, tz, month, day) {
+  let rise = null;
+  let set = null;
+  let prev = solarPosition(lat, lon, tz, month, day, 0).el;
+  for (let h = 0.05; h <= 24.001; h += 0.05) {
+    const el = solarPosition(lat, lon, tz, month, day, h).el;
+    if (prev < -0.83 && el >= -0.83 && rise === null) rise = h;
+    if (prev >= -0.83 && el < -0.83) set = h;
+    prev = el;
+  }
+  return { rise, set };
+}
+
+export function fmtHour(h) {
+  if (h === null || h === undefined) return '-';
+  let m = Math.round(h * 60);
+  m = ((m % 1440) + 1440) % 1440;
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+}
+
+// ---------------------------------------------------------------------------
+// Günün saatine göre gökyüzü ve ışık renkleri (güneş yüksekliğine göre)
+// ---------------------------------------------------------------------------
+
+// [yükseklik°, tepe, ufuk, güneş rengi, güneş gücü, ortam düzeyi]
+const SKY_KEYS = [
+  [-90, 0x010309, 0x03060e, 0x000000, 0, 0.025],
+  [-16, 0x010309, 0x050a17, 0x000000, 0, 0.025],
+  [-9, 0x050b1d, 0x141d36, 0x000000, 0, 0.05],
+  [-4, 0x0e1b3a, 0x46395a, 0xff6a3a, 0, 0.13],
+  [0, 0x22406c, 0xdc7448, 0xff7438, 0.5, 0.3],
+  [5, 0x3460a0, 0xf0ac78, 0xffa45c, 1.5, 0.58],
+  [12, 0x3c6fb8, 0xd8d3c8, 0xffcf9c, 2.3, 0.82],
+  [30, 0x3972c4, 0xbad2ea, 0xffefda, 2.9, 1.0],
+  [90, 0x2c66c6, 0xc2d8ee, 0xfff7ec, 3.1, 1.05],
+];
+const KEY_COLORS = SKY_KEYS.map((k) => [k[1], k[2], k[3]].map((h) => new THREE.Color(h)));
+
+function skyAt(el) {
+  let i = 0;
+  while (i < SKY_KEYS.length - 2 && el > SKY_KEYS[i + 1][0]) i++;
+  const a = SKY_KEYS[i];
+  const b = SKY_KEYS[i + 1];
+  const t = smoothstep(a[0], b[0], el);
+  const ca = KEY_COLORS[i];
+  const cb = KEY_COLORS[i + 1];
+  return {
+    zenith: ca[0].clone().lerp(cb[0], t),
+    horizon: ca[1].clone().lerp(cb[1], t),
+    sunColor: ca[2].clone().lerp(cb[2], t),
+    sunI: a[4] + (b[4] - a[4]) * t,
+    amb: a[5] + (b[5] - a[5]) * t,
+  };
+}
+
+// three.js ACES tonlama eğrisinin JS karşılığı: sis rengini gökyüzüyle aynı
+// görünür renge getirmek için (three sisi tonlamadan sonra karıştırır).
+function acesOut(c, exposure) {
+  const v = [c.r, c.g, c.b].map((x) => (x * exposure) / 0.6);
+  const i = [
+    0.59719 * v[0] + 0.35458 * v[1] + 0.04823 * v[2],
+    0.07600 * v[0] + 0.90834 * v[1] + 0.01566 * v[2],
+    0.02840 * v[0] + 0.13383 * v[1] + 0.83777 * v[2],
+  ].map((x) => (x * (x + 0.0245786) - 0.000090537) / (x * (0.983729 * x + 0.4329510) + 0.238081));
+  const o = [
+    1.60475 * i[0] - 0.53108 * i[1] - 0.07367 * i[2],
+    -0.10208 * i[0] + 1.10813 * i[1] - 0.00605 * i[2],
+    -0.00327 * i[0] - 0.07276 * i[1] + 1.07602 * i[2],
+  ].map((x) => clamp(x, 0, 1));
+  const enc = (x) => (x <= 0.0031308 ? x * 12.92 : 1.055 * Math.pow(x, 1 / 2.4) - 0.055);
+  // three sis rengini doğrusal kabul edip ekrana çıkarken sRGB'ye çevirir.
+  return new THREE.Color().setRGB(enc(o[0]), enc(o[1]), enc(o[2]), THREE.SRGBColorSpace);
+}
+
+// ---------------------------------------------------------------------------
+// Gökyüzü kubbesi (kendi gölgelendiricimiz)
+// ---------------------------------------------------------------------------
+
+const SKY_VERT = /* glsl */`
+  varying vec3 vDir;
+  void main() {
+    vDir = position;
+    vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    gl_Position = p;
+    gl_Position.z = p.w * 0.99999; // her zaman en arkada
+  }
+`;
+
+const SKY_FRAG = /* glsl */`
+  uniform vec3 uSunDir, uMoonDir, uZenith, uHorizon, uGround, uSunColor, uCloudLit, uCloudShade, uFogColor;
+  uniform float uSunDisc, uMoonDisc, uCloud, uCloudTime, uStars, uFogMix, uFogSpread, uGain;
+  uniform vec2 uWind;
+  varying vec3 vDir;
+
+  float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+  float hash3(vec3 p) { p = fract(p * 0.3183099 + vec3(0.71, 0.113, 0.419)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+  float noise(vec2 p) {
+    vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+  }
+  float fbm(vec2 p) {
+    float v = 0.0; float a = 0.5;
+    for (int k = 0; k < 5; k++) { v += a * noise(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; }
+    return v;
+  }
+
+  void main() {
+    vec3 d = normalize(vDir);
+    float h = d.z;
+    vec3 col;
+    if (h >= 0.0) {
+      col = mix(uHorizon, uZenith, pow(h, 0.42)) * uGain;
+      float cs = max(dot(d, uSunDir), 0.0);
+      col += uSunColor * (pow(cs, 6.0) * 0.18 + pow(cs, 48.0) * 0.45) * (1.0 - uCloud * 0.85) * uGain;
+
+      // Yıldızlar (gece, bulutsuz kısımlar)
+      float star = step(0.9975, hash3(floor(d * 420.0)));
+      vec3 sky = col + vec3(star * uStars * 1.4 * smoothstep(0.02, 0.25, h));
+
+      // Bulutlar: gökyüzü düzlemine izdüşen gürültü
+      vec2 uv = d.xy / (h + 0.09) * 0.55 + uWind * uCloudTime;
+      float n = fbm(uv * 1.6);
+      float thr = mix(0.92, 0.12, uCloud);
+      float c = smoothstep(thr, thr + 0.28, n) * smoothstep(0.0, 0.06, h);
+      float n2 = fbm(uv * 1.6 + uSunDir.xy * 0.22);
+      float shade = clamp((n2 - n) * 3.0 + 0.25 + uCloud * 0.45, 0.0, 1.0);
+      vec3 cl = mix(uCloudLit, uCloudShade, shade);
+      cl += uSunColor * pow(cs, 10.0) * 0.5 * (1.0 - c) * (1.0 - uCloud);
+      col = mix(sky, cl * uGain, c * mix(0.92, 1.0, uCloud));
+
+      // Güneş ve ay diskleri (bulutun arkasında kalır)
+      float sd = smoothstep(0.99955, 0.99975, dot(d, uSunDir));
+      col += uSunColor * sd * 18.0 * uSunDisc * (1.0 - c);
+      float md = smoothstep(0.99945, 0.99962, dot(d, uMoonDir));
+      col += vec3(0.75, 0.8, 0.9) * md * 1.6 * uMoonDisc * (1.0 - c);
+    } else {
+      // Ufkun altı: SketchUp'taki gibi zemin rengi, ufukta keskin çizgi
+      col = mix(uHorizon * uGain, uGround, smoothstep(0.0, -0.0012, h));
+    }
+    gl_FragColor = vec4(col, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    // Pus / sis: zeminle aynı renge, ufuk çevresinde
+    float fm = uFogMix * (1.0 - smoothstep(0.0, uFogSpread, max(h, 0.0)));
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, uFogColor, fm);
+  }
+`;
+
+function skyUniforms() {
+  return {
+    uSunDir: { value: new THREE.Vector3(0, -0.5, 0.8).normalize() },
+    uMoonDir: { value: new THREE.Vector3(0, 0.5, 0.8).normalize() },
+    uZenith: { value: new THREE.Color() },
+    uHorizon: { value: new THREE.Color() },
+    uGround: { value: new THREE.Color() },
+    uSunColor: { value: new THREE.Color() },
+    uCloudLit: { value: new THREE.Color() },
+    uCloudShade: { value: new THREE.Color() },
+    uFogColor: { value: new THREE.Color() },
+    uSunDisc: { value: 1 },
+    uMoonDisc: { value: 0 },
+    uCloud: { value: 0 },
+    uCloudTime: { value: 0 },
+    uStars: { value: 0 },
+    uFogMix: { value: 0 },
+    uFogSpread: { value: 0.1 },
+    uGain: { value: 1 },
+    uWind: { value: new THREE.Vector2(0.6, 0.25) },
+  };
+}
+
+function skyMaterial(uniforms) {
+  return new THREE.ShaderMaterial({
+    uniforms, vertexShader: SKY_VERT, fragmentShader: SKY_FRAG,
+    side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Yağmur ve kar parçacıkları (kamera çevresinde, dünyaya sabit)
+// ---------------------------------------------------------------------------
+
+const RAIN_MAX = 14000;
+const SNOW_MAX = 9000;
+
+function randomCloud(count, perDrop) {
+  const pos = new Float32Array(count * perDrop * 3);
+  const tip = new Float32Array(count * perDrop);
+  for (let i = 0; i < count; i++) {
+    const x = Math.random(); const y = Math.random(); const z = Math.random();
+    for (let k = 0; k < perDrop; k++) {
+      const j = i * perDrop + k;
+      pos[j * 3] = x; pos[j * 3 + 1] = y; pos[j * 3 + 2] = z;
+      tip[j] = k;
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('tip', new THREE.BufferAttribute(tip, 1));
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
+  return g;
+}
+
+const WRAP_GLSL = /* glsl */`
+  uniform float uTime, uSpeed;
+  uniform vec3 uCam, uBox;
+  uniform vec2 uWind;
+  vec3 wrapAround(vec3 w) { return mod(w - uCam + uBox * 0.5, uBox) + uCam - uBox * 0.5; }
+`;
+
+function particleUniforms(box, speed) {
+  return {
+    uTime: { value: 0 }, uSpeed: { value: speed }, uCam: { value: new THREE.Vector3() },
+    uBox: { value: new THREE.Vector3(...box) }, uWind: { value: new THREE.Vector2() },
+    uColor: { value: new THREE.Color(0.75, 0.78, 0.82) }, uAlpha: { value: 0.4 }, uPx: { value: 500 },
+  };
+}
+
+function makeRain() {
+  const uniforms = particleUniforms([44, 44, 26], 9.5);
+  const mat = new THREE.ShaderMaterial({
+    uniforms, transparent: true, depthWrite: false, fog: false, toneMapped: false,
+    vertexShader: WRAP_GLSL + /* glsl */`
+      attribute float tip;
+      varying float vTip;
+      void main() {
+        vec3 vel = vec3(uWind * 0.45, -1.0) * uSpeed;
+        vec3 w = wrapAround(position * uBox + vel * uTime);
+        w -= normalize(vel) * 0.55 * tip;
+        vTip = tip;
+        gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
+      }`,
+    fragmentShader: /* glsl */`
+      uniform vec3 uColor; uniform float uAlpha; varying float vTip;
+      void main() { gl_FragColor = vec4(uColor, uAlpha * (1.0 - vTip * 0.85)); }`,
+  });
+  const lines = new THREE.LineSegments(randomCloud(RAIN_MAX, 2), mat);
+  lines.frustumCulled = false;
+  lines.renderOrder = 10;
+  return lines;
+}
+
+function makeSnow() {
+  const uniforms = particleUniforms([40, 40, 22], 1.1);
+  const mat = new THREE.ShaderMaterial({
+    uniforms, transparent: true, depthWrite: false, fog: false, toneMapped: false,
+    vertexShader: WRAP_GLSL + /* glsl */`
+      uniform float uPx;
+      void main() {
+        vec3 vel = vec3(uWind * 0.8, -1.0) * uSpeed;
+        vec3 sway = vec3(sin(uTime * 1.3 + position.x * 40.0), cos(uTime * 1.1 + position.y * 40.0), 0.0) * 0.35;
+        vec3 w = wrapAround(position * uBox + vel * uTime) + sway;
+        vec4 mv = viewMatrix * vec4(w, 1.0);
+        gl_Position = projectionMatrix * mv;
+        gl_PointSize = clamp(0.05 * uPx / max(-mv.z, 0.1), 1.0, 14.0);
+      }`,
+    fragmentShader: /* glsl */`
+      uniform vec3 uColor; uniform float uAlpha;
+      void main() {
+        float r = length(gl_PointCoord - 0.5);
+        gl_FragColor = vec4(uColor, uAlpha * smoothstep(0.5, 0.15, r));
+      }`,
+  });
+  const pts = new THREE.Points(randomCloud(SNOW_MAX, 1), mat);
+  pts.frustumCulled = false;
+  pts.renderOrder = 10;
+  return pts;
+}
+
+// ---------------------------------------------------------------------------
+// Malzemelere ıslaklık ve kar birikmesi (yukarı bakan yüzeylere)
+// ---------------------------------------------------------------------------
+
+export const surfaceUniforms = { uLensWet: { value: 0 }, uLensSnow: { value: 0 } };
+
+function patchShader(shader) {
+  shader.uniforms.uLensWet = surfaceUniforms.uLensWet;
+  shader.uniforms.uLensSnow = surfaceUniforms.uLensSnow;
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vLensN;')
+    .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\nvLensN = normalize(mat3(modelMatrix) * objectNormal);');
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vLensN;\nuniform float uLensWet, uLensSnow;')
+    .replace('#include <roughnessmap_fragment>', /* glsl */`#include <roughnessmap_fragment>
+      {
+        float lensUp = (gl_FrontFacing ? 1.0 : -1.0) * normalize(vLensN).z;
+        float upw = clamp(lensUp, 0.0, 1.0);
+        float wet = uLensWet * (0.35 + 0.65 * upw);
+        diffuseColor.rgb *= 1.0 - 0.32 * wet;
+        roughnessFactor = mix(roughnessFactor, 0.07, wet);
+        float snowMask = smoothstep(0.45, 0.8, lensUp) * uLensSnow * step(0.6, diffuseColor.a);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.95, 0.98), snowMask);
+        roughnessFactor = mix(roughnessFactor, 0.72, snowMask);
+      }`);
+}
+
+/** Bir MeshStandardMaterial'ı ıslaklık/kar için hazırlar. */
+export function patchMaterial(m) {
+  m.onBeforeCompile = patchShader;
+  m.customProgramCacheKey = () => 'lens-yuzey-1';
+  return m;
+}
+
+// ---------------------------------------------------------------------------
+// Ortam denetleyicisi
+// ---------------------------------------------------------------------------
+
+export class Environment {
+  constructor({ renderer, scene, sun, hemi, ground }) {
+    this.renderer = renderer;
+    this.scene = scene;
+    this.sun = sun;
+    this.hemi = hemi;
+    this.ground = ground;
+    this.settings = { ...DEFAULTS };
+    this.su = null;          // SketchUp'tan gelen güneş bilgisi
+    this.suTimeShift = 0;    // SketchUp saatinin yorum düzeltmesi (saat)
+    this.shadowsOn = true;
+    this.center = new THREE.Vector3();
+    this.radius = 10;
+    this.groundZ = 0;
+    this.listeners = [];
+    this.look = null;
+    this.hdri = null;        // { texture, envRT, sunDir }
+    this.time = 0;
+    this.cloudTime = 0;
+    this.envDirty = true;
+    this.envAt = 0;
+    this.pmrem = new THREE.PMREMGenerator(renderer);
+    this.envRT = null;
+    this.roomEnv = this.pmrem.fromScene(new RoomEnvironment(), 0.04);
+
+    this.uniforms = skyUniforms();
+    this.skyMesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), skyMaterial(this.uniforms));
+    this.skyMesh.scale.setScalar(100);
+    this.skyMesh.frustumCulled = false;
+    this.skyMesh.renderOrder = -1000;
+    scene.add(this.skyMesh);
+
+    // Ortam ışığı için ayrı gökyüzü: güneş diski ve sis olmadan.
+    this.envUniforms = { ...this.uniforms, uSunDisc: { value: 0 }, uMoonDisc: { value: 0 }, uStars: { value: 0 }, uFogMix: { value: 0 } };
+    this.envScene = new THREE.Scene();
+    const envSky = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), skyMaterial(this.envUniforms));
+    envSky.scale.setScalar(10);
+    this.envScene.add(envSky);
+
+    this.fog = new THREE.FogExp2(0xffffff, 0);
+    scene.fog = this.fog;
+
+    this.rain = makeRain();
+    this.snow = makeSnow();
+    scene.add(this.rain, this.snow);
+
+    this.apply();
+  }
+
+  onChange(cb) { this.listeners.push(cb); }
+
+  /** Ayarları değiştirir. silent: kaydetme/yayınlama yapma (ör. eklentiden geldiyse). */
+  set(patch, { silent = false } = {}) {
+    // Saat/konum elle değiştiyse SketchUp izleme bırakılır.
+    if (!silent && this.settings.follow && patch.follow === undefined &&
+        ['hour', 'month', 'day', 'lat', 'lon', 'tz', 'north', 'city'].some((k) => k in patch)) {
+      this.adoptSketchUpSun();
+      patch = { ...patch, follow: false };
+    }
+    if (patch.follow === false && this.settings.follow) this.adoptSketchUpSun();
+    this.settings = cleanSettings({ ...this.settings, ...patch });
+    this.apply();
+    if (!silent) for (const cb of this.listeners) cb(this.settings);
+  }
+
+  replace(settings) {
+    this.settings = cleanSettings(settings);
+    this.apply();
+  }
+
+  applyPreset(key) {
+    const p = PRESETS[key];
+    if (!p) return;
+    const patch = { preset: key };
+    for (const k of ['cloud', 'fog', 'rain', 'snow', 'wet', 'wind', 'snowCover']) if (k in p) patch[k] = p[k];
+    if (p.time) {
+      const s = this.currentSolar();
+      const { rise, set } = sunTimes(s.lat, s.lon, s.tz, s.month, s.day);
+      const r = rise ?? 6;
+      const st = set ?? 18;
+      patch.hour = { sabah: r + 1.6, ogle: (r + st) / 2, gunbatimi: st - 0.45, gece: Math.min(23.5, st + 2.5) }[p.time];
+      patch.follow = false;
+    }
+    if (this.settings.sky !== 'fiziksel' && p.time) patch.sky = 'fiziksel';
+    this.set(patch);
+  }
+
+  // --- SketchUp güneşi -----------------------------------------------------
+
+  setSketchUpSun(msg) {
+    this.su = msg;
+    this.suTimeShift = 0;
+    this.suNorth = msg.north || 0;
+    this.suCalibrated = false;
+    if (msg.dir && msg.date) {
+      // SketchUp'ın saatini ve kuzeyini, kendi yönüyle (SunDirection) doğrula.
+      const d = new THREE.Vector3().fromArray(msg.dir).normalize();
+      const elSU = Math.asin(clamp(d.z, -1, 1)) / D2R;
+      const azSU = Math.atan2(d.x, d.y) / D2R;
+      const [, mo, da, hh, mi] = msg.date;
+      const tz = Number.isFinite(msg.tz) ? msg.tz : Math.round(msg.lon / 15);
+      for (const shift of [0, tz, -tz]) {
+        const p = solarPosition(msg.lat, msg.lon, tz, mo, da, hh + mi / 60 + shift);
+        if (Math.abs(p.el - elSU) < 1.5 && Math.abs(d.z) < 0.999) {
+          this.suTimeShift = shift;
+          this.suNorth = wrap180(azSU - p.az);
+          this.suCalibrated = true;
+          break;
+        }
+      }
+    }
+    if (this.settings.follow) this.apply();
+    for (const cb of this.listeners) cb(this.settings, { fromSketchUp: true });
+  }
+
+  /** SketchUp izlenirken geçerli saat/konum; değilse ayarlar. */
+  currentSolar() {
+    const s = this.settings;
+    if (s.follow && this.su && this.su.date) {
+      const [, mo, da, hh, mi] = this.su.date;
+      const tz = Number.isFinite(this.su.tz) ? this.su.tz : Math.round(this.su.lon / 15);
+      return {
+        lat: this.su.lat, lon: this.su.lon, tz, month: mo, day: da,
+        hour: (hh + mi / 60 + this.suTimeShift + 24) % 24, north: this.suNorth,
+        city: this.su.city || 'SketchUp konumu', fromSU: true,
+      };
+    }
+    return { lat: s.lat, lon: s.lon, tz: s.tz, month: s.month, day: s.day, hour: s.hour, north: s.north, city: s.city, fromSU: false };
+  }
+
+  adoptSketchUpSun() {
+    if (!this.su || !this.su.date) return;
+    const c = this.currentSolar();
+    Object.assign(this.settings, {
+      lat: c.lat, lon: c.lon, tz: c.tz, month: c.month, day: c.day, hour: c.hour,
+      north: Math.round(c.north * 10) / 10, city: c.city,
+    });
+  }
+
+  sunDirection() {
+    const s = this.settings;
+    if (s.sky === 'hdri' && s.hdriSun && this.hdri?.sunDir) return this.hdri.sunDir.clone();
+    if (s.follow && this.su?.dir) return new THREE.Vector3().fromArray(this.su.dir).normalize();
+    const c = this.currentSolar();
+    const p = solarPosition(c.lat, c.lon, c.tz, c.month, c.day, c.hour);
+    return sunVector(p.el, p.az, c.north);
+  }
+
+  // --- Sahne sınırları (gölge kamerası ve zemin) ---------------------------
+
+  setBounds(center, radius, minZ) {
+    this.center.copy(center);
+    this.radius = radius;
+    this.groundZ = minZ;
+    this.ground.position.z = minZ - 0.001;
+    this.placeLight();
+  }
+
+  placeLight() {
+    const cam = this.sun.shadow.camera;
+    const r = this.radius;
+    this.sun.target.position.copy(this.center);
+    this.sun.position.copy(this.center).addScaledVector(this.lightDir || new THREE.Vector3(0.5, -0.4, 0.75).normalize(), r * 3);
+    cam.left = -r; cam.right = r; cam.top = r; cam.bottom = -r;
+    cam.near = r * 0.5; cam.far = r * 6;
+    cam.updateProjectionMatrix();
+  }
+
+  setShadows(on) {
+    this.shadowsOn = on;
+    this.sun.castShadow = on && (this.look?.keyI ?? 1) > 0.02;
+  }
+
+  // --- HDRI ---------------------------------------------------------------
+
+  loadHdri(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      new RGBELoader().setDataType(THREE.FloatType).load(url, (tex) => {
+        URL.revokeObjectURL(url);
+        tex.mapping = THREE.EquirectangularReflectionMapping;
+        if (this.hdri) { this.hdri.texture.dispose(); this.hdri.envRT?.dispose(); }
+        this.hdri = { texture: tex, envRT: this.pmrem.fromEquirectangular(tex), texSun: findBrightest(tex) };
+        this.set({ sky: 'hdri', hdriName: file.name });
+        resolve();
+      }, undefined, (err) => { URL.revokeObjectURL(url); reject(err); });
+    });
+  }
+
+  // --- Hesap ----------------------------------------------------------------
+
+  apply() {
+    const s = this.settings;
+    const dir = this.sunDirection();
+    const el = Math.asin(clamp(dir.z, -1, 1)) / D2R;
+    const k = skyAt(el);
+    const cloud = Math.max(s.cloud, s.rain * 0.95, s.snow * 0.8);
+    const over = Math.pow(cloud, 1.3) * 0.88;
+
+    // Kapalı hava: gökyüzü griye, ışık yumuşar.
+    const lumH = k.horizon.r * 0.3 + k.horizon.g * 0.59 + k.horizon.b * 0.11;
+    const grey = new THREE.Color(0.62, 0.65, 0.69).multiplyScalar(Math.min(1, lumH * 1.25) * (1 - 0.25 * s.rain));
+    const zenith = k.zenith.clone().lerp(grey.clone().multiplyScalar(0.85), over);
+    const horizon = k.horizon.clone().lerp(grey, over);
+
+    const fogAmt = clamp(s.fog + s.rain * 0.25 + s.snow * 0.3, 0, 1);
+    const sunEff = k.sunI * (1 - 0.9 * Math.pow(cloud, 1.4)) * (1 - 0.65 * fogAmt) * s.sunPower;
+    const night = 1 - smoothstep(-10, -3, el);
+    const moonDir = new THREE.Vector3(-dir.x, -dir.y, Math.max(0.45, -dir.z)).normalize();
+    const moonEff = 0.22 * night * (1 - 0.85 * cloud) * s.sunPower;
+    const useMoon = moonEff > sunEff;
+    let keyDir = useMoon ? moonDir : dir;
+    let keyColor = useMoon ? new THREE.Color(0xa9bdf5) : k.sunColor.clone().lerp(new THREE.Color(0xffffff), over * 0.5);
+    let keyI = useMoon ? moonEff : sunEff;
+
+    // Pozlama: göz/kamera gibi, karanlıkta açılır.
+    const light = k.amb * (1 - 0.35 * over);
+    let exp = Math.pow(2, s.exposure);
+    if (s.autoExp) exp *= clamp(Math.pow(Math.max(light, 0.02), -0.5), 1, 4.2);
+
+    const groundBase = new THREE.Color(0xb9b4ab).multiplyScalar(0.25 * light + 0.06 * keyI * Math.max(dir.z, 0));
+
+    const u = this.uniforms;
+    u.uSunDir.value.copy(dir);
+    u.uMoonDir.value.copy(moonDir);
+    u.uZenith.value.copy(zenith);
+    u.uHorizon.value.copy(horizon);
+    u.uGround.value.copy(groundBase);
+    u.uSunColor.value.copy(k.sunColor).multiplyScalar(smoothstep(-3, 1, el));
+    const cloudLit = new THREE.Color(1, 1, 1).multiplyScalar(0.95 * light + 0.02)
+      .add(k.sunColor.clone().multiplyScalar(0.12 * k.sunI * (1 - over)));
+    cloudLit.lerp(grey, over * 0.6);
+    u.uCloudLit.value.copy(cloudLit);
+    u.uCloudShade.value.copy(cloudLit).multiplyScalar(0.5).lerp(zenith, 0.25);
+    u.uSunDisc.value = el > -1 ? 1 : 0;
+    u.uMoonDisc.value = night;
+    u.uCloud.value = cloud;
+    u.uStars.value = night * (1 - cloud);
+    u.uGain.value = s.skyPower;
+    u.uWind.value.set(0.6, 0.25).multiplyScalar(0.25 + s.wind);
+
+    // Sis / pus: zemin uzakta ufuk rengine karışır, gökyüzü de ufukta aynı renge.
+    const density = 0.00012 + fogAmt * fogAmt * 0.03 + s.rain * 0.003;
+    // Ufkun hemen üstündeki gökyüzü rengi (kubbedeki pow(h, 0.42) eğrisiyle h≈0,03).
+    const fogLin = horizon.clone().lerp(zenith, 0.23).lerp(grey, 0.4 * fogAmt).multiplyScalar(s.skyPower);
+    this.fog.density = density;
+    this.fog.color.copy(acesOut(fogLin, exp));
+    // Kubbe sisi tonlamadan sonra karıştırır: ekrandaki (sRGB) değer gider.
+    const fc = {};
+    this.fog.color.getRGB(fc, THREE.SRGBColorSpace);
+    u.uFogColor.value.setRGB(fc.r, fc.g, fc.b, THREE.LinearSRGBColorSpace);
+    u.uFogMix.value = clamp(density * 2200, 0, 1);
+    u.uFogSpread.value = 0.05 + fogAmt * 0.9;
+
+    // Gökyüzü türü
+    const scene = this.scene;
+    this.skyMesh.visible = s.sky === 'fiziksel';
+    scene.backgroundRotation.set(0, 0, 0);
+    scene.environmentRotation.set(0, 0, 0);
+    if (s.sky === 'hdri' && this.hdri) {
+      const rot = s.hdriRot * D2R;
+      scene.background = this.hdri.texture;
+      scene.backgroundIntensity = s.hdriPower;
+      scene.backgroundRotation.set(Math.PI / 2, 0, rot);
+      scene.environmentRotation.set(Math.PI / 2, 0, rot);
+      this.hdri.sunDir = this.hdri.texSun ? texToWorld(this.hdri.texSun, rot) : null;
+      if (s.hdriSun && this.hdri.sunDir) {
+        keyDir = this.hdri.sunDir;
+        keyColor = new THREE.Color(0xfff1e0);
+        keyI = (this.hdri.sunDir.z > 0 ? 2.4 : 0) * s.sunPower * s.hdriPower;
+      }
+      exp = Math.pow(2, s.exposure);
+    } else if (s.sky === 'renk' || (s.sky === 'hdri' && !this.hdri)) {
+      scene.background = new THREE.Color(s.color);
+      scene.backgroundIntensity = 1;
+      this.skyMesh.visible = false;
+    } else {
+      scene.background = null;
+    }
+    if (s.sky !== 'fiziksel') {
+      this.fog.density = s.fog > 0 || s.rain > 0 || s.snow > 0 ? density : 0;
+      this.fog.color.copy(scene.background?.isColor ? scene.background : this.fog.color);
+    }
+
+    // Işıklar
+    this.lightDir = keyDir.clone();
+    this.sun.color.copy(keyColor);
+    this.sun.intensity = keyI;
+    this.sun.castShadow = this.shadowsOn && keyI > 0.02;
+    this.hemi.color.copy(zenith).lerp(new THREE.Color(1, 1, 1), 0.3);
+    this.hemi.groundColor.copy(groundBase).multiplyScalar(2);
+    this.hemi.intensity = (s.sky === 'fiziksel' ? 0.3 * light : 0.25) * s.skyPower;
+    this.renderer.toneMappingExposure = exp;
+    this.placeLight();
+
+    // Islaklık / kar
+    surfaceUniforms.uLensWet.value = s.wet;
+    surfaceUniforms.uLensSnow.value = s.snowCover ? smoothstep(0.05, 0.6, s.snow) : 0;
+
+    // Parçacıklar
+    const pLight = clamp(0.35 + light * 0.6, 0.2, 1);
+    this.rain.visible = s.rain > 0.01;
+    this.rain.geometry.setDrawRange(0, Math.round(RAIN_MAX * s.rain) * 2);
+    this.rain.material.uniforms.uColor.value.setRGB(0.72 * pLight, 0.76 * pLight, 0.82 * pLight);
+    this.rain.material.uniforms.uAlpha.value = 0.28 + 0.2 * s.rain;
+    this.snow.visible = s.snow > 0.01;
+    this.snow.geometry.setDrawRange(0, Math.round(SNOW_MAX * s.snow));
+    this.snow.material.uniforms.uColor.value.setRGB(0.95 * pLight, 0.96 * pLight, 1.0 * pLight);
+    this.snow.material.uniforms.uAlpha.value = 0.85;
+    for (const p of [this.rain, this.snow]) p.material.uniforms.uWind.value.set(1, 0.4).multiplyScalar(s.wind * 2.2);
+
+    this.look = { el, dir, keyI, light, cloud, fogAmt, useMoon, exp };
+    this.envDirty = true;
+  }
+
+  rebuildEnvMap() {
+    const s = this.settings;
+    let target = null;
+    if (s.sky === 'fiziksel') {
+      const rt = this.pmrem.fromScene(this.envScene, 0, 0.1, 100);
+      this.envRT?.dispose();
+      this.envRT = rt;
+      target = rt.texture;
+      this.scene.environmentIntensity = 0.75 * s.skyPower;
+    } else if (s.sky === 'hdri' && this.hdri) {
+      target = this.hdri.envRT.texture;
+      this.scene.environmentIntensity = s.hdriPower * s.skyPower;
+    } else {
+      target = this.roomEnv.texture;
+      this.scene.environmentIntensity = 0.55 * s.skyPower;
+    }
+    this.scene.environment = target;
+  }
+
+  /** Her karede: bulut ve parçacık animasyonu, zemin kamerayı izler. */
+  update(dt, camera, viewportHeight) {
+    this.time += dt;
+    this.cloudTime += dt * 0.006;
+    this.uniforms.uCloudTime.value = this.cloudTime;
+    const now = performance.now();
+    if (this.envDirty && now - this.envAt > 150) {
+      this.envDirty = false;
+      this.envAt = now;
+      this.rebuildEnvMap();
+    }
+    const cp = camera.position;
+    this.skyMesh.position.copy(cp);
+    // Zemin "sonsuz": kameranın altında durur, ufuk çizgisi gerçek ufukta kalır.
+    this.ground.position.x = Math.round(cp.x);
+    this.ground.position.y = Math.round(cp.y);
+    const fovPx = camera.isPerspectiveCamera ? viewportHeight / (2 * Math.tan((camera.fov * D2R) / 2)) : viewportHeight / 10;
+    for (const p of [this.rain, this.snow]) {
+      if (!p.visible) continue;
+      const pu = p.material.uniforms;
+      pu.uTime.value = this.time;
+      pu.uCam.value.copy(cp);
+      pu.uPx.value = fovPx;
+    }
+  }
+
+  /** Arayüz için okunur özet. */
+  info() {
+    const c = this.currentSolar();
+    const p = solarPosition(c.lat, c.lon, c.tz, c.month, c.day, c.hour);
+    const t = sunTimes(c.lat, c.lon, c.tz, c.month, c.day);
+    const dir = this.sunDirection();
+    // Yön, gerçekten kullanılan güneş vektöründen (SketchUp/HDRI olabilir).
+    const az = (Math.atan2(dir.x, dir.y) / D2R - c.north + 720) % 360;
+    return {
+      ...c, el: Math.asin(clamp(dir.z, -1, 1)) / D2R, az: Number.isFinite(az) ? az : p.az,
+      rise: t.rise, set: t.set, calibrated: this.suCalibrated,
+    };
+  }
+}
+
+// HDRI'deki en parlak nokta = güneş. Doku uzayında (Y yukarı) yön döner.
+function findBrightest(tex) {
+  const { data, width, height } = tex.image;
+  if (!data || !width) return null;
+  let best = -1;
+  let bi = 0;
+  const step = Math.max(1, Math.floor(Math.sqrt((width * height) / 250000)));
+  const ch = data.length / (width * height);
+  for (let y = 0; y < height / 2; y += step) { // yalnızca üst yarı (gökyüzü)
+    for (let x = 0; x < width; x += step) {
+      const i = (y * width + x) * ch;
+      const l = data[i] * 0.3 + data[i + 1] * 0.59 + data[i + 2] * 0.11;
+      if (l > best) { best = l; bi = y * width + x; }
+    }
+  }
+  if (best < 2) return null; // belirgin güneş yok
+  const x = bi % width;
+  const y = Math.floor(bi / width);
+  const u = (x + 0.5) / width;
+  const v = 1 - (y + 0.5) / height; // flipY
+  const phi = (u - 0.5) * 2 * Math.PI;
+  const lat = (v - 0.5) * Math.PI;
+  return new THREE.Vector3(Math.cos(phi) * Math.cos(lat), Math.sin(lat), Math.sin(phi) * Math.cos(lat));
+}
+
+// Doku yönünü (Y yukarı), sahnedeki döndürmeyle Z-yukarı dünya yönüne çevirir.
+// three.js arka planı dünya yönünü R(-açılar) ile dokuya çevirir; burada tersi.
+function texToWorld(t, rot) {
+  const m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-Math.PI / 2, 0, -rot, 'XYZ'));
+  return t.clone().applyMatrix4(m.invert()).normalize();
+}

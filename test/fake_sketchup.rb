@@ -15,6 +15,7 @@ module Sketchup
   class LayersObserver; end
   class ModelObserver; end
   class AppObserver; end
+  class ShadowInfoObserver; end
 
   module Observable
     def observers
@@ -349,14 +350,20 @@ module Sketchup
     def perspective?
       @perspective
     end
+
+    def fov_is_height?
+      true
+    end
   end
 
   class View
     include Observable
-    attr_accessor :camera
+    attr_accessor :camera, :vpwidth, :vpheight
 
     def initialize
       @camera = Camera.new([400, -500, 300], [0, 0, 20], [0, 0, 1])
+      @vpwidth = 1600
+      @vpheight = 900
     end
 
     def changed
@@ -364,9 +371,32 @@ module Sketchup
     end
   end
 
+  # Gölgeler paneli: SketchUp'taki gibi anahtar/değer erişimi.
+  class ShadowInfo
+    include Observable
+
+    def initialize
+      @v = {
+        'City' => 'İstanbul', 'Latitude' => 41.01, 'Longitude' => 28.97, 'NorthAngle' => 0.0,
+        'TZOffset' => 3.0, 'DisplayShadows' => false,
+        'ShadowTime' => Time.utc(2026, 6, 21, 12, 0),
+        'SunDirection' => Geom::Vector3d.new(0.0, -0.6, 0.8)
+      }
+    end
+
+    def [](k)
+      @v[k]
+    end
+
+    def []=(k, val)
+      @v[k] = val
+      notify(:onShadowInfoChanged, self, 0)
+    end
+  end
+
   class Model
     include Observable
-    attr_reader :entities, :definitions, :materials, :layers, :active_view, :title
+    attr_reader :entities, :definitions, :materials, :layers, :active_view, :title, :shadow_info, :operations
     attr_accessor :active_path
 
     # Kullanıcı bir grubun içine girdiğinde SketchUp'ın yaptığı gibi.
@@ -389,6 +419,26 @@ module Sketchup
       @materials = Materials.new
       @layers = Layers.new
       @active_view = View.new
+      @shadow_info = ShadowInfo.new
+      @attrs = {}
+      @operations = []
+    end
+
+    def get_attribute(dict, key, default = nil)
+      (@attrs[dict] || {}).fetch(key, default)
+    end
+
+    def set_attribute(dict, key, value)
+      (@attrs[dict] ||= {})[key] = value
+    end
+
+    def start_operation(name, *_flags)
+      @operations << name
+      true
+    end
+
+    def commit_operation
+      true
     end
   end
 end

@@ -15,11 +15,12 @@
       --accent: #5aa9ff;
     }
     * { box-sizing: border-box; }
-    html, body { margin: 0; height: 100%; overflow: hidden; background: #1b1e23; color: var(--text);
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #0d0f12; color: var(--text);
       font: 13px/1.4 "Segoe UI", system-ui, -apple-system, sans-serif; }
-    #view { position: fixed; inset: 0; display: block; width: 100%; height: 100%; }
-    .panel { position: fixed; background: var(--panel); backdrop-filter: blur(8px);
+    #view { position: fixed; left: 0; top: 0; display: block; }
+    .panel, .card { background: var(--panel); backdrop-filter: blur(8px);
       border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 10px 12px; }
+    .panel { position: fixed; }
     #hud { top: 12px; left: 12px; min-width: 230px; }
     #hud h1 { margin: 0 0 6px; font-size: 14px; font-weight: 600; letter-spacing: .2px; }
     #hud h1 span { color: var(--muted); font-weight: 400; }
@@ -29,17 +30,41 @@
     #status i { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); display: inline-block; }
     #status.ok i { background: var(--ok); }
     #status.bad i { background: var(--bad); }
-    #controls { top: 12px; right: 12px; display: flex; flex-direction: column; gap: 6px; }
-    #controls label { display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; }
-    #controls button { background: rgba(255,255,255,0.08); color: var(--text); border: 1px solid rgba(255,255,255,0.12);
+    #side { position: fixed; top: 12px; right: 12px; width: 300px; max-height: calc(100% - 24px);
+      overflow-y: auto; display: flex; flex-direction: column; gap: 8px; scrollbar-width: thin; }
+    #controls { display: flex; flex-direction: column; gap: 6px; }
+    label.chk, #controls label { display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; }
+    button { background: rgba(255,255,255,0.08); color: var(--text); border: 1px solid rgba(255,255,255,0.12);
       border-radius: 6px; padding: 5px 10px; cursor: pointer; font: inherit; }
-    #controls button:hover { background: rgba(255,255,255,0.14); }
+    button:hover { background: rgba(255,255,255,0.14); }
+    button.on { background: rgba(90,169,255,0.28); border-color: rgba(90,169,255,0.7); }
+    button.mini { padding: 2px 8px; }
+    .env-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .env-head b { font-size: 14px; font-weight: 600; }
+    #presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-bottom: 6px; }
+    #presets button { padding: 5px 2px; font-size: 12px; }
+    details { border-top: 1px solid rgba(255,255,255,0.08); padding: 6px 0 2px; }
+    summary { cursor: pointer; font-weight: 600; padding: 2px 0 6px; user-select: none; }
+    .ctl { display: grid; grid-template-columns: 82px 1fr 44px; align-items: center; gap: 6px; margin: 4px 0; color: var(--muted); }
+    .ctl b { color: var(--text); font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; font-size: 12px; }
+    .ctl.wide { grid-template-columns: 82px 1fr; }
+    .ctl.two { grid-template-columns: 82px 1fr 1fr; }
+    .ctl.hour { grid-template-columns: 82px 1fr 44px 28px; }
+    input[type=range] { width: 100%; accent-color: var(--accent); margin: 0; }
+    select, input[type=number] { width: 100%; background: rgba(0,0,0,0.3); color: var(--text); border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 5px; padding: 3px 4px; font: inherit; }
+    input[type=color] { width: 100%; height: 24px; border: none; background: none; padding: 0; }
+    .note { color: var(--muted); font-size: 12px; margin: 2px 0 6px; }
+    .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-bottom: 6px; }
+    label.file { display: block; margin: 4px 0; cursor: pointer; color: var(--accent); }
+    label.file input { display: none; }
+    .hidden { display: none !important; }
     #flash { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); opacity: 0;
       transition: opacity .25s; pointer-events: none; }
     #flash.on { opacity: 1; }
     #progress { height: 3px; background: rgba(255,255,255,0.08); border-radius: 2px; margin-top: 8px; overflow: hidden; }
     #progress div { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
-    @media (max-width: 600px) { #controls { top: auto; bottom: 12px; } }
+    @media (max-width: 600px) { #side { width: auto; left: 12px; top: auto; bottom: 12px; max-height: 45%; } }
   </style>
   <script type="importmap">
     { "imports": { "three": "./vendor/three.module.min.js" } }
@@ -56,15 +81,71 @@
     <div class="row">Üçgen <b id="s-tris">0</b></div>
     <div class="row">Gecikme <b id="s-latency">-</b></div>
     <div class="row">Kare hızı <b id="s-fps">-</b></div>
+    <div class="row">Güneş <b id="s-sun">-</b></div>
     <div id="progress"><div></div></div>
   </div>
 
-  <div id="controls" class="panel">
+  <div id="side">
+  <div id="controls" class="card">
     <label><input type="checkbox" id="c-follow" checked> SketchUp kamerasını izle</label>
+    <label title="Render penceresi SketchUp penceresiyle aynı en/boy oranında olur; ufuk ve kadraj birebir aynı görünür."><input type="checkbox" id="c-frame" checked> SketchUp ile aynı kadraj</label>
     <label><input type="checkbox" id="c-shadows" checked> Gölgeler</label>
     <label><input type="checkbox" id="c-ground" checked> Zemin</label>
     <button id="b-fit">Görünüme sığdır</button>
     <button id="b-resync">Sahneyi yeniden al</button>
+  </div>
+
+  <div id="env" class="card">
+    <div class="env-head"><b>Ortam</b><button id="env-toggle" class="mini">Gizle</button></div>
+    <div id="env-body">
+      <div id="presets"></div>
+
+      <details open>
+        <summary>Güneş ve saat</summary>
+        <label class="chk"><input type="checkbox" id="e-follow"> SketchUp gölge ayarını izle</label>
+        <div class="note" id="e-su"></div>
+        <div class="ctl hour"><span>Saat</span><input type="range" id="e-hour" min="0" max="24" step="0.0833"><b id="v-hour"></b><button id="e-play" class="mini" title="Günü oynat">▶</button></div>
+        <div class="ctl two"><span>Tarih</span><input type="number" id="e-day" min="1" max="31"><select id="e-month"></select></div>
+        <div class="ctl wide"><span>Şehir</span><select id="e-city"></select></div>
+        <div class="ctl two" id="e-custom"><span>Enlem / boylam</span><input type="number" id="e-lat" step="0.01" min="-90" max="90"><input type="number" id="e-lon" step="0.01" min="-180" max="180"></div>
+        <div class="ctl"><span title="Kuzeyin SketchUp yeşil ekseninden saat yönünde açısı">Kuzey yönü</span><input type="range" id="e-north" min="-180" max="180" step="1"><b id="v-north"></b></div>
+        <div class="ctl two"><span></span><button id="e-place-north" title="Zeminde iki nokta tıklayın: önce bir nokta, sonra kuzeyin olduğu yön">Kuzeyi elle yerleştir</button><label class="chk"><input type="checkbox" id="e-compass"> Pusula</label></div>
+        <div class="ctl"><span>Güneş gücü</span><input type="range" id="e-sunPower" min="0" max="3" step="0.05"><b id="v-sunPower"></b></div>
+        <div class="note" id="e-suninfo"></div>
+      </details>
+
+      <details open>
+        <summary>Gökyüzü</summary>
+        <div class="seg" id="e-sky"><button data-v="fiziksel">Fiziksel</button><button data-v="hdri">HDRI</button><button data-v="renk">Düz renk</button></div>
+        <div id="hdri-box">
+          <label class="file"><input type="file" id="e-hdri" accept=".hdr"><span id="v-hdri">HDRI dosyası seç (.hdr)…</span></label>
+          <div class="ctl"><span>Döndür</span><input type="range" id="e-hdriRot" min="0" max="360" step="1"><b id="v-hdriRot"></b></div>
+          <div class="ctl"><span>Parlaklık</span><input type="range" id="e-hdriPower" min="0" max="3" step="0.05"><b id="v-hdriPower"></b></div>
+          <label class="chk"><input type="checkbox" id="e-hdriSun"> Güneşi HDRI'den bul</label>
+        </div>
+        <div class="ctl wide" id="color-box"><span>Renk</span><input type="color" id="e-color"></div>
+        <div class="ctl"><span>Gökyüzü ışığı</span><input type="range" id="e-skyPower" min="0" max="3" step="0.05"><b id="v-skyPower"></b></div>
+      </details>
+
+      <details open>
+        <summary>Hava durumu</summary>
+        <div class="ctl"><span>Bulut</span><input type="range" id="e-cloud" min="0" max="1" step="0.01"><b id="v-cloud"></b></div>
+        <div class="ctl"><span>Sis</span><input type="range" id="e-fog" min="0" max="1" step="0.01"><b id="v-fog"></b></div>
+        <div class="ctl"><span>Yağmur</span><input type="range" id="e-rain" min="0" max="1" step="0.01"><b id="v-rain"></b></div>
+        <div class="ctl"><span>Kar</span><input type="range" id="e-snow" min="0" max="1" step="0.01"><b id="v-snow"></b></div>
+        <label class="chk"><input type="checkbox" id="e-snowCover"> Yüzeylerde kar birikmesi</label>
+        <div class="ctl"><span>Islaklık</span><input type="range" id="e-wet" min="0" max="1" step="0.01"><b id="v-wet"></b></div>
+        <div class="ctl"><span>Rüzgar</span><input type="range" id="e-wind" min="0" max="1" step="0.01"><b id="v-wind"></b></div>
+      </details>
+
+      <details>
+        <summary>Pozlama</summary>
+        <label class="chk"><input type="checkbox" id="e-autoExp"> Otomatik pozlama (gece açılır)</label>
+        <div class="ctl"><span>Pozlama</span><input type="range" id="e-exposure" min="-3" max="3" step="0.1"><b id="v-exposure"></b></div>
+      </details>
+      <div class="note" id="e-saved"></div>
+    </div>
+  </div>
   </div>
 
   <div id="flash" class="panel"></div>
