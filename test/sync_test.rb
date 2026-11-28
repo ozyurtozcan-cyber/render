@@ -175,6 +175,79 @@ class SyncTest < Minitest::Test
     assert_in_delta 0.45, out[0]['m'][14], 1e-4
   end
 
+  # SketchUp 2027 testi: grubun içindeyken Geri Al, açık grubun kendisini
+  # (SketchUp onu birim matrisle gösterdiği için) orijine gönderiyordu.
+  def test_undo_inside_open_group_keeps_group_in_place
+    cube = @scene[:cube]
+    @model.active_path = [cube]
+    @sync.rescan_instances # Geri Al / Yinele sonrası
+    @sync.tick
+    out = @server.take
+    assert_empty out.select { |m| %w[xf xfs].include?(m['t']) }, 'açık grup yerinden oynamamalı'
+  end
+
+  def test_new_viewer_while_inside_group_gets_true_positions
+    cube = @scene[:cube]
+    @model.active_path = [cube]
+    # Kökte bir değişiklik (ör. Geri Al) kökün yeniden dışa aktarılmasını gerektirir.
+    floor = @model.entities.find { |e| e.is_a?(Sketchup::Face) }
+    @model.entities.modified(floor)
+    @sync.tick
+    @server.take
+    @server.connect
+    20.times { @sync.tick }
+    root = defs_in(@server.take).find { |m| m['id'] == 'root' }
+    c = root['children'].find { |x| x['id'] == "i#{cube.entityID}" }
+    assert_in_delta(-0.5, c['m'][12], 1e-4, 'açık grup birim matrisle değil, gerçek konumuyla gitmeli')
+  end
+
+  # İki kat iç içe: sandalyenin içinde sırtlığa girilmiş. Üst tanımdaki
+  # (sandalye) yüzler ve yeni kardeş grup da yerel koordinatta gitmeli.
+  def test_nested_context_parent_definition_stays_local
+    chair = @scene[:chair]
+    inst = @model.entities.find { |e| e.is_a?(Sketchup::ComponentInstance) && e.definition == chair }
+    back = chair.entities.find { |e| e.is_a?(Sketchup::Group) }
+    @model.active_path = [inst, back]
+    @sync.rescan_instances
+    @sync.tick
+    assert_empty(@server.take.select { |m| %w[xf xfs].include?(m['t']) })
+    lamp = @model.definitions.add('Lamba')
+    lamp.entities.add_box(5, 5, 5)
+    sib = chair.entities.add_instance(lamp, Geom::Transformation.translation(0.1 * M, 0.2 * M, 0))
+    3.times { @sync.tick }
+    d = defs_in(@server.take).find { |m| m['id'] == "d#{chair.entityID}" }
+    refute_nil d
+    xs = d['meshes'].flat_map { |m| m['pos'] }.each_slice(3).map(&:first)
+    assert_in_delta 0.0, xs.min, 1e-4, 'sandalye yüzleri yerel olmalı'
+    assert_in_delta 0.45, xs.max, 1e-4
+    by_id = d['children'].to_h { |c| [c['id'], c['m']] }
+    assert_in_delta 0.40, by_id["i#{back.entityID}"][13], 1e-4, 'açık sırtlık gerçek matrisiyle'
+    assert_in_delta 0.45, by_id["i#{back.entityID}"][14], 1e-4
+    assert_in_delta 0.1, by_id["i#{sib.entityID}"][12], 1e-4, 'kardeş grup yerel'
+    assert_in_delta 0.2, by_id["i#{sib.entityID}"][13], 1e-4
+  end
+
+  # Eklenti kullanıcı zaten iç içe bir grubun içindeyken bağlanırsa üst
+  # örneğin gerçek matrisi bilinemez; gruptan çıkınca kendiliğinden düzelmeli.
+  def test_attach_inside_nested_context_heals_on_exit
+    chair = @scene[:chair]
+    inst = @model.entities.find { |e| e.is_a?(Sketchup::ComponentInstance) && e.definition == chair }
+    back = chair.entities.find { |e| e.is_a?(Sketchup::Group) }
+    @model.active_path = [inst, back]
+    sync = LensRender::Sync.new(server = CaptureServer.new)
+    sync.attach(@model)
+    server.connect
+    20.times { sync.tick }
+    server.take
+    @model.active_path = nil
+    sync.tick
+    out = server.take
+    fixed = out.flat_map { |m| m['t'] == 'xfs' ? m['items'] : (m['t'] == 'xf' ? [m] : []) }
+    xf = fixed.find { |m| m['id'] == "i#{inst.entityID}" }
+    refute_nil xf, 'gruptan çıkınca doğru matris gönderilmeli'
+    assert_in_delta(-2.5, xf['m'][12], 1e-4)
+  end
+
   def test_material_change_on_instance_resends_parent
     @scene[:cube].material = @model.materials.to_a[1]
     @model.entities.modified(@scene[:cube])

@@ -66,9 +66,21 @@ bağlanamaz. `Origin` göndermeyen yerel uygulamalar (ör. ileride UE5 istemcisi
 
 ## Grup içinde düzenleme
 
-Kullanıcı bir grubun/bileşenin içine girdiğinde (`model.active_path`), SketchUp o bağlamdaki
-yüzeyleri ve örnek matrislerini dünya koordinatında verir. Eklenti bu bağlam için
-`model.edit_transform.inverse` uygulayarak her şeyi yerel koordinatta gönderir.
+Kullanıcı bir grubun/bileşenin içine girdiğinde (`model.active_path`), SketchUp 2027'de
+ölçüldüğü gibi:
+
+- açık yoldaki **her** tanımın içindeki yüzeyleri ve alt örnek matrislerini (yalnızca en
+  içtekini değil, iç içe yolun üst tanımlarını da) o tanıma kadar birikmiş dönüşümle, yani
+  dünya koordinatında verir;
+- yoldaki örneklerin kendi `transformation`'ını **birim matris** olarak verir.
+
+Eklenti yoldaki her tanım için dünya → yerel ters dönüşümü uygular ve yoldaki örneklerin
+gerçek matrisini SketchUp'tan okumak yerine önbellekteki son değerden, bağlama adım adım
+girerken kaydedilen `edit_transform`'lardan ve en içteki örnek için `edit_transform`'un
+kendisinden bulur. Böylece grup içindeyken yapılan Geri Al / Yinele, sahnenin yeniden
+gönderilmesi ya da yeni bir görüntüleyicinin bağlanması açık grubu yerinden oynatmaz.
+Eklenti kullanıcı zaten iç içe bir grubun içindeyken başlatılırsa üst örneğin matrisi
+bilinemeyebilir; kullanıcı gruptan çıkınca doğru matris `xf` ile gönderilir.
 
 ## Değişiklik nasıl ayırt ediliyor
 

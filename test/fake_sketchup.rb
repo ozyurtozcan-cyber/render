@@ -102,13 +102,23 @@ module Sketchup
   class Drawingelement < Entity
     attr_accessor :material, :hidden, :layer, :parent
 
-    # SketchUp, kullanıcı bir grubun içindeyken o bağlamdaki öğeleri dünya
-    # koordinatında verir. Bu yardımcı o davranışı taklit eder.
+    # SketchUp, kullanıcı bir grubun içindeyken açık yoldaki HER tanımın
+    # öğelerini o tanıma kadar birikmiş dönüşümle (dünya koordinatında) verir
+    # (gerçek SketchUp 2027'de ölçüldü). Bu yardımcı o davranışı taklit eder.
     def active_context_transform
       model = Sketchup.fake_model
       return nil if model.nil? || model.active_path.nil? || model.active_path.empty?
-      return nil unless model.active_entities.parent.equal?(@parent)
-      model.edit_transform
+      tr = Geom::Transformation.new
+      model.active_path.each do |inst|
+        tr = tr * inst.local_transformation
+        return tr if inst.definition.equal?(@parent)
+      end
+      nil
+    end
+
+    def on_active_path?
+      model = Sketchup.fake_model
+      !model.nil? && !model.active_path.nil? && model.active_path.any? { |i| i.equal?(self) }
     end
 
     def initialize
@@ -171,7 +181,9 @@ module Sketchup
       @transformation = transformation
     end
 
+    # Açık yoldaki örnek kendini birim matrisle gösterir (SketchUp davranışı).
     def transformation
+      return Geom::Transformation.new if on_active_path?
       tr = active_context_transform
       tr ? tr * @transformation : @transformation
     end

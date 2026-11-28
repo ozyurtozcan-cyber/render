@@ -39,6 +39,8 @@ module LensRender
       @attached = []        # [entities, observer] çiftleri
       @observed = {}        # entities.object_id => true
       @def_index = {}       # def_id => ComponentDefinition (hızlı arama)
+      @context = SceneExporter::EditContext.new # açık grup/bileşen yolu
+      @known_xf = ->(id) { (e = @xf_cache[id]) ? e[0] : nil }
       @stats = { defs: 0, tris: 0, last_ms: 0 }
 
       @entities_observer = EntitiesWatcher.new(self)
@@ -70,6 +72,8 @@ module LensRender
       @pending_xf.clear
       @job_queue.clear
       @job = nil
+      @context.reset
+      refresh_context
       attach_entities(model.entities)
       @def_index.clear
       model.definitions.each do |d|
@@ -106,6 +110,7 @@ module LensRender
       @job = nil
       @job_queue.clear
       @def_cache.clear
+      @context.reset
     end
 
     def attach_entities(entities)
@@ -148,18 +153,24 @@ module LensRender
         id = SceneExporter.inst_id(entity)
         cached = @xf_cache[id]
         if cached && cached[1] == SceneExporter.instance_signature(entity)
-          inv = SceneExporter.context_inverse(@model, entities)
-          m = SceneExporter.local_matrix(entity, inv)
-          if !same_matrix?(cached[0], m)
-            cached[0] = m
-            @pending_xf[id] = m
-            # Önbellekteki üst tanım artık eski matrisi taşıyor.
-            invalidate(SceneExporter.owner_id(entities))
-          end
+          update_instance_matrix(id, cached, instance_matrix(entity, entities), SceneExporter.owner_id(entities))
           return
         end
       end
       mark_dirty(entities)
+    end
+
+    # Kullanıcı bir grubun içine girdi / çıktı (ModelObserver ve her adımda).
+    def active_path_changed
+      refresh_context
+    end
+
+    # Bir örneğin gerçek yerel matrisi. Açık yoldaki örnekler SketchUp'ta birim
+    # görünür, onların matrisi düzenleme bağlamından gelir.
+    def instance_matrix(inst, entities)
+      refresh_context
+      id = SceneExporter.inst_id(inst)
+      @context.path_matrix(id) || SceneExporter.local_matrix(inst, @context.inverse_for(entities))
     end
 
     def definition_added(defn)
@@ -186,6 +197,7 @@ module LensRender
 
     # Geri al / yinele sonrası: bilinen tüm örnekleri tarayıp değişeni bul.
     def rescan_instances
+      refresh_context
       @xf_cache.each do |id, entry|
         inst = entry[2]
         next if inst.nil? || (inst.respond_to?(:valid?) && !inst.valid?)
@@ -195,14 +207,19 @@ module LensRender
           mark_def_dirty(owner)
           next
         end
-        ents = parent.respond_to?(:entities) ? parent.entities : nil
-        inv = ents ? SceneExporter.context_inverse(@model, ents) : nil
-        m = SceneExporter.local_matrix(inst, inv)
-        next if same_matrix?(m, entry[0])
-        entry[0] = m
-        @pending_xf[id] = m
-        invalidate(owner)
+        next unless parent.respond_to?(:entities)
+        update_instance_matrix(id, entry, instance_matrix(inst, parent.entities), owner)
       end
+    end
+
+    # Açık yol değiştiyse bağlamı yeniden kurar. Yoldan çıkan örnekler artık
+    # SketchUp'tan doğru okunabilir; önbellekteki değerle farklıysa düzeltilir.
+    def refresh_context
+      return unless @model
+      old = @context.update(@model, @known_xf)
+      return if old.nil?
+      left = old.reject { |inst| @context.path.any? { |p| p.equal?(inst) } }
+      left.each { |inst| recheck_instance(inst) }
     end
 
     # ------------------------------------------------------------------
@@ -243,6 +260,7 @@ module LensRender
 
     def tick(budget_s = 0.020)
       @server.poll(0.006)
+      refresh_context
       return unless @model && !@server.websocket_clients.empty?
 
       deadline = now + budget_s
@@ -303,6 +321,25 @@ module LensRender
     def invalidate(id)
       @def_cache.delete(id)
       @job = nil if @job && @job.id == id
+    end
+
+    def update_instance_matrix(id, entry, m, owner)
+      return if same_matrix?(entry[0], m)
+      entry[0] = m
+      @pending_xf[id] = m
+      @context.forget(id)
+      # Önbellekteki üst tanım artık eski matrisi taşıyor.
+      invalidate(owner)
+    end
+
+    def recheck_instance(inst)
+      return if inst.nil? || (inst.respond_to?(:valid?) && !inst.valid?)
+      id = SceneExporter.inst_id(inst)
+      entry = @xf_cache[id]
+      parent = inst.parent
+      return if entry.nil? || !parent.respond_to?(:entities)
+      owner = parent.is_a?(Sketchup::ComponentDefinition) ? SceneExporter.def_id(parent) : SceneExporter::ROOT_ID
+      update_instance_matrix(id, entry, instance_matrix(inst, parent.entities), owner)
     end
 
     def flush_materials
@@ -438,7 +475,7 @@ module LensRender
           next if @def_cache.key?(id)
           ents = entities_for(id)
           next if ents.nil?
-          @job = SceneExporter::DefJob.new(@model, id, ents, @xf_cache)
+          @job = SceneExporter::DefJob.new(@model, id, ents, @xf_cache, @context)
         end
         job = @job
         finished = job.step(deadline)
@@ -546,6 +583,10 @@ module LensRender
 
     def onTransactionRedo(_model)
       guard { @sync.rescan_instances }
+    end
+
+    def onActivePathChanged(_model)
+      guard { @sync.active_path_changed }
     end
 
     def onDeleteModel(model)

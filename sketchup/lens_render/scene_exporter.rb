@@ -48,28 +48,143 @@ module LensRender
       parent.is_a?(Sketchup::ComponentDefinition) ? def_id(parent) : ROOT_ID
     end
 
-    # Kullanıcı bir grubun/bileşenin içine girip düzenlerken (active_path),
-    # SketchUp o bağlamdaki öğelerin koordinatlarını DÜNYA koordinatında verir.
-    # Yerel koordinata dönmek için edit_transform'un tersi uygulanır.
-    # Bağlam dışındaki öğeler için nil döner.
-    def context_inverse(model, entities)
-      return nil if model.nil? || !model.respond_to?(:active_path)
-      path = model.active_path
-      return nil if path.nil? || path.empty?
-      active = model.active_entities
-      return nil if active.nil? || active.parent != entities.parent
-      model.edit_transform.inverse
-    end
-
     # Bir örneğin yerel matrisi (16 sayı, sütun öncelikli, öteleme metre).
+    # inv: örnek bir düzenleme bağlamındaysa dünya -> yerel ters dönüşüm.
     def local_matrix(inst, inv = nil)
       tr = inst.transformation
-      tr = inv * tr if inv
+      matrix_m(inv ? inv * tr : tr)
+    end
+
+    # Geom::Transformation (inç) -> protokol matrisi (öteleme metre).
+    def matrix_m(tr)
       a = tr.to_a.map(&:to_f)
       a[12] *= INCH
       a[13] *= INCH
       a[14] *= INCH
       a
+    end
+
+    # Protokol matrisi -> Geom::Transformation (inç).
+    def transformation_from_m(a)
+      b = a.dup
+      b[12] /= INCH
+      b[13] /= INCH
+      b[14] /= INCH
+      Geom::Transformation.new(b)
+    end
+
+    # ------------------------------------------------------------------
+    # Düzenleme bağlamı (active_path).
+    #
+    # Kullanıcı bir grubun/bileşenin içine girdiğinde SketchUp, gerçek
+    # SketchUp 2027 ölçümüne göre:
+    #   * yoldaki örneklerin (active_path) transformation'ını BİRİM matris verir;
+    #   * yoldaki HER tanımın içindeki öğeleri (yüzler, alt örnekler) o tanıma
+    #     kadar birikmiş dönüşümle, yani dünya koordinatında verir. Bu yalnızca
+    #     en içteki (etkin) tanım için değil, iç içe yolun üst tanımları için de
+    #     geçerlidir.
+    # Bu sınıf yoldaki örneklerin gerçek yerel matrislerini ve her yol tanımı
+    # için dünya -> yerel ters dönüşümünü tutar.
+    #
+    # Yoldaki örneklerin gerçek matrisi bağlam açıkken SketchUp'tan okunamaz;
+    # sırasıyla şuralardan bulunur: önbellekte bilinen son matris, bağlama
+    # adım adım girerken kaydedilen edit_transform'lar, en içteki örnek için
+    # edit_transform'un kendisi.
+    # ------------------------------------------------------------------
+    class EditContext
+      IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1].map(&:to_f).freeze
+
+      attr_reader :path
+
+      def initialize
+        reset
+      end
+
+      def reset
+        @path = []
+        @ids = []
+        @local = {}   # inst_id => protokol matrisi (gerçek yerel)
+        @inv = {}     # def_id => Geom::Transformation (dünya -> o tanımın yereli)
+        @records = {} # [inst_id, ...] => o yol açıkken okunan edit_transform
+      end
+
+      def active?
+        !@path.empty?
+      end
+
+      # Yoldaki bir örnek mi? Öyleyse gerçek yerel matrisi, değilse nil.
+      def path_matrix(inst_id)
+        @local[inst_id]
+      end
+
+      # Bu öğe listesinin koordinatlarını yerele çeviren ters dönüşüm (yoksa nil).
+      def inverse_for(entities)
+        return nil if @inv.empty?
+        @inv[SceneExporter.owner_id(entities)]
+      end
+
+      # Bir örneğin matrisi bağlam dışında değişti: onu içeren kayıtlar eskidi.
+      def forget(inst_id)
+        @records.delete_if { |k, _| k.include?(inst_id) }
+      end
+
+      # Yol değiştiyse yeniden hesaplar ve eski yolu döndürür; değişmediyse nil.
+      # known: inst_id -> bilinen gerçek matris (protokol dizisi) ya da nil.
+      def update(model, known)
+        path = current_path(model)
+        return nil if same_path?(path)
+        old = @path
+        @path = path
+        @ids = path.map { |e| SceneExporter.inst_id(e) }
+        @local = {}
+        @inv = {}
+        compute(model, known) unless path.empty?
+        old
+      end
+
+      private
+
+      def current_path(model)
+        return [] unless model.respond_to?(:active_path)
+        (model.active_path || []).to_a
+      rescue StandardError
+        []
+      end
+
+      def same_path?(path)
+        path.length == @path.length && path.each_with_index.all? { |e, i| e.equal?(@path[i]) }
+      end
+
+      def compute(model, known)
+        et = model.edit_transform
+        @records[@ids.dup] = et
+        acc = Geom::Transformation.new # yoldaki gerçek dönüşümlerin birikimi
+        last = @path.length - 1
+        @path.each_with_index do |inst, k|
+          tr =
+            if k == last
+              # En içteki örnek: edit_transform her zaman günceldir.
+              acc.inverse * et
+            else
+              from_known(known, @ids[k]) || from_records(k) || Geom::Transformation.new(IDENTITY.dup)
+            end
+          acc = k == last ? et : acc * tr
+          @local[@ids[k]] = SceneExporter.matrix_m(tr)
+          defn = inst.respond_to?(:definition) ? inst.definition : nil
+          @inv[SceneExporter.def_id(defn)] = acc.inverse if defn
+        end
+      end
+
+      def from_known(known, id)
+        m = known.call(id)
+        m && SceneExporter.transformation_from_m(m)
+      end
+
+      def from_records(k)
+        a = k.zero? ? Geom::Transformation.new : @records[@ids[0...k]]
+        b = @records[@ids[0..k]]
+        a && b ? a.inverse * b : nil
+      end
     end
 
     def hidden?(entity)
@@ -173,13 +288,15 @@ module LensRender
       attr_reader :id, :frames, :child_defs, :tris
 
       # xf_cache: { inst_id => [matris, imza, örnek] }
-      def initialize(model, id, entities, xf_cache)
+      # context: EditContext (kullanıcı bir grubun içindeyse koordinat düzeltmesi)
+      def initialize(model, id, entities, xf_cache, context = nil)
         @model = model
         @id = id
         @entities = entities
         @items = entities.to_a
         @pos = 0
         @xf_cache = xf_cache
+        @context = context
         @frames = []
         @child_defs = []
         @tris = 0
@@ -195,7 +312,7 @@ module LensRender
       # Süre bitene ya da iş tamamlanana kadar çalışır. Tamamlandıysa true.
       def step(deadline)
         return true if @done
-        inv = SceneExporter.context_inverse(@model, @entities)
+        inv = @context&.inverse_for(@entities)
         count = 0
         while @pos < @items.length
           e = @items[@pos]
@@ -231,10 +348,12 @@ module LensRender
         elsif SceneExporter.instance?(e)
           defn = e.definition
           return if defn.nil? || (defn.respond_to?(:image?) && defn.image?)
-          m = SceneExporter.local_matrix(e, inv)
-          @xf_cache[SceneExporter.inst_id(e)] = [m, SceneExporter.instance_signature(e), e]
+          iid = SceneExporter.inst_id(e)
+          # Yoldaki (açık) örneğin transformation'ı SketchUp'ta birim görünür.
+          m = @context&.path_matrix(iid) || SceneExporter.local_matrix(e, inv)
+          @xf_cache[iid] = [m, SceneExporter.instance_signature(e), e]
           return if SceneExporter.hidden?(e)
-          child = { id: SceneExporter.inst_id(e), def: SceneExporter.def_id(defn), m: m }
+          child = { id: iid, def: SceneExporter.def_id(defn), m: m }
           mid = SceneExporter.mat_id(e.material)
           child[:mat] = mid if mid
           tid = SceneExporter.tag_id(e)
