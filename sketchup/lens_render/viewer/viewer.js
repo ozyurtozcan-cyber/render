@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import { Environment, patchMaterial, cleanSettings } from './environment.js';
 import { initEnvPanel } from './env_panel.js';
+import { NorthTool } from './north_tool.js';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 
@@ -377,11 +378,11 @@ function setStatus(kind, text) {
   $('status-text').textContent = text;
 }
 
-function flash(text) {
+function flash(text, ms = 1600) {
   flashEl.textContent = text;
   flashEl.classList.add('on');
   clearTimeout(flashTimer);
-  flashTimer = setTimeout(() => flashEl.classList.remove('on'), 1600);
+  flashTimer = setTimeout(() => flashEl.classList.remove('on'), ms);
 }
 
 function fmt(n) {
@@ -432,7 +433,8 @@ layoutView();
 
 // Ortam paneli. Kullanıcının değiştirdiği ayar 0,8 sn sonra eklentiye gider,
 // eklenti onu .skp dosyasına yazar.
-const panel = initEnvPanel(env);
+const north = new NorthTool({ scene, canvas, env, controls, getCamera: () => camera, flash });
+const panel = initEnvPanel(env, north);
 let saveTimer = 0;
 env.onChange((settings, meta) => {
   if (meta?.fromSketchUp) return;
@@ -546,6 +548,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   controls.update();
   env.update(Math.min(0.1, (now - lastFrame) / 1000), camera, viewport.h);
+  north.update();
   lastFrame = now;
   if (boundsDirty && now - lastBoundsAt > 500) {
     boundsDirty = false;
@@ -565,4 +568,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // Test ve hata ayıklama için.
-window.lens = { handle, ground, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView };
+window.lens = { handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView };

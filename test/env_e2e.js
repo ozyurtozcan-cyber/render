@@ -126,6 +126,37 @@ const port = process.env.LENS_PORT || 8765;
     return { kisOglen: +kis.el.toFixed(1), yazOglen: +yaz.el.toFixed(1), yerelSaat: a, utcSaat: b, izlemeBirakinca_sapma_derece: sapma };
   });
 
+  // --- Kuzeyi elle yerleştir: zeminde (0,0) sonra (2,2) tıklanınca kuzey 45° olmalı ---
+  await page.evaluate(() => {
+    window.lens.handle({ t: 'cam', eye: [0.5, -12, 14], target: [0, 0, 0], up: [0, 0, 1], fov: 40, persp: true, fovh: true, aspect: 1280 / 720 });
+  });
+  await page.click('#e-place-north');
+  const toScreen = (x, y) => page.evaluate(([x, y]) => {
+    const L = window.lens;
+    const v = new (L.camera.position.constructor)(x, y, L.env.groundZ).project(L.camera);
+    const r = document.getElementById('view').getBoundingClientRect();
+    return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height];
+  }, [x, y]);
+  const a1 = await toScreen(0, 0);
+  const a2 = await toScreen(2, 2);
+  await page.mouse.click(a1[0], a1[1]);
+  await page.mouse.move(a2[0], a2[1]);
+  const pusulaGorunur = await page.evaluate(() => window.lens.north.compass.visible);
+  await page.mouse.click(a2[0], a2[1]);
+  result.kuzey_elle = await page.evaluate(() => ({
+    kuzey: window.lens.env.settings.north,
+    sketchupIzleme: window.lens.env.settings.follow,
+    aracKapandi: !window.lens.north.placing,
+    surukleme: window.lens.controls.enabled,
+  }));
+  result.kuzey_elle.pusulaGorunur = pusulaGorunur;
+  if (process.env.SHOT_NORTH) {
+    await page.click('#e-compass');
+    await page.waitForTimeout(800);
+    await page.screenshot({ path: path.join(out, 'kuzey.png') });
+    await page.click('#e-compass');
+  }
+
   if (process.env.ONLY_HORIZON) { console.log(JSON.stringify({ result, errs }, null, 1)); await browser.close(); return; }
   // --- Hazır ayarların ekran görüntüleri ---
   await page.evaluate(() => window.lens.env.set({ sky: 'fiziksel' }));

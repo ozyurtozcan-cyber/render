@@ -18,7 +18,7 @@ const SLIDERS = {
 };
 const CHECKS = ['follow', 'hdriSun', 'snowCover', 'autoExp'];
 
-export function initEnvPanel(env) {
+export function initEnvPanel(env, north) {
   // Hazır ayar düğmeleri
   const pbox = $('presets');
   for (const [key, p] of Object.entries(PRESETS)) {
@@ -34,6 +34,7 @@ export function initEnvPanel(env) {
   for (const key of Object.keys(SLIDERS)) {
     $(`e-${key}`).addEventListener('input', (e) => {
       if (key === 'hour') stopPlay();
+      if (key === 'north') north?.peek();
       env.set({ [key]: Number(e.target.value), preset: '' });
     });
   }
@@ -78,6 +79,18 @@ export function initEnvPanel(env) {
     }
     refresh();
   });
+  if (north) {
+    $('e-place-north').addEventListener('click', () => {
+      // Yerleştirirken kamerayı SketchUp izlemesin, kullanıcı tıklarken görüntü kaymasın.
+      document.getElementById('c-follow').checked && document.getElementById('c-follow').click();
+      north.start();
+    });
+    $('e-compass').addEventListener('change', (e) => north.setPinned(e.target.checked));
+    north.onChange(() => {
+      $('e-place-north').classList.toggle('on', north.placing);
+      $('e-place-north').textContent = north.placing ? 'İptal (Esc)' : 'Kuzeyi elle yerleştir';
+    });
+  }
   $('e-color').addEventListener('input', (e) => env.set({ color: e.target.value }));
   $('env-toggle').addEventListener('click', () => {
     const body = $('env-body');
