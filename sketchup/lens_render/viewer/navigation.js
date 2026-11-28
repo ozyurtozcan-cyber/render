@@ -165,7 +165,6 @@ export function initNavigation({ canvas, controls, getCamera, pickables, onFit }
     setDepth(orbit.pivot.clone().sub(cam.position).dot(fwdOf(cam)));
     unlockVertical(orbit.pivot);
     cam.up.copy(Z);
-    controls.target.copy(cam.position).addScaledVector(fwdOf(cam), Math.max(cam.position.distanceTo(controls.target), 0.05));
     fitNear(cam.position.distanceTo(orbit.pivot));
     controls.update();
     canvas.setPointerCapture(ev.pointerId);

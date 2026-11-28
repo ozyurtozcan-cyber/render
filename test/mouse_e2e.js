@@ -101,6 +101,18 @@ const { chromium } = require('playwright');
   await page.waitForTimeout(700);
   r.yakinKaydir = await page.evaluate((p) => { const L = window.lens; if (!p) return null; const v = new (L.camera.position.constructor)(...p).project(L.camera); return Math.round((v.x + 1) / 2 * innerWidth); }, p0);
   r.yakinKaydirOk = r.yakinKaydir !== null && Math.abs(r.yakinKaydir - 720) < 25;
+  // Boşluğa (yüzey yokken) orta tuş basınca hedef uzaklığı korunmalı, kameraya yapışmamalı.
+  await page.evaluate(() => window.lens.fitView());
+  await page.waitForTimeout(300);
+  const tdist = () => page.evaluate(() => window.lens.camera.position.distanceTo(window.lens.controls.target));
+  const t0 = await tdist();
+  await page.mouse.move(60, 120);
+  await page.mouse.down({ button: 'middle' });
+  await page.mouse.move(62, 121);
+  await page.mouse.up({ button: 'middle' });
+  await page.waitForTimeout(300);
+  const t1 = await tdist();
+  r.bosOrta = { once: +t0.toFixed(2), sonra: +t1.toFixed(2), korundu: t1 > 1 }; // eski hata: 0,05 m'ye yapışıyordu
   // Hazır görünümler: her biri doğru yönden bakar.
   r.gorunumler = {};
   for (const k of ['ust', 'on', 'sag', 'arka', 'sol', 'izo']) {
@@ -122,7 +134,7 @@ const { chromium } = require('playwright');
   r.atama.sifir = await page.evaluate(() => ({ ...window.lens.nav.mouse, secili: [...document.querySelectorAll('#mouse-sec .seg button.on')].map((b) => b.dataset.v) }));
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}_fare.png` });
   const g = r.gorunumler;
-  const ok = r.planDondur.kilitYok && r.yaklas.takilmadi && r.yakinKaydirOk && g.ust[2] === -1 && g.on[1] === 1 && g.sag[0] === -1 && g.arka[1] === -1 && g.sol[0] === 1 &&
+  const ok = r.bosOrta.korundu && r.planDondur.kilitYok && r.yaklas.takilmadi && r.yakinKaydirOk && g.ust[2] === -1 && g.on[1] === 1 && g.sag[0] === -1 && g.arka[1] === -1 && g.sol[0] === 1 &&
     r.sag.kaydi && !r.sag.dondu && !r.sol.kaydi && !r.sol.dondu &&
     r.atama.solDondur.dondu && !r.atama.sagYok.kaydi && !r.atama.sagYok.dondu && r.atama.hafiza.sol === 'dondur' && r.atama.sifir.sag === 'kaydir' && r.shiftOrta.kaydi && !r.shiftOrta.dondu && r.orta.dondu && r.orta.pivotSabit &&
     r.ciftTik && r.ciftTik.ortada && r.shiftZ && errs.length === 0;
