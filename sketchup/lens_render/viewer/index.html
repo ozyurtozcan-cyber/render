@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Lens · Canlı Render</title>
+  <link rel="icon" type="image/svg+xml" href="lens.svg">
   <style>
     :root {
       --panel: rgba(18, 20, 24, 0.78);
@@ -24,6 +25,7 @@
     #hud { top: 12px; left: 12px; min-width: 230px; }
     #hud h1 { margin: 0 0 6px; font-size: 14px; font-weight: 600; letter-spacing: .2px; }
     #hud h1 span { color: var(--muted); font-weight: 400; }
+    #hud h1 img { width: 18px; height: 18px; vertical-align: -4px; margin-right: 6px; }
     .row { display: flex; justify-content: space-between; gap: 16px; color: var(--muted); }
     .row b { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; }
     #status { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 6px; }
@@ -74,7 +76,7 @@
   <canvas id="view"></canvas>
 
   <div id="hud" class="panel">
-    <h1>Lens <span>canlı render</span></h1>
+    <h1><img src="lens.svg" alt="">Lens <span>canlı render</span></h1>
     <div id="status"><i></i><span id="status-text">Bağlanıyor…</span></div>
     <div class="row">Model <b id="s-model">-</b></div>
     <div class="row">Tanım / örnek <b id="s-objects">0 / 0</b></div>
