@@ -6,11 +6,14 @@ yerel bağlantıyla gecikmesiz aktarmanın çalıştığını göstermek.
 
 ## Kurulum (SketchUp 2027, Windows)
 
-1. `lens_render_0.3.1.rbz` dosyasını alın (ya da `python tools/paketle.py` ile üretin).
+1. `lens_render_0.3.2.rbz` dosyasını alın (ya da `python tools/paketle.py` ile üretin).
 2. SketchUp > **Uzantılar > Extension Manager > Install Extension** ile .rbz'yi seçin.
 3. Bir model açın, **Uzantılar > Lens > Canlı görüntüleyiciyi tarayıcıda aç**.
 4. Tarayıcı penceresini SketchUp'ın yanına koyun. Bir grubu taşıyın: render
    penceresinde aynı anda taşınır. SketchUp kamerasını döndürün: render kamerası izler.
+
+**Fare:** sol tuş döndürür, orta tuşa basılı tutup sürükleyince kaydırır (pan), tekerlek
+yakınlaştırır. Sağ tuş da kaydırır; Shift + orta tuş döndürür.
 
 ### Ortam paneli (sağda)
 
@@ -74,6 +77,7 @@ ruby -Itest test/ws_server_test.rb   # WebSocket/HTTP sunucusu (Node 22 gerekir)
 ruby test/demo_server.rb             # demo: küp sürekli döner, renk değişir
 node test/viewer_e2e.js              # demo açıkken tarayıcı testi (Playwright)
 node test/env_e2e.js [klasör]        # demo açıkken ortam testi: ufuk, HDRI, güneş + ekran görüntüleri
+node test/mouse_e2e.js               # demo açıkken orta tuşla kaydırma testi
 ```
 
 ## Bilinen sınırlar

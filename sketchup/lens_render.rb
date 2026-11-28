@@ -7,7 +7,7 @@ require 'sketchup'
 require 'extensions'
 
 module LensRender
-  VERSION = '0.3.1'
+  VERSION = '0.3.2'
   PLUGIN_DIR = File.join(File.dirname(__FILE__), 'lens_render')
 
   unless file_loaded?(__FILE__)
