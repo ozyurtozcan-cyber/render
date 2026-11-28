@@ -9,11 +9,13 @@ import zipfile
 
 root = pathlib.Path(__file__).resolve().parent.parent
 src = root / "sketchup"
-version = re.search(r"VERSION = '([^']+)'", (src / "lens_render.rb").read_text(encoding="utf-8")).group(1)
+version = re.search(r"VERSION = '([^']+)'", (src / "000_lens_render.rb").read_text(encoding="utf-8")).group(1)
 out = root / "dist" / f"lens_render_{version}.rbz"
 out.parent.mkdir(exist_ok=True)
 
 with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+    z.write(src / "000_lens_render.rb", "000_lens_render.rb")
+    # Eski yükleyicinin yerine geçen boş dosya (eski sürümün üzerine kurulum için)
     z.write(src / "lens_render.rb", "lens_render.rb")
     for f in sorted((src / "lens_render").rglob("*")):
         if f.is_file():

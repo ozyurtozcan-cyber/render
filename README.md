@@ -32,6 +32,10 @@ yakınlaştırır. Sağ tuş da kaydırır; Shift + orta tuş döndürür.
 - **SketchUp ile aynı kadraj:** render penceresi SketchUp penceresinin en/boy oranına gelir;
   ufuk çizgisi ve kadraj SketchUp ile birebir aynıdır.
 
+**Menüdeki yeri:** Lens'in yükleyici dosyası `000_lens_render.rb` adındadır; SketchUp eklentileri
+ada göre yükleyip menüye o sırayla eklediği için Lens, Uzantılar menüsünde üstte, `000_` ile
+başlayan diğer eklentilerin arasında durur.
+
 Menüdeki diğer seçenekler: SketchUp içinde ayrı pencerede açma, sahneyi yeniden
 gönderme, durum (port, bağlı pencere, ilk gönderim süresi), sunucuyu durdurma.
 
