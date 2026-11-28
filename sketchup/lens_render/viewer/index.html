@@ -36,10 +36,10 @@
     .tb { position: relative; display: grid; place-items: center; width: 42px; height: 40px; border: 0; border-radius: 14px;
       background: none; color: var(--mut); cursor: pointer; padding: 0; font: inherit; }
     .tb:hover:not(:disabled) { background: var(--hov); color: var(--tx); }
-    .tb.on { background: var(--grad); color: #2A1408; }
+    .tb.on, .tb.on:hover:not(:disabled) { background: var(--grad); color: #2A1408; }
     .tb:disabled { opacity: .42; cursor: default; }
     .tb.ib { width: 34px; height: 34px; border-radius: 12px; }
-    .tb.ib.on { background: var(--hov); color: var(--acc); }
+    .tb.ib.on, .tb.ib.on:hover:not(:disabled) { background: var(--hov); color: var(--acc); }
     /* Fare üstüne gelince ipucu (ikonların altında yazı yok) */
     .tb[data-tip]:hover::after { content: attr(data-tip); position: absolute; top: calc(100% + 10px); left: 50%; transform: translateX(-50%);
       background: var(--tipbg); color: var(--tiptx); font-size: 12px; font-weight: 500; white-space: nowrap; padding: 4px 9px;
@@ -137,8 +137,103 @@
     #controls { display: flex; flex-direction: column; }
     .north-row { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; margin: 4px 0 6px; }
     .north-row label.chk { margin: 0; white-space: nowrap; }
+    .mrow { display: grid; grid-template-columns: 64px 1fr; align-items: center; gap: 8px; color: var(--mut); margin: 4px 0; }
+    .mrow .seg { margin: 0; }
+    .sec h4 .lnk { margin-left: auto; border: 0; background: none; color: var(--mut); font: inherit; font-size: 11.5px; font-weight: 500; cursor: pointer; padding: 0; }
+    .sec h4 .lnk:hover { color: var(--acc); }
+    .sec .hint { font-size: 11px; color: var(--mut); margin: 6px 0 4px; line-height: 1.35; }
     #controls .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0 4px; }
 
+
+    /* ---- Ada v2: Ortam paneli ---- */
+    #mod-ortam { width: 360px; }
+    #mod-ortam .pb { overflow-y: auto; overflow-x: hidden; padding: 0 10px 4px; }
+    .lbl { font-size: 11px; color: var(--mut); margin: 2px 2px 4px; }
+    .pcs { display: grid; gap: 6px; }
+    .pcs.z { grid-template-columns: repeat(4, 1fr); }
+    .pcs.h { grid-template-columns: repeat(5, 1fr); }
+    .pc { border: 0; border-radius: 12px; background: var(--chip); padding: 4px 4px 5px; font: inherit; font-size: 11px; text-align: center;
+      color: var(--tx); cursor: pointer; touch-action: none; }
+    .pc i { display: block; height: 26px; border-radius: 9px; margin-bottom: 3px; pointer-events: none; }
+    .pcs.h .pc i { height: 20px; }
+    .pcs.h { margin-bottom: 2px; }
+    .pc:hover { background: var(--hov); }
+    .pc.on { box-shadow: 0 0 0 2px var(--acc); }
+    .tabs { display: flex; gap: 2px; background: var(--fld); border-radius: 12px; padding: 3px; margin: 8px 0 2px; }
+    .tabs button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 4px 0 3px; border: 0; border-radius: 9px;
+      background: none; font: inherit; font-size: 11px; color: var(--mut); cursor: pointer; }
+    .tabs button:hover { color: var(--tx); }
+    .tabs button.on { background: var(--segon); color: var(--segtx); font-weight: 650; }
+    .tabs svg.i { width: 16px; height: 16px; }
+    .panes { min-height: 300px; }
+    .card { background: var(--chip); border-radius: 14px; padding: 10px 12px; margin-top: 8px; touch-action: pan-y; }
+    .card.slim { padding: 6px; }
+    .card.slim > .chk { margin: 6px 6px 2px; }
+    #pane-hava .card.slim { padding: 4px; margin-top: 5px; }
+    #pane-hava .card.slim > .chk { margin: 5px 6px 2px; }
+    .card label.chk { margin: 0; }
+    .card .chk { white-space: nowrap; }
+    .card .chk small { color: var(--mut); font-size: 11px; margin-left: auto; white-space: nowrap; }
+    .strip { position: relative; height: 32px; border-radius: 10px; margin-top: 10px; cursor: ew-resize; touch-action: none; }
+    .strip .mk { position: absolute; top: -4px; bottom: -4px; width: 4px; margin-left: -2px; border-radius: 2px; background: #fff; box-shadow: 0 0 0 2px rgba(0,0,0,.35); pointer-events: none; }
+    .strip em { position: absolute; top: 7px; font-style: normal; font-size: 11.5px; color: #fff; font-weight: 600; text-shadow: 0 1px 2px rgba(0,0,0,.45); pointer-events: none; }
+    .strip .moon { position: absolute; left: 9px; top: 7px; color: #dfe4f5; font-size: 12px; pointer-events: none; }
+    .strip .pl { position: absolute; right: 5px; top: 5px; width: 22px; height: 22px; border: 0; border-radius: 7px; background: rgba(0,0,0,.38); color: #fff;
+      display: grid; place-items: center; font-size: 10px; cursor: pointer; padding: 0; }
+    .ticks { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--mut); margin-top: 4px; font-variant-numeric: tabular-nums; }
+    .dt { display: grid; grid-template-columns: 62px 1fr 1.6fr; gap: 6px; margin-top: 8px; }
+    .dt2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+    .north { display: flex; gap: 12px; align-items: center; }
+    .nb { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
+    .nb .t { font-size: 12px; color: var(--mut); }
+    .nb .t b { color: var(--tx); }
+    .pills { display: flex; gap: 6px; }
+    .pill { display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 10px; background: var(--fld); padding: 6px 10px; font: inherit; font-size: 12px; color: var(--mut); cursor: pointer; }
+    .pill:hover { color: var(--tx); }
+    .pill.on { background: rgba(255,106,61,.16); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
+    [data-t=acik] .pill.on { color: #C2410C; }
+    .dial { position: relative; width: 84px; height: 84px; flex: none; cursor: grab; touch-action: none; }
+    .dial svg { width: 100%; height: 100%; display: block; }
+    .dial .ring { fill: rgba(0,0,0,.12); stroke: var(--line); stroke-width: 2; }
+    [data-t=acik] .dial .ring { fill: rgba(34,32,29,.03); }
+    .dial .tk { stroke: var(--mut); stroke-width: 1.6; stroke-linecap: round; }
+    .dial .nh { fill: #FF6A3D; }
+    .dial .nl { stroke: #FF6A3D; stroke-width: 2.4; stroke-linecap: round; }
+    .dial .dv { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); border: 0; background: none; color: var(--tx);
+      font: inherit; font-size: 14px; font-weight: 650; cursor: text; padding: 2px 4px; border-radius: 6px; }
+    .dial .dv:hover { background: var(--hov); }
+    .dial-edit { width: 44px !important; text-align: center; padding: 2px 4px !important; }
+    .fill { position: relative; height: 32px; border-radius: 10px; background: var(--fld); overflow: hidden; display: flex; align-items: center;
+      justify-content: space-between; padding: 0 11px; font-size: 12px; cursor: ew-resize; touch-action: none; user-select: none; outline: none; --v: 50%; }
+    .card:not(.slim) .fill { margin-top: 6px; }
+    .fill::before { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--v); background: linear-gradient(90deg, rgba(255,200,87,.28), rgba(255,94,58,.45));
+      border-right: 2px solid #FF7A3D; pointer-events: none; }
+    .fill:focus-visible { box-shadow: 0 0 0 2px rgba(255,106,61,.5); }
+    .fill span, .fill b { position: relative; pointer-events: none; }
+    .fill span { color: var(--mut); }
+    .fill b { font-weight: 650; font-variant-numeric: tabular-nums; }
+    .fill b input { pointer-events: auto; }
+    .fill-edit { width: 60px !important; text-align: right; padding: 2px 6px !important; }
+    .clr { display: grid; grid-template-columns: 60px 1fr; align-items: center; gap: 8px; color: var(--mut); margin-top: 6px; }
+    #mod-ortam .seg { margin-bottom: 0; }
+    #mod-ortam #hdri-box { margin-top: 4px; }
+    #mod-ortam .pf { padding: 8px 12px 6px; }
+    #mod-ortam .pf > span:first-child { white-space: nowrap; }
+    #e-saved:not(:empty)::before { content: " · "; }
+    /* Sürükle-bırak ile sıralama */
+    .lifted { opacity: .55; transform: scale(1.02); box-shadow: 0 10px 24px rgba(0,0,0,.25); }
+    .drop-line { height: 3px; border-radius: 2px; background: var(--acc); margin: 5px 6px -2px; }
+    .drop-line.v { width: 3px; height: auto; margin: 0 -1px; align-self: stretch; }
+    .pcs .drop-line.v { display: none; }
+    .pc { position: relative; }
+    .pc.drop-l::before, .pc.drop-r::before { content: ""; position: absolute; top: 3px; bottom: 3px; width: 3px; border-radius: 2px; background: var(--acc); }
+    .pc.drop-l::before { left: -5px; }
+    .pc.drop-r::before { right: -5px; }
+    .sorting { cursor: grabbing; }
+    /* Mini ayar (sağ tık) */
+    .mini-pop { position: fixed; z-index: 12; top: 70px; width: 340px; padding: 10px; background: var(--bg); backdrop-filter: blur(18px) saturate(1.4);
+      border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--sh); color: var(--tx); }
+    .mini-pop .strip { margin-top: 10px; }
     #flash { position: fixed; z-index: 11; bottom: 18px; left: 50%; transform: translateX(-50%); opacity: 0; transition: opacity .25s;
       pointer-events: none; background: var(--bg); backdrop-filter: blur(18px); border: 1px solid var(--line); border-radius: 14px;
       box-shadow: var(--sh); padding: 8px 14px; color: var(--tx); max-width: calc(100vw - 32px); }
@@ -174,6 +269,10 @@
     <symbol id="i-hava" viewBox="0 0 24 24"><path d="M7 16h10a4 4 0 0 0 .4-8A5.5 5.5 0 0 0 7 9.6 3.2 3.2 0 0 0 7 16z"/><path d="M8 19l-1 2M12 19l-1 2M16 19l-1 2"/></symbol>
     <symbol id="i-poz" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17"/><path d="M12 7.5a4.5 4.5 0 0 1 0 9" fill="currentColor"/></symbol>
     <symbol id="i-tema" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+    <symbol id="i-hedef" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4"/><circle cx="12" cy="12" r="1.2"/></symbol>
+    <symbol id="i-rozet" viewBox="0 0 24 24"><path d="M12 3c3 3.5 5 6.4 5 9.5a5 5 0 0 1-10 0C7 9.4 9 6.5 12 3z"/></symbol>
+    <symbol id="i-pusula" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></symbol>
+    <symbol id="i-fare" viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="6"/><path d="M12 3v6M6 10h12"/></symbol>
     <symbol id="i-bilgi" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.6v.1"/></symbol>
   </svg>
 
@@ -213,6 +312,13 @@
           <div class="btns"><button id="b-fit" class="btn" title="Shift + Z">Tümünü göster</button><button id="b-resync" class="btn">Sahneyi yeniden al</button></div>
         </div>
       </div>
+      <div class="sec" id="mouse-sec">
+        <h4><svg class="i s"><use href="#i-fare"/></svg>Fare<button id="mouse-reset" class="lnk" title="Orta tuş döndürür, Shift + orta ve sağ tuş kaydırır">Varsayılan</button></h4>
+        <div class="mrow"><span>Sol tuş</span><div class="seg" data-btn="sol"><button data-v="dondur">Döndür</button><button data-v="kaydir">Kaydır</button><button data-v="yok">Yok</button></div></div>
+        <div class="mrow"><span>Orta tuş</span><div class="seg" data-btn="orta"><button data-v="dondur">Döndür</button><button data-v="kaydir">Kaydır</button><button data-v="yok">Yok</button></div></div>
+        <div class="mrow"><span>Sağ tuş</span><div class="seg" data-btn="sag"><button data-v="dondur">Döndür</button><button data-v="kaydir">Kaydır</button><button data-v="yok">Yok</button></div></div>
+        <div class="hint">Döndür atanan tuşta Shift basılıysa kaydırır. Tekerlek imlece yakınlaştırır, çift orta tık ortalar, Shift + Z tümünü gösterir.</div>
+      </div>
       <div class="sec">
         <h4><svg class="i s"><use href="#i-bilgi"/></svg>Bilgi</h4>
         <div class="row">Model <b id="s-model">-</b></div>
@@ -221,7 +327,6 @@
         <div class="row">Gecikme <b id="s-latency">-</b></div>
         <div class="row">Güneş <b id="s-sun">-</b></div>
       </div>
-      <div class="note" style="margin:8px 2px 0">Fare SketchUp ile aynı: orta tuş döndürür, Shift + orta tuş kaydırır, tekerlek yakınlaştırır, çift orta tık ortalar. Sol tuşla sürükleyince de kaydırır.</div>
     </div>
   </section>
 
@@ -240,56 +345,73 @@
   </section>
 
   <section id="mod-ortam" class="mod hidden">
-    <div class="ph"><span class="pic"><svg class="i"><use href="#i-ortam"/></svg></span><b>Ortam</b><button id="env-reset" class="btn" title="Tüm ortam ayarlarını ve görünümü ilk hâline getirir: güneş SketchUp'tan, öğle gökyüzü, hava açık, kamera SketchUp'ı izler.">Varsayılan</button><button class="x" data-close title="Kapat"><svg class="i"><use href="#i-x"/></svg></button></div>
+    <div class="ph"><span class="pic"><svg class="i"><use href="#i-ortam"/></svg></span><b>Ortam</b><button id="env-reset" class="btn" title="Tüm ortam ayarlarını, görünümü ve kart sırasını ilk hâline getirir.">Varsayılan</button><button class="x" data-close title="Kapat"><svg class="i"><use href="#i-x"/></svg></button></div>
     <div id="env-body" class="pb">
-      <div id="presets" class="presets"></div>
-
-      <div class="sec">
-        <h4><svg class="i s"><use href="#i-gunes"/></svg>Güneş ve saat</h4>
-        <label class="chk"><input type="checkbox" id="e-follow"> SketchUp gölge ayarını izle</label>
-        <div class="note" id="e-su"></div>
-        <div class="ctl hour"><span>Saat</span><input type="range" id="e-hour" min="0" max="24" step="0.0833"><b id="v-hour"></b><button id="e-play" class="mini btn" title="Günü oynat">▶</button></div>
-        <div class="ctl two"><span>Tarih</span><input type="number" id="e-day" min="1" max="31"><select id="e-month"></select></div>
-        <div class="ctl wide"><span>Şehir</span><select id="e-city"></select></div>
-        <div class="ctl two" id="e-custom"><span>Enlem / boylam</span><input type="number" id="e-lat" step="0.01" min="-90" max="90"><input type="number" id="e-lon" step="0.01" min="-180" max="180"></div>
-        <div class="ctl"><span title="Kuzeyin SketchUp yeşil ekseninden saat yönünde açısı">Kuzey yönü</span><input type="range" id="e-north" min="-180" max="180" step="1"><b id="v-north"></b></div>
-        <div class="north-row"><button id="e-place-north" class="btn" title="Zeminde iki nokta tıklayın: önce bir nokta, sonra kuzeyin olduğu yön">Kuzeyi elle yerleştir</button><label class="chk"><input type="checkbox" id="e-compass"> Pusula</label><label class="chk" title="Modelin köşesinde, zeminde kalıcı kuzey işareti. Kuzeyi elle yerleştirince kendiliğinden açılır; .skp ile kaydedilir."><input type="checkbox" id="e-northBadge"> Rozet</label></div>
-        <div class="ctl"><span>Güneş gücü</span><input type="range" id="e-sunPower" min="0" max="3" step="0.05"><b id="v-sunPower"></b></div>
-        <div class="note" id="e-suninfo"></div>
+      <div class="lbl">Zaman</div>
+      <div class="pcs z" id="p-zaman"></div>
+      <div class="lbl">Hava</div>
+      <div class="pcs h" id="p-hava"></div>
+      <div class="tabs" id="env-tabs" role="tablist">
+        <button data-tab="gunes" class="on"><svg class="i"><use href="#i-gunes"/></svg>Güneş</button>
+        <button data-tab="gok"><svg class="i"><use href="#i-gok"/></svg>Gökyüzü</button>
+        <button data-tab="hava"><svg class="i"><use href="#i-hava"/></svg>Hava</button>
+        <button data-tab="poz"><svg class="i"><use href="#i-poz"/></svg>Pozlama</button>
       </div>
-
-      <div class="sec">
-        <h4><svg class="i s"><use href="#i-gok"/></svg>Gökyüzü</h4>
-        <div class="seg" id="e-sky"><button data-v="fiziksel">Fiziksel</button><button data-v="hdri">HDRI</button><button data-v="renk">Düz renk</button></div>
-        <div id="hdri-box">
-          <label class="file"><input type="file" id="e-hdri" accept=".hdr"><span id="v-hdri">HDRI dosyası seç (.hdr)…</span></label>
-          <div class="ctl"><span>Döndür</span><input type="range" id="e-hdriRot" min="0" max="360" step="1"><b id="v-hdriRot"></b></div>
-          <div class="ctl"><span>Parlaklık</span><input type="range" id="e-hdriPower" min="0" max="3" step="0.05"><b id="v-hdriPower"></b></div>
-          <label class="chk"><input type="checkbox" id="e-hdriSun"> Güneşi HDRI'den bul</label>
+      <div class="panes">
+        <div class="pane" data-pane="gunes" id="pane-gunes">
+          <div class="card" data-id="gun">
+            <label class="chk"><input type="checkbox" id="e-follow"> SketchUp gölgesini izle <small id="e-su"></small></label>
+            <div id="e-strip"></div>
+            <div class="dt"><input type="number" id="e-day" min="1" max="31" aria-label="Gün"><select id="e-month" aria-label="Ay"></select><select id="e-city" aria-label="Şehir"></select></div>
+            <div class="dt2 hidden" id="e-custom"><input type="number" id="e-lat" step="0.01" min="-90" max="90" title="Enlem" placeholder="Enlem"><input type="number" id="e-lon" step="0.01" min="-180" max="180" title="Boylam" placeholder="Boylam"></div>
+          </div>
+          <div class="card" data-id="kuzey">
+            <div class="north">
+              <div id="e-dial"></div>
+              <div class="nb">
+                <div class="t"><b>Kuzey</b> · döndür ya da sayıya tıkla</div>
+                <div><button id="e-place-north" class="pill" title="Zeminde iki nokta tıklayın: önce bir nokta, sonra kuzeyin olduğu yön"><svg class="i s"><use href="#i-hedef"/></svg><span>Zeminde işaretle</span></button></div>
+                <div class="pills"><button id="e-northBadge" class="pill" title="Modelin köşesinde, zeminde kalıcı kuzey işareti; .skp ile kaydedilir."><svg class="i s"><use href="#i-rozet"/></svg>Rozet</button><button id="e-compass" class="pill" title="Zeminde modelin çevresinde pusula"><svg class="i s"><use href="#i-pusula"/></svg>Pusula</button></div>
+              </div>
+            </div>
+          </div>
+          <div class="card slim" data-id="gucu"><div class="fill" data-key="sunPower" data-min="0" data-max="3" data-step="0.05"></div></div>
         </div>
-        <div class="ctl wide" id="color-box"><span>Renk</span><input type="color" id="e-color"></div>
-        <div class="ctl"><span>Gökyüzü ışığı</span><input type="range" id="e-skyPower" min="0" max="3" step="0.05"><b id="v-skyPower"></b></div>
-      </div>
-
-      <div class="sec">
-        <h4><svg class="i s"><use href="#i-hava"/></svg>Hava durumu</h4>
-        <div class="ctl"><span>Bulut</span><input type="range" id="e-cloud" min="0" max="1" step="0.01"><b id="v-cloud"></b></div>
-        <div class="ctl"><span>Sis</span><input type="range" id="e-fog" min="0" max="1" step="0.01"><b id="v-fog"></b></div>
-        <div class="ctl"><span>Yağmur</span><input type="range" id="e-rain" min="0" max="1" step="0.01"><b id="v-rain"></b></div>
-        <div class="ctl"><span>Kar</span><input type="range" id="e-snow" min="0" max="1" step="0.01"><b id="v-snow"></b></div>
-        <label class="chk"><input type="checkbox" id="e-snowCover"> Yüzeylerde kar birikmesi</label>
-        <div class="ctl"><span>Islaklık</span><input type="range" id="e-wet" min="0" max="1" step="0.01"><b id="v-wet"></b></div>
-        <div class="ctl"><span>Rüzgar</span><input type="range" id="e-wind" min="0" max="1" step="0.01"><b id="v-wind"></b></div>
-      </div>
-
-      <div class="sec">
-        <h4><svg class="i s"><use href="#i-poz"/></svg>Pozlama</h4>
-        <label class="chk"><input type="checkbox" id="e-autoExp"> Otomatik pozlama (gece açılır)</label>
-        <div class="ctl"><span>Pozlama</span><input type="range" id="e-exposure" min="-3" max="3" step="0.1"><b id="v-exposure"></b></div>
+        <div class="pane hidden" data-pane="gok" id="pane-gok">
+          <div class="card" data-id="tur">
+            <div class="seg" id="e-sky"><button data-v="fiziksel">Fiziksel</button><button data-v="hdri">HDRI</button><button data-v="renk">Düz renk</button></div>
+            <div id="hdri-box">
+              <label class="file"><input type="file" id="e-hdri" accept=".hdr"><span id="v-hdri">HDRI dosyası seç (.hdr)…</span></label>
+              <div class="fill" data-key="hdriRot" data-min="0" data-max="360" data-step="1"></div>
+              <div class="fill" data-key="hdriPower" data-min="0" data-max="3" data-step="0.05"></div>
+              <label class="chk"><input type="checkbox" id="e-hdriSun"> Güneşi HDRI'den bul</label>
+            </div>
+            <div class="clr" id="color-box"><span>Renk</span><input type="color" id="e-color"></div>
+          </div>
+          <div class="card slim" data-id="isik"><div class="fill" data-key="skyPower" data-min="0" data-max="3" data-step="0.05"></div></div>
+        </div>
+        <div class="pane hidden" data-pane="hava" id="pane-hava">
+          <div class="card slim" data-id="bulut"><div class="fill" data-key="cloud" data-min="0" data-max="1" data-step="0.01"></div></div>
+          <div class="card slim" data-id="sis"><div class="fill" data-key="fog" data-min="0" data-max="1" data-step="0.01"></div></div>
+          <div class="card slim" data-id="yagmur"><div class="fill" data-key="rain" data-min="0" data-max="1" data-step="0.01"></div></div>
+          <div class="card slim" data-id="kar"><div class="fill" data-key="snow" data-min="0" data-max="1" data-step="0.01"></div><label class="chk"><input type="checkbox" id="e-snowCover"> Yüzeylerde kar birikmesi</label></div>
+          <div class="card slim" data-id="islak"><div class="fill" data-key="wet" data-min="0" data-max="1" data-step="0.01"></div></div>
+          <div class="card slim" data-id="ruzgar"><div class="fill" data-key="wind" data-min="0" data-max="1" data-step="0.01"></div></div>
+        </div>
+        <div class="pane hidden" data-pane="poz" id="pane-poz">
+          <div class="card" data-id="oto"><label class="chk"><input type="checkbox" id="e-autoExp"> Otomatik pozlama (gece açılır)</label></div>
+          <div class="card slim" data-id="ev"><div class="fill" data-key="exposure" data-min="-3" data-max="3" data-step="0.1"></div></div>
+        </div>
       </div>
     </div>
-    <div class="pf"><span id="e-saved">Ayarlar .skp dosyasına kaydedilir</span><span id="s-model-bar"></span></div>
+    <div class="pf"><span id="e-suninfo"></span><span><span id="s-model-bar"></span><span id="e-saved"></span></span></div>
   </section>
+
+  <!-- Modül düğmesine sağ tık: mini ayar -->
+  <div id="mini" class="mini-pop hidden">
+    <div class="pcs z" id="m-zaman"></div>
+    <div id="m-strip"></div>
+  </div>
 
   <div id="flash"></div>
 

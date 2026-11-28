@@ -77,7 +77,9 @@ aynı alanları okuyacak). Bilinmeyen alanlar yok sayılır, eksikler varsayıla
 | `sunPower`, `skyPower`, `exposure`, `autoExp` | güneş/gökyüzü ışığı çarpanı, pozlama (EV), otomatik pozlama |
 | `sky` | `fiziksel` \| `hdri` \| `renk`; `color`, `hdriName`, `hdriRot`, `hdriPower`, `hdriSun` |
 | `cloud`, `fog`, `rain`, `snow`, `wet`, `wind` | 0-1 arası hava durumu; `snowCover`: yüzeylerde kar birikmesi |
-| `preset` | son seçilen hazır ayar (`sabah`, `ogle`, `gunbatimi`, `gece`, `bulutlu`, `yagmurlu`, `karli`, `sisli`) |
+| `zaman` | seçili zaman kartı (`sabah`, `ogle`, `aksam`, `gece`) ya da boş; elle saat/konum değişince boşalır |
+| `hava` | seçili hava kartı (`acik`, `bulutlu`, `yagmur`, `kar`, `sis`) ya da boş; elle hava değeri değişince boşalır |
+| `preset` | eski sürümlerin tek hazır ayarı (geriye uyum için okunur; yeni arayüz `zaman` ve `hava` kullanır) |
 
 HDRI dosyasının kendisi kaydedilmez (büyük olabilir), yalnızca adı ve ayarları.
 

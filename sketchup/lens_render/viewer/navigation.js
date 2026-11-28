@@ -1,18 +1,33 @@
-// Lens - SketchUp ile aynı fare hareketleri.
+// Lens - SketchUp ile aynı fare hareketleri, tuş atamaları Ayarlar'dan değişir.
 //
-// Orta tuş: tıklanan noktanın çevresinde döndürür (SketchUp Yörünge).
-// Shift + orta tuş: kaydırır (OrbitControls'un kendi pan'ı).
+// Varsayılan: orta tuş tıklanan noktanın çevresinde döndürür (SketchUp Yörünge),
+// Shift + orta kaydırır, sağ tuş basılı sürükleme kaydırır, sol tuş boştadır.
+// "Döndür" atanan tuşta Shift basılıysa kaydırır (SketchUp gibi).
 // Çift orta tık: tıklanan noktayı ekranın ortasına getirir.
 // Tekerlek: imlecin olduğu yere yakınlaştırır (zoomToCursor).
-// Shift + Z: tümünü göster. Ek olarak sol tuş basılı sürükleme kaydırır.
+// Shift + Z: tümünü göster.
 
 import * as THREE from 'three';
 
 const Z = new THREE.Vector3(0, 0, 1);
 const MAX_PITCH = THREE.MathUtils.degToRad(89);
+const BTN = ['LEFT', 'MIDDLE', 'RIGHT'];
+export const MOUSE_ACTIONS = { dondur: 'Döndür', kaydir: 'Kaydır', yok: 'Yok' };
+export const MOUSE_DEFAULTS = Object.freeze({ sol: 'yok', orta: 'dondur', sag: 'kaydir' });
+const KEYS = ['sol', 'orta', 'sag'];
+const STORE = 'lens.fare';
+
+export function loadMouse() {
+  let m = {};
+  try { m = JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch (e) { /* yok say */ }
+  const out = { ...MOUSE_DEFAULTS };
+  for (const k of KEYS) if (m[k] in MOUSE_ACTIONS) out[k] = m[k];
+  return out;
+}
 
 export function initNavigation({ canvas, controls, getCamera, pickables, onFit }) {
-  controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: null, RIGHT: null };
+  let map = loadMouse();
+  controls.mouseButtons = { LEFT: null, MIDDLE: null, RIGHT: null };
   controls.zoomToCursor = true;
   controls.screenSpacePanning = true;
 
@@ -48,10 +63,11 @@ export function initNavigation({ canvas, controls, getCamera, pickables, onFit }
   }
 
   function onDown(ev) {
-    if (ev.button !== 1 || !controls.enabled) return;
+    if (ev.button > 2 || !controls.enabled) return;
+    const action = map[KEYS[ev.button]];
     const now = performance.now();
     // Çift orta tık: noktayı ortala.
-    if (lastMiddle && now - lastMiddle.t < 350 && Math.hypot(ev.clientX - lastMiddle.x, ev.clientY - lastMiddle.y) < 6) {
+    if (ev.button === 1 && lastMiddle && now - lastMiddle.t < 350 && Math.hypot(ev.clientX - lastMiddle.x, ev.clientY - lastMiddle.y) < 6) {
       lastMiddle = null;
       const p = pick(ev);
       if (p) {
@@ -67,10 +83,14 @@ export function initNavigation({ canvas, controls, getCamera, pickables, onFit }
       ev.stopImmediatePropagation();
       return;
     }
-    lastMiddle = { t: now, x: ev.clientX, y: ev.clientY };
-    // Shift + orta: OrbitControls'ta Shift'li döndürme kaydırmaya döner.
-    if (ev.shiftKey) { controls.mouseButtons.MIDDLE = THREE.MOUSE.ROTATE; return; }
-    controls.mouseButtons.MIDDLE = null;
+    if (ev.button === 1) lastMiddle = { t: now, x: ev.clientX, y: ev.clientY };
+    const name = BTN[ev.button];
+    // OrbitControls Shift basılıyken döndürme ile kaydırmayı yer değiştirir;
+    // kaydırma her zaman OrbitControls'un kendi pan'ıyla yapılır.
+    const pan = action === 'kaydir' || (action === 'dondur' && ev.shiftKey);
+    if (pan) { controls.mouseButtons[name] = ev.shiftKey ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN; return; }
+    controls.mouseButtons[name] = null;
+    if (action !== 'dondur') return;
     ev.preventDefault();
     ev.stopImmediatePropagation();
     orbit = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, pivot: pick(ev) || controls.target.clone() };
@@ -124,6 +144,12 @@ export function initNavigation({ canvas, controls, getCamera, pickables, onFit }
   return {
     get orbiting() { return !!orbit; },
     get lastPivot() { return lastPivot; },
+    /** Fare tuş atamaları: { sol, orta, sag } -> dondur | kaydir | yok */
+    get mouse() { return { ...map }; },
+    setMouse(m) {
+      map = { ...MOUSE_DEFAULTS, ...m };
+      try { localStorage.setItem(STORE, JSON.stringify(map)); } catch (e) { /* yok say */ }
+    },
     /** Test ve araçlar için: ekrandaki noktanın altındaki dünya noktası. */
     pickAt: (x, y) => pick({ clientX: x, clientY: y }),
   };

@@ -59,7 +59,7 @@ const { chromium } = require('playwright');
   await page.click('#gr-list input[data-g="0"][data-i="0"]');
   r.zeminKapali = await page.evaluate(() => !window.lens.ground.visible && !document.getElementById('c-ground').checked);
   await page.click('#gr-list .grp-head input[data-g="0"]');
-  r.yardimcilarAcik = await page.evaluate(() => window.lens.ground.visible && window.lens.env.settings.northBadge && document.getElementById('e-compass').checked);
+  r.yardimcilarAcik = await page.evaluate(() => window.lens.ground.visible && window.lens.env.settings.northBadge && document.getElementById('e-compass').classList.contains('on') && window.lens.north.pinned);
   await page.evaluate(() => window.lens.env.set({ rain: 0.7 }));
   await page.click('#gr-list input[data-g="1"][data-i="0"]');
   r.yagmurGizli = await page.evaluate(() => !window.lens.env.rain.visible && window.lens.env.settings.rain === 0.7);

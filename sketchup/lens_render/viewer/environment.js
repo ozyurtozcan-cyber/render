@@ -47,7 +47,9 @@ export const DEFAULTS = Object.freeze({
   wet: 0,
   autoExp: true,
   exposure: 0,         // EV
-  preset: '',
+  preset: '',          // eski tek hazır ayar (geriye uyum)
+  zaman: '',           // zaman hazır ayarı: sabah | ogle | aksam | gece
+  hava: '',            // hava hazır ayarı: acik | bulutlu | yagmur | kar | sis
 });
 
 export const CITIES = [
@@ -73,6 +75,23 @@ export const PRESETS = {
   sisli:     { label: 'Sisli',      cloud: 0.6, fog: 0.75, rain: 0, snow: 0, wet: 0.2, wind: 0.1 },
 };
 
+// Hazır ayarlar ikiye ayrılır: zaman (saat) ve hava. İkisi bağımsız birleşir.
+export const TIME_PRESETS = {
+  sabah: { label: 'Sabah' },
+  ogle: { label: 'Öğle' },
+  aksam: { label: 'Akşam' },
+  gece: { label: 'Gece' },
+};
+export const WEATHER_PRESETS = {
+  acik:    { label: 'Açık',    cloud: 0.1,  fog: 0,    rain: 0,   snow: 0,   wet: 0,    wind: 0.3 },
+  bulutlu: { label: 'Bulutlu', cloud: 0.88, fog: 0.12, rain: 0,   snow: 0,   wet: 0,    wind: 0.45 },
+  yagmur:  { label: 'Yağmur',  cloud: 1,    fog: 0.25, rain: 0.7, snow: 0,   wet: 0.85, wind: 0.5 },
+  kar:     { label: 'Kar',     cloud: 0.85, fog: 0.22, rain: 0,   snow: 0.7, wet: 0,    wind: 0.25, snowCover: true },
+  sis:     { label: 'Sis',     cloud: 0.6,  fog: 0.75, rain: 0,   snow: 0,   wet: 0.2,  wind: 0.1 },
+};
+export const TIME_KEYS = ['hour', 'month', 'day', 'lat', 'lon', 'tz', 'city', 'follow'];
+export const WEATHER_KEYS = ['cloud', 'fog', 'rain', 'snow', 'wet', 'wind', 'snowCover'];
+
 export function cleanSettings(raw) {
   const s = { ...DEFAULTS };
   if (!raw || typeof raw !== 'object') return s;
@@ -85,6 +104,8 @@ export function cleanSettings(raw) {
   s.day = Math.round(clamp(s.day, 1, daysInMonth(s.month)));
   for (const k of ['cloud', 'fog', 'rain', 'snow', 'wind', 'wet']) s[k] = clamp(s[k], 0, 1);
   if (!['fiziksel', 'hdri', 'renk'].includes(s.sky)) s.sky = 'fiziksel';
+  if (!(s.zaman in TIME_PRESETS)) s.zaman = '';
+  if (!(s.hava in WEATHER_PRESETS)) s.hava = '';
   return s;
 }
 
@@ -495,6 +516,9 @@ export class Environment {
       patch = { ...patch, follow: false };
     }
     if (patch.follow === false && this.settings.follow) this.adoptSketchUpSun();
+    // Elle değişen saat/konum zaman hazır ayarını, hava değeri hava hazır ayarını bozar.
+    if (!('zaman' in patch) && TIME_KEYS.some((k) => k in patch && patch[k] !== this.settings[k])) patch = { ...patch, zaman: '' };
+    if (!('hava' in patch) && WEATHER_KEYS.some((k) => k in patch && patch[k] !== this.settings[k])) patch = { ...patch, hava: '' };
     this.settings = cleanSettings({ ...this.settings, ...patch });
     this.apply();
     if (!silent) for (const cb of this.listeners) cb(this.settings);
@@ -503,6 +527,29 @@ export class Environment {
   replace(settings) {
     this.settings = cleanSettings(settings);
     this.apply();
+  }
+
+  /** Zaman hazır ayarı: saati o günün doğuş/batışına göre ayarlar. */
+  applyTime(key) {
+    if (!TIME_PRESETS[key]) return;
+    const s = this.currentSolar();
+    const { rise, set } = sunTimes(s.lat, s.lon, s.tz, s.month, s.day);
+    const r = rise ?? 6;
+    const st = set ?? 18;
+    const hour = { sabah: r + 1.6, ogle: (r + st) / 2, aksam: st - 0.45, gece: Math.min(23.5, st + 2.5) }[key];
+    const patch = { zaman: key, hour, follow: false, preset: '' };
+    if (this.settings.sky !== 'fiziksel') patch.sky = 'fiziksel';
+    this.set(patch);
+  }
+
+  /** Hava hazır ayarı: bulut, sis, yağmur, kar, ıslaklık, rüzgar. */
+  applyWeather(key) {
+    const p = WEATHER_PRESETS[key];
+    if (!p) return;
+    const patch = { hava: key, preset: '' };
+    if (p.snowCover) patch.snowCover = true;
+    for (const k of WEATHER_KEYS) if (k in p) patch[k] = p[k];
+    this.set(patch);
   }
 
   applyPreset(key) {

@@ -6,7 +6,7 @@ yerel bağlantıyla gecikmesiz aktarmanın çalıştığını göstermek.
 
 ## Kurulum (SketchUp 2027, Windows)
 
-1. `lens_render_0.3.6.rbz` dosyasını alın (ya da `python tools/paketle.py` ile üretin).
+1. `lens_render_0.3.7.rbz` dosyasını alın (ya da `python tools/paketle.py` ile üretin).
 2. SketchUp > **Uzantılar > Extension Manager > Install Extension** ile .rbz'yi seçin.
 3. Bir model açın, **Uzantılar > Lens > Canlı görüntüleyiciyi tarayıcıda aç**.
 4. Tarayıcı penceresini SketchUp'ın yanına koyun. Bir grubu taşıyın: render
@@ -14,7 +14,9 @@ yerel bağlantıyla gecikmesiz aktarmanın çalıştığını göstermek.
 
 **Fare (SketchUp ile aynı):** orta tuş tıklanan noktanın çevresinde döndürür, Shift + orta tuş
 kaydırır, tekerlek imlecin olduğu yere yakınlaştırır, çift orta tık o noktayı ortaya getirir,
-Shift + Z tümünü gösterir. Ek olarak sol tuşa basılı tutup sürükleyince de kaydırır (pan).
+Shift + Z tümünü gösterir. Ek olarak sağ tuşa basılı tutup sürükleyince kaydırır (pan).
+Tuş atamaları Ayarlar > Fare bölümünden değişir: sol, orta ve sağ tuşa Döndür / Kaydır / Yok
+seçilir (tarayıcıda hatırlanır, "Varsayılan" ilk hâline döndürür).
 
 ### Üst çubuk ve modüller (Ada tasarımı)
 
@@ -33,15 +35,26 @@ fare üstüne gelince çıkar. Düğmeye basılan modülün paneli sağ altta a�
 
 ### Ortam paneli
 
-- **Hazır ayarlar:** Sabah, Öğle, Gün batımı, Gece, Bulutlu, Yağmurlu, Karlı, Sisli.
-- **Güneş ve saat:** "SketchUp gölge ayarını izle" açıkken güneş SketchUp'ın Gölgeler
-  panelindeki konum, tarih, saat ve kuzey yönünden gelir; SketchUp'ta saati değiştirince render
-  da değişir. Kapatınca saat kaydırıcısı (▶ ile günü oynatma), tarih, Türkiye şehirleri ya da
-  enlem/boylam ve **kuzey yönü** ile güneş gerçek konumuna göre hesaplanır.
-  **Kuzeyi elle yerleştir:** düğmeye basıp zeminde iki nokta tıklayın (önce bir nokta, sonra
-  kuzeyin olduğu yön); zeminde pusula görünür, güneş o yöne göre yeniden hesaplanır.
-  Bitince modelin köşesine, zemine kalıcı bir **kuzey rozeti** konur ("Kuzey rozeti" kutusuyla
-  gizlenir/gösterilir, .skp ile kaydedilir).
+Panel kaydırma çubuğu olmadan sığar. Üstte her zaman görünen hazır ayar kartları, altında
+ikonlu sekmeler (Güneş, Gökyüzü, Hava, Pozlama) var.
+
+- **Hazır ayarlar ikiye ayrılır:** Zaman (Sabah, Öğle, Akşam, Gece) ve Hava (Açık, Bulutlu,
+  Yağmur, Kar, Sis). İkisi bağımsız birleşir (ör. Akşam + Kar). Elle bir saat ya da hava değeri
+  değişince ilgili kartın işareti söner.
+- **Kartlar yer değiştirir:** zaman ve hava kartları kendi sıralarında, sekmelerdeki kartlar kendi
+  sekmelerinde sürükle-bırak ile sıralanır; kart kalkar, bırakılacağı yer çizgiyle görünür. Sıra
+  tarayıcıda hatırlanır; "Varsayılan" düğmesi ayarlarla birlikte sırayı da sıfırlar.
+- **Sağ tık mini ayar:** çubuktaki Ortam düğmesine sağ tıklayınca büyük panel açılmadan küçük bir
+  pencere çıkar: zaman kartları ve gün şeridi. Dışarı tıklayınca ya da Esc ile kapanır.
+- **Güneş ve saat:** "SketchUp gölgesini izle" açıkken güneş SketchUp'ın Gölgeler panelindeki
+  konum, tarih, saat ve kuzey yönünden gelir. Kapatınca **24 saatlik gün şeridi** (her saatin gök
+  rengi, doğuş ve batış işaretli; tıkla ya da sürükle, ▶ ile günü oynat), tarih, Türkiye şehirleri
+  ya da enlem/boylam ile güneş gerçek konumuna göre hesaplanır.
+- **Kuzey kadranı:** kadranı döndürün ya da ortadaki sayıya tıklayıp açıyı yazın. **Zeminde
+  işaretle:** zeminde iki nokta tıklayın (önce bir nokta, sonra kuzeyin olduğu yön). **Rozet**
+  (modelin köşesinde kalıcı kuzey işareti, .skp ile kaydedilir) ve **Pusula** düğmeleri yanında.
+- **Sayısal ayarlar dolgu kaydırıcıdır:** ad ve değer çubuğun içinde yazar; sürükleyin, çift
+  tıklayıp sayı yazın, sağ tıklayınca varsayılana döner.
 - **Gökyüzü:** fiziksel gökyüzü (saate göre renk, gece yıldız ve ay), kendi HDRI dosyanız
   (.hdr; döndürme, parlaklık, güneşi HDRI'den bulma) ya da düz renk.
 - **Hava durumu:** bulut, sis, yağmur, kar (yüzeylerde birikme), ıslaklık, rüzgar.
@@ -107,7 +120,8 @@ ruby -Itest test/ws_server_test.rb   # WebSocket/HTTP sunucusu (Node 22 gerekir)
 ruby test/demo_server.rb             # demo: küp sürekli döner, renk değişir
 node test/viewer_e2e.js              # demo açıkken tarayıcı testi (Playwright)
 node test/env_e2e.js [klasör]        # demo açıkken ortam testi: ufuk, HDRI, güneş + ekran görüntüleri
-node test/mouse_e2e.js               # demo açıkken fare testi (sol tuş kaydırır, orta tuş döndürür, Shift+orta kaydırır)
+node test/mouse_e2e.js               # demo açıkken fare testi (sağ tuş kaydırır, orta tuş döndürür, Shift+orta kaydırır, atamalar değişir)
+node test/ortam_v2_e2e.js           # demo açıkken Ortam paneli testi (kartlar, sekmeler, gün şeridi, kadran, sıralama, mini ayar)
 node test/resize_e2e.js              # demo açıkken pencere boyutlandırma testi
 node test/frame_e2e.js               # demo açıkken tam pencere kadraj testi
 node test/modules_e2e.js             # demo açıkken üst çubuk, sahne ve Lens grupları testi

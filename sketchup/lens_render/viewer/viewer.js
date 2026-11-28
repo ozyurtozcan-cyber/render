@@ -6,10 +6,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import { Environment, patchMaterial, cleanSettings } from './environment.js';
-import { initEnvPanel, paintRange } from './env_panel.js';
+import { initEnvPanel } from './env_panel.js';
 import { NorthTool } from './north_tool.js';
 import { initScenes, initGroups } from './modules.js';
-import { initNavigation } from './navigation.js';
+import { initNavigation, MOUSE_DEFAULTS } from './navigation.js';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 
@@ -45,7 +45,7 @@ const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.12;
 controls.target.set(0, 0, 0.5);
-// Fare hareketleri SketchUp ile aynı (navigation.js); ek olarak sol tuş kaydırır.
+// Fare hareketleri SketchUp ile aynı (navigation.js); varsayılan olarak sağ tuş kaydırır, Ayarlar'dan değişir.
 // Windows'ta orta tuş tarayıcının otomatik kaydırmasını açmasın.
 canvas.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); });
 canvas.addEventListener('auxclick', (e) => { if (e.button === 1) e.preventDefault(); });
@@ -476,7 +476,6 @@ function setTheme(t) {
 }
 for (const b of $('theme').children) b.addEventListener('click', () => setTheme(b.dataset.v));
 setTheme(document.documentElement.dataset.t === 'acik' ? 'acik' : 'koyu');
-document.addEventListener('input', (e) => { if (e.target.type === 'range') paintRange(e.target); });
 
 // Üst çubuk: düğmeye basılan modülün paneli sağ altta açılır; aynı anda bir panel.
 const MOD_KEY = 'lens.modul';
@@ -499,6 +498,19 @@ function setFollow(v) {
 
 // Kullanıcı görüntüleyicide kamerayı kendisi oynatırsa izlemeyi bırak.
 const nav = initNavigation({ canvas, controls, getCamera: () => camera, pickables: () => [world, ground], onFit: () => { setFollow(false); fitView(); } });
+
+// Ayarlar > Fare: her tuşa Döndür / Kaydır / Yok atanır, tarayıcıda hatırlanır.
+function renderMouse() {
+  const m = nav.mouse;
+  for (const seg of document.querySelectorAll('#mouse-sec .seg[data-btn]')) {
+    for (const b of seg.children) b.classList.toggle('on', b.dataset.v === m[seg.dataset.btn]);
+  }
+}
+for (const seg of document.querySelectorAll('#mouse-sec .seg[data-btn]')) {
+  for (const b of seg.children) b.addEventListener('click', () => { nav.setMouse({ ...nav.mouse, [seg.dataset.btn]: b.dataset.v }); renderMouse(); });
+}
+$('mouse-reset').addEventListener('click', () => { nav.setMouse(MOUSE_DEFAULTS); renderMouse(); flash('Fare ayarı varsayılana döndü: orta tuş döndürür, sağ tuş kaydırır.'); });
+renderMouse();
 
 controls.addEventListener('start', () => { camera.up.set(0, 0, 1); if (follow) { setFollow(false); flash('Kamera serbest. SketchUp kamerasını izlemek için kutuyu işaretleyin.'); } });
 
@@ -527,19 +539,20 @@ groups.group('isik', 'Aydınlatma', 'Aydınlatma modülü gelince eklediğiniz �
 groups.group('kutuphane', 'Kütüphane', 'Kütüphaneden eklenen ağaç, insan ve araçlar burada gruplanır.');
 groups.register('yardimci', { label: 'Zemin', ...checkbox('c-ground') });
 groups.register('yardimci', { label: 'Kuzey rozeti', get: () => !!env.settings.northBadge, set: (v) => env.set({ northBadge: v }) });
-groups.register('yardimci', { label: 'Pusula', get: () => $('e-compass').checked, set: (v) => { $('e-compass').checked = v; north.setPinned(v); } });
+groups.register('yardimci', { label: 'Pusula', get: () => panel.compass, set: (v) => panel.setCompass(v) });
 groups.register('yardimci', { label: 'Gölgeler', ...checkbox('c-shadows') });
 groups.register('hava', { label: 'Yağmur damlaları', get: () => !env.hidden.rain, set: (v) => { env.hidden.rain = !v; env.set({}, { silent: true }); } });
 groups.register('hava', { label: 'Kar taneleri', get: () => !env.hidden.snow, set: (v) => { env.hidden.snow = !v; env.set({}, { silent: true }); } });
 env.onChange(() => groups.refresh());
-for (const id of ['c-ground', 'c-shadows', 'e-compass']) $(id).addEventListener('change', () => groups.refresh());
+for (const id of ['c-ground', 'c-shadows']) $(id).addEventListener('change', () => groups.refresh());
+panel.onCompass(() => groups.refresh());
 let saveTimer = 0;
 env.onChange((settings, meta) => {
   if (meta?.fromSketchUp) return;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     send({ t: 'env', env: settings });
-    $('e-saved').textContent = 'Ortam ayarı .skp dosyasına kaydedildi';
+    $('e-saved').textContent = 'kaydedildi'; $('e-saved').title = 'Ortam ayarı .skp dosyasına kaydedildi';
   }, 800);
 });
 
@@ -591,7 +604,7 @@ function handle(msg) {
     case 'env':
       env.replace(cleanSettings(msg.env));
       panel.refresh();
-      $('e-saved').textContent = 'Ortam ayarı modelden yüklendi';
+      $('e-saved').textContent = 'modelden yüklendi'; $('e-saved').title = 'Ortam ayarı modelden yüklendi';
       break;
     case 'ready':
       $('progress').firstElementChild.style.width = '100%';
@@ -691,4 +704,4 @@ function adaptResolution(fps) {
 requestAnimationFrame(frame);
 
 // Test ve hata ayıklama için.
-window.lens = { nav, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, openModule, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get pixelRatio() { return pixelRatio; } };
+window.lens = { panel, nav, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, openModule, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get pixelRatio() { return pixelRatio; } };

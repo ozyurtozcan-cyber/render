@@ -151,7 +151,7 @@ const port = process.env.LENS_PORT || 8765;
     surukleme: window.lens.controls.enabled,
     rozet: window.lens.env.settings.northBadge && window.lens.north.badge.visible,
     rozetAcisi: +(-window.lens.north.badge.rotation.z * 180 / Math.PI).toFixed(1),
-    rozetKutusu: document.getElementById('e-northBadge').checked,
+    rozetKutusu: document.getElementById('e-northBadge').classList.contains('on'),
   }));
   result.kuzey_elle.pusulaGorunur = pusulaGorunur;
   if (process.env.SHOT_NORTH) {
@@ -178,9 +178,11 @@ const port = process.env.LENS_PORT || 8765;
     window.lens.handle({ t: 'cam', eye: [-7.5, -9.5, 1.7], target: [1.5, 2.5, 2.6], up: [0, 0, 1], fov: 40, persp: true, fovh: true, aspect: 1280 / 720 });
   });
   const shots = [];
-  for (const key of ['ogle', 'sabah', 'gunbatimi', 'gece', 'bulutlu', 'yagmurlu', 'karli', 'sisli']) {
-    if (['bulutlu', 'yagmurlu', 'karli', 'sisli'].includes(key)) await page.evaluate(() => window.lens.env.set({ hour: 11.5 }));
-    await page.click(`#presets button[data-preset="${key}"]`);
+  for (const key of ['ogle', 'sabah', 'aksam', 'gece', 'bulutlu', 'yagmur', 'kar', 'sis']) {
+    const zaman = ['ogle', 'sabah', 'aksam', 'gece'].includes(key);
+    if (!zaman) await page.click('#p-zaman button[data-zaman="ogle"]');
+    else await page.click('#p-hava button[data-hava="acik"]');
+    await page.click(zaman ? `#p-zaman button[data-zaman="${key}"]` : `#p-hava button[data-hava="${key}"]`);
     await page.waitForTimeout(1600);
     const file = path.join(out, `${key}.png`);
     await page.screenshot({ path: file });
