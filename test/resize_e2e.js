@@ -1,0 +1,46 @@
+// Pencere boyutlandırma testi: çizim tamponu her olayda değil, boyutlandırma
+// bitince bir kez yeniden ayrılmalı. Önce: ruby test/demo_server.rb
+const { chromium } = require('playwright');
+(async () => {
+  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const errs = [];
+  page.on('pageerror', (e) => errs.push(String(e)));
+  await page.goto('http://127.0.0.1:' + (process.env.LENS_PORT || 8765) + '/');
+  await page.waitForFunction(() => window.lens && window.lens.defs.size >= 5, null, { timeout: 20000 });
+  await page.waitForTimeout(500);
+  const count = () => page.evaluate(() => window.lens.bufferResizes);
+  const r0 = await count();
+  // 1) Render penceresini sürükleyerek boyutlandırma: 30 ara boyut
+  for (let i = 0; i < 30; i++) await page.setViewportSize({ width: 900 + i * 12, height: 600 + i * 5 });
+  const r1 = await count();
+  await page.waitForTimeout(500);
+  const r2 = await count();
+  const size = await page.evaluate(() => {
+    const L = window.lens;
+    const c = L.renderer.domElement;
+    return { buf: [c.width, c.height], css: [c.clientWidth, c.clientHeight], oran: L.pixelRatio, aspect: +L.camera.aspect.toFixed(4) };
+  });
+  // 2) SketchUp penceresi boyutlandırılırken gelen kamera mesajları (oran değişir)
+  await page.evaluate(() => {
+    const L = window.lens;
+    for (let i = 0; i < 30; i++) L.handle({ t: 'cam', eye: [8, -10, 6], target: [0, 0, 0.5], up: [0, 0, 1], fov: 35, persp: true, fovh: true, aspect: 1.4 + i * 0.01 });
+  });
+  const r3 = await count();
+  await page.waitForTimeout(500);
+  const r4 = await count();
+  const out = {
+    renderPenceresi: { olayda: r1 - r0, bitince: r2 - r1, boyut: size },
+    sketchupPenceresi: { olayda: r3 - r2, bitince: r4 - r3 },
+    errs,
+  };
+  console.log(JSON.stringify(out));
+  await browser.close();
+    // Eskiden 30 olayın her biri tamponu yeniden ayırıyordu (30 kez). Yavaş test
+  // ortamında olaylar arasında 180 ms'den uzun boşluk olabildiği için birkaç kez sayılabilir.
+  const b = size.buf; const c = size.css;
+  const tamponDogru = Math.abs(b[0] - Math.floor(c[0] * size.oran)) <= 1 && Math.abs(b[1] - Math.floor(c[1] * size.oran)) <= 1;
+  const ok = out.renderPenceresi.olayda + out.renderPenceresi.bitince <= 3 && out.sketchupPenceresi.olayda === 0 && out.sketchupPenceresi.bitince <= 1 && tamponDogru && errs.length === 0;
+  console.log(JSON.stringify({ tamponDogru }));
+  process.exit(ok ? 0 : 1);
+})();
