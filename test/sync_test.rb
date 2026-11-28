@@ -466,6 +466,35 @@ class SyncTest < Minitest::Test
     assert_equal 'Lens sahne 1 (2)', sc['selected']
   end
 
+  def test_style_colors_are_sent_and_follow_changes
+    st = @initial.find { |m| m['t'] == 'style' }
+    refute_nil st, 'ilk gönderimde stil renkleri olmalı'
+    assert_equal [154, 214, 239], st['sky']
+    assert_equal [191, 191, 198], st['ground']
+    assert_equal true, st['draw_ground']
+    @sync.tick
+    assert_empty(@server.take.select { |m| m['t'] == 'style' }, 'değişmeyen stil yeniden gönderilmez')
+    @model.rendering_options['GroundColor'] = Sketchup::Color.new(120, 130, 90)
+    @model.rendering_options['DrawHorizon'] = false
+    @sync.instance_variable_set(:@style_next, 0.0)
+    @sync.tick
+    st = @server.take.select { |m| m['t'] == 'style' }.last
+    assert_equal [120, 130, 90], st['ground']
+    assert_equal false, st['draw_sky']
+  end
+
+  def test_viewer_files_change_triggers_reload_once_writes_settle
+    sigs = [[['a.js', 1, 1.0]], [['a.js', 2, 2.0]], [['a.js', 3, 3.0]], [['a.js', 3, 3.0]], [['a.js', 3, 3.0]]]
+    @sync.define_singleton_method(:viewer_signature) { sigs.shift || [['a.js', 3, 3.0]] }
+    out = []
+    5.times do
+      @sync.instance_variable_set(:@viewer_next, 0.0)
+      @sync.tick
+      out.concat(@server.take.select { |m| m['t'] == 'viewer_updated' })
+    end
+    assert_equal 1, out.size, 'yazma bitince bir kez yenile'
+  end
+
   def test_choosing_scene_in_lens_switches_sketchup_scene
     @model.pages.add('Ön')
     @model.active_view.camera = Sketchup::Camera.new([900, 900, 900], [0, 0, 0], [0, 0, 1])

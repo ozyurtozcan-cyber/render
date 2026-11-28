@@ -450,7 +450,7 @@ module Sketchup
 
   class Model
     include Observable
-    attr_reader :entities, :definitions, :materials, :layers, :active_view, :title, :shadow_info, :operations, :pages
+    attr_reader :entities, :definitions, :materials, :layers, :active_view, :title, :shadow_info, :operations, :pages, :rendering_options
     attr_accessor :active_path
 
     # Kullanıcı bir grubun içine girdiğinde SketchUp'ın yaptığı gibi.
@@ -475,6 +475,10 @@ module Sketchup
       @active_view = View.new
       @shadow_info = ShadowInfo.new
       @pages = Pages.new(@active_view)
+      @rendering_options = {
+        'SkyColor' => Color.new(154, 214, 239), 'GroundColor' => Color.new(191, 191, 198),
+        'BackgroundColor' => Color.new(255, 255, 255), 'DrawHorizon' => true, 'DrawGround' => true,
+      }
       @attrs = {}
       @operations = []
     end
