@@ -11,7 +11,7 @@ import { NorthTool } from './north_tool.js';
 import { initScenes, initGroups } from './modules.js';
 import { initNavigation, MOUSE_DEFAULTS } from './navigation.js';
 import { VIEWS, placeView, makeAxes, scaleDashes } from './views.js';
-import { initSceneFan } from './scene_fan.js';
+import { initSceneStage } from './scene_stage.js';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 
@@ -540,7 +540,7 @@ const scenes = initScenes({
   flash: (t) => flash(t),
 });
 
-// Sahne yelpazesi (sol alt): sahne kartlarının küçük resimleri o sahnenin
+// Sahne şeridi (sol kenar): sahne kartlarının küçük resimleri o sahnenin
 // kamerasıyla, ana görüntüyle aynı karede ve aynı tuvalde çizilir.
 const thumbs = new Map(); // ad -> { sig, url }
 const thumbQueue = [];
@@ -598,7 +598,7 @@ function renderThumb(job) {
   ground.position.x = gx;
   ground.position.y = gy;
 }
-const fan = initSceneFan($('fan'), { scenes, getThumb: (n) => thumbs.get(n)?.url, requestThumbs, flash: (t) => flash(t) });
+const stage = initSceneStage($('stage'), { scenes, getThumb: (n) => thumbs.get(n)?.url, requestThumbs });
 
 // Lens grupları: Lens'in sahneye kattığı öğeler, türlerine göre.
 const groups = initGroups();
@@ -773,7 +773,7 @@ function frame(now) {
   // Bekleyen sahne küçük resmi: ana görüntüden hemen önce, aynı karede.
   if (thumbQueue.length && !nav.orbiting && world.children.length) {
     renderThumb(thumbQueue.shift());
-    if (!thumbQueue.length) fan.refreshThumbs();
+    if (!thumbQueue.length) stage.refreshThumbs();
   }
   renderer.render(scene, camera);
   frames++;
@@ -809,4 +809,4 @@ function adaptResolution(fps) {
 requestAnimationFrame(frame);
 
 // Test ve hata ayıklama için.
-window.lens = { panel, nav, axes, setView, fan, thumbs, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, openModule, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get pixelRatio() { return pixelRatio; } };
+window.lens = { panel, nav, axes, setView, stage, thumbs, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, openModule, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get pixelRatio() { return pixelRatio; } };

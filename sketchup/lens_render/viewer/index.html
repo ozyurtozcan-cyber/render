@@ -240,25 +240,34 @@
       border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--sh); color: var(--tx); }
     .mini-pop .strip { margin-top: 10px; }
     /* Sahne yelpazesi (sol alt) */
-    #fan { position: fixed; z-index: 9; left: 18px; bottom: 18px; width: 0; height: 0; }
-    #fan .th { position: absolute; width: 118px; padding: 0; border-radius: 12px; overflow: hidden; background: var(--bg); border: 1px solid var(--line);
-      box-shadow: 0 10px 28px rgba(0,0,0,.35); backdrop-filter: blur(14px); color: var(--tx); font: inherit; text-align: left; cursor: pointer; }
-    #fan .th img, #fan .th .ph { display: block; width: 100%; height: 70px; object-fit: cover; }
-    #fan .th .ph { background: linear-gradient(#5F86B8, #BFD3E6 62%, #9a9a9f 62%); opacity: .7; }
-    #fan .th span { display: block; font-size: 11.5px; padding: 5px 8px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    #fan .th.on { box-shadow: 0 0 0 2px var(--acc), 0 10px 28px rgba(0,0,0,.35); }
-    #fan .th.add { display: grid; place-items: center; height: 46px; color: var(--mut); font-size: 12px; border: 1.5px dashed var(--mut); }
-    #fan .fan-cards .th { transform-origin: 50% 100%; transition: left .28s cubic-bezier(.2,.8,.2,1), bottom .28s cubic-bezier(.2,.8,.2,1), transform .28s, opacity .2s;
-      opacity: 0; pointer-events: none; }
-    #fan .fan-cards.open .th { opacity: 1; pointer-events: auto; }
-    #fan .fan-cards .th:hover { z-index: 2; box-shadow: 0 0 0 2px rgba(255,106,61,.6), 0 14px 32px rgba(0,0,0,.4); }
-    #fan .pile { position: absolute; left: 0; bottom: 0; width: 124px; height: 96px; border: 0; background: none; padding: 0; cursor: pointer; }
-    #fan .pile .th { left: 4px; bottom: 4px; width: 110px; pointer-events: none; transition: transform .2s; }
-    #fan .pile .th img, #fan .pile .th .ph { height: 66px; }
-    #fan .pile .th.add { height: 66px; font-size: 22px; }
-    #fan .pile:hover .th:last-of-type { transform: translateY(-3px) !important; }
-    #fan .pile .badge { position: absolute; left: 100px; bottom: 66px; background: var(--grad); color: #2A1408; font-weight: 700; font-size: 11px; border-radius: 10px; padding: 2px 7px; }
-    #fan .pile.open .badge { box-shadow: 0 0 0 2px var(--bg); }
+    /* Sahne şeridi (sol kenar, tasarım E): açılı, üst üste kartlar; resim üstte, ad altta.
+       Her kart bir öncekinin arkasında ve --step kadar aşağıda: yalnız ad şeritleri görünür.
+       Etkin sahne ve fare üstündeki sahne tam açılır. */
+    #stage { position: fixed; z-index: 9; left: 22px; top: 112px; width: 250px; --step: 30px; --sbg: rgba(30,29,33,.93); }
+    [data-t=acik] #stage { --sbg: rgba(251,249,246,.95); }
+    #stage .stage-list { box-sizing: content-box; perspective: 900px; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; padding: 24px 70px 8px 20px; margin: -24px 0 -8px -20px; }
+    #stage .stage-list::-webkit-scrollbar { display: none; }
+    #stage .sc { position: relative; width: 180px; height: 116px; border-radius: 12px; overflow: hidden; background: var(--sbg); border: 1px solid var(--line); box-shadow: 0 10px 24px rgba(0,0,0,.4);
+      margin-top: calc(var(--step) - 116px); transform: rotateY(32deg); transform-origin: left center; cursor: pointer;
+      transition: transform .25s cubic-bezier(.2,.8,.2,1), margin .25s cubic-bezier(.2,.8,.2,1), box-shadow .2s; }
+    #stage .sc:first-child { margin-top: 0; }
+    #stage .sc .nm { position: absolute; left: 0; right: 0; bottom: 0; height: 30px; display: flex; align-items: center; gap: 7px; padding: 0 10px;
+      font-size: 12.5px; font-weight: 600; color: var(--tx); background: var(--sbg); border-top: 1px solid var(--line); z-index: 2; }
+    #stage .sc .nm span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #stage .sc .nm i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--mut); opacity: .6; }
+    #stage .sc img, #stage .sc .ph { position: absolute; left: 0; right: 0; top: 0; width: 100%; height: 86px; object-fit: cover; display: block; }
+    #stage .sc .ph { background: linear-gradient(#5F86B8, #BFD3E6 62%, #9a9a9f 62%); opacity: .7; }
+    #stage .sc.on, #stage .sc.hov { margin-top: 6px; margin-bottom: 4px; }
+    #stage .sc.hov { margin-bottom: 12px; }
+    #stage .sc.on { box-shadow: 0 0 0 2px var(--acc), 0 14px 30px rgba(0,0,0,.45); }
+    #stage .sc.on .nm i { background: var(--acc); opacity: 1; }
+    #stage .sc.hov { transform: rotateY(16deg) translateX(12px) scale(1.12); box-shadow: 0 22px 44px rgba(0,0,0,.55); }
+    #stage .sc.on.hov { box-shadow: 0 0 0 2px var(--acc), 0 22px 44px rgba(0,0,0,.55); }
+    #stage .sc.hov .nm { color: #FF8A5F; }
+    #stage .sadd { display: block; width: 180px; height: 30px; margin-top: 14px; border-radius: 10px; border: 1.5px dashed var(--mut); background: none; color: var(--mut);
+      font: inherit; font-size: 12px; cursor: pointer; transform: perspective(900px) rotateY(32deg); transform-origin: left center; }
+    #stage .sadd:hover { color: var(--tx); border-color: var(--tx); }
+    #stage.empty .sadd { margin-top: 0; }
     #flash { position: fixed; z-index: 11; bottom: 18px; left: 50%; transform: translateX(-50%); opacity: 0; transition: opacity .25s;
       pointer-events: none; background: var(--bg); backdrop-filter: blur(18px); border: 1px solid var(--line); border-radius: 14px;
       box-shadow: var(--sh); padding: 8px 14px; color: var(--tx); max-width: calc(100vw - 32px); }
@@ -442,7 +451,7 @@
   </div>
 
   <!-- Sahne yelpazesi: sol altta sahne yığını -->
-  <div id="fan"></div>
+  <div id="stage"></div>
 
   <div id="flash"></div>
 

@@ -54,21 +54,36 @@ const { chromium } = require('playwright');
   });
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}_sahne.png` });
   await page.evaluate(() => window.lens.scenes.update(window.__keepScenes));
-  // Sahne yelpazesi (sol alt): yığına tıkla, kartlar açılır, küçük resimler çizilir, karta tıklayınca sahneye geçer.
+  // Sahne şeridi (sol kenar): açılı üst üste kartlar, yalnız adlar görünür; adın üstüne gelince
+  // kart öne çıkar ve küçük resmi görünür; tıklayınca sahneye geçer.
   await page.evaluate(() => window.lens.openModule(''));
-  await page.click('#fan .pile');
   await page.waitForFunction(() => window.lens.scenes.list.filter((s) => s.cam).every((s) => window.lens.thumbs.has(s.name)), null, { timeout: 15000 });
-  r.yelpaze = await page.evaluate(() => ({
-    acik: window.lens.fan.open,
-    kart: document.querySelectorAll('#fan .fan-cards button.th[data-name]').length,
-    sahne: window.lens.scenes.list.length,
-    resim: document.querySelectorAll('#fan .fan-cards button.th img').length,
-  }));
-  if (process.env.SHOT) { await page.waitForTimeout(500); await page.screenshot({ path: `${process.env.SHOT}_yelpaze.png` }); }
-  const ilk = await page.evaluate(() => window.lens.scenes.list[0].name);
-  await page.click(`#fan .fan-cards button.th[data-name="${ilk.replace(/"/g, '\\"')}"]`);
+  const kartlar = '#stage .sc';
+  r.serit = await page.evaluate((sel) => {
+    const els = [...document.querySelectorAll(sel)];
+    const tops = els.map((e) => e.getBoundingClientRect().top);
+    const adim = tops.slice(1).map((t, i) => Math.round(t - tops[i]));
+    return { kart: els.length, sahne: window.lens.scenes.list.length, adim, solda: els.every((e) => e.getBoundingClientRect().left < 60),
+      aci: getComputedStyle(els[0]).transform !== 'none', secili: els.filter((e) => e.classList.contains('on')).map((e) => e.dataset.name) };
+  }, kartlar);
+  const ikinci = await page.evaluate(() => window.lens.scenes.list.find((s) => s.name !== window.lens.scenes.selected).name);
+  const nm = await page.evaluate((n) => { const e = [...document.querySelectorAll('#stage .sc')].find((x) => x.dataset.name === n).querySelector('.nm'); const b = e.getBoundingClientRect(); return [b.left + 40, b.bottom - 8]; }, ikinci);
+  await page.mouse.move(nm[0], nm[1]);
+  await page.waitForTimeout(400);
+  r.uzerinde = await page.evaluate((n) => {
+    const e = [...document.querySelectorAll('#stage .sc')].find((x) => x.dataset.name === n);
+    const img = e.querySelector('img');
+    return { hov: e.classList.contains('hov'), resim: !!img && img.getBoundingClientRect().height > 60, onde: +e.style.zIndex === 101,
+      resimUstte: img.getBoundingClientRect().top < e.querySelector('.nm').getBoundingClientRect().top, stageHover: window.lens.stage.hovered === n };
+  }, ikinci);
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}_serit_ustunde.png` });
+  await page.mouse.click(nm[0], nm[1]);
   await page.waitForTimeout(300);
-  r.yelpazeSecim = await page.evaluate((n) => window.lens.scenes.selected === n && !window.lens.fan.open, ilk);
+  r.seritSecim = await page.evaluate((n) => window.lens.scenes.selected === n && document.querySelector('#stage .sc.on')?.dataset.name === n, ikinci);
+  await page.mouse.move(700, 400);
+  await page.waitForTimeout(400);
+  r.ayrilinca = await page.evaluate(() => !document.querySelector('#stage .sc.hov') && !document.querySelector('#stage .peek.show') && window.lens.stage.hovered === null);
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}_serit.png` });
   // Gruplar: Zemin kapat, sonra Yardımcılar grubunu topluca aç.
   await page.click('#bar button[data-mod="gruplar"]');
   await page.click('#gr-list input[data-g="0"][data-i="0"]');
@@ -92,7 +107,9 @@ const { chromium } = require('playwright');
     r.ipucuGorunur === '"Sahne"' && r.temaVarsayilan === 'koyu' && r.temaAcik.t === 'acik' && /251, 249, 246/.test(r.temaAcik.bg) && r.temaHatirlandi === 'acik' &&
     Object.entries(p).every(([m, v]) => v.sagAlt && v.acik.length === 1 && v.acik[0] === `mod-${m}`) && r.ikinciBasinKapanir &&
     r.sahneler.list[0] === NAME && /^Lens sahne \d+$/.test(r.sahneler.list[1]) && r.sahneler.secili === r.sahneler.list[1] && r.sahneGecis === NAME &&
-    r.zeminKapali && r.yardimcilarAcik && r.yagmurGizli && r.uzunListe.satirYuksekligi >= 28 && r.uzunListe.yaziKesilmiyor && r.uzunListe.kayar;
+    r.zeminKapali && r.yardimcilarAcik && r.yagmurGizli && r.uzunListe.satirYuksekligi >= 28 && r.uzunListe.yaziKesilmiyor && r.uzunListe.kayar &&
+    r.serit.kart === r.serit.sahne && r.serit.kart >= 2 && r.serit.solda && r.serit.aci && r.serit.adim.every((a) => a >= 18 && a <= 130) &&
+    r.uzerinde.hov && r.uzerinde.resim && r.uzerinde.onde && r.uzerinde.resimUstte && r.uzerinde.stageHover && r.seritSecim && r.ayrilinca;
   console.log(JSON.stringify({ ...r, hatalar: errs, ok }, null, 1));
   await browser.close();
   process.exit(ok ? 0 : 1);

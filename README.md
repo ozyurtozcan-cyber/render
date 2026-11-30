@@ -6,7 +6,7 @@ yerel bağlantıyla gecikmesiz aktarmanın çalıştığını göstermek.
 
 ## Kurulum (SketchUp 2027, Windows)
 
-1. `lens_render_0.4.2.rbz` dosyasını alın (ya da `python tools/paketle.py` ile üretin).
+1. `lens_render_0.4.3.rbz` dosyasını alın (ya da `python tools/paketle.py` ile üretin).
 2. SketchUp > **Uzantılar > Extension Manager > Install Extension** ile .rbz'yi seçin.
 3. Bir model açın, **Uzantılar > Lens > Canlı görüntüleyiciyi tarayıcıda aç**.
 4. Tarayıcı penceresini SketchUp'ın yanına koyun. Bir grubu taşıyın: render
@@ -42,11 +42,12 @@ fare üstüne gelince çıkar. Düğmeye basılan modülün paneli sağ altta a�
 - Sağda: bağlantı noktası ve kare hızı, **göz** (SketchUp kamerasını izle), **dişli** (Ayarlar:
   koyu/açık tema, kamera ve görünüm seçenekleri, model bilgisi). Tema tarayıcıda hatırlanır.
 
-**Sahne yelpazesi (sol alt):** sahneler küçük resimli kartlar olarak üst üste bir yığında durur
-(üstünde sahne sayısı). Yığına tıklayınca kartlar Mac yığınları gibi hafif açılı bir yay hâlinde
-yukarı açılır; karta tıklayınca SketchUp o sahneye geçer, boşluğa tıklayınca ya da Esc ile kapanır.
-En üstteki "+ Sahne ekle" o anki bakışı SketchUp'a sahne olarak ekler. Küçük resimler her sahnenin
-kendi kamerasıyla Lens'te çizilir (model yüklenince ve yelpaze açılınca yenilenir).
+**Sahne şeridi (sol kenar, macOS Stage Manager gibi):** sahneler sol kenarda perspektifle açılı,
+üst üste kartlardır: resim üstte, ad altta; her kart bir öncekinin arkasında durur, yalnız adlar görünür.
+Etkin sahne hep açıktır (turuncu çerçeve ve nokta). Fare bir kartın üstüne gelince o kart öne çıkar
+ve resmi açılır, altındakiler aşağı itilir; tıklayınca SketchUp o sahneye geçer. Altta "+ Sahne ekle".
+Çok sahne varsa ad aralığı daralır, yine sığmazsa liste tekerlekle kayar. Küçük resimler her sahnenin
+kendi kamerasıyla Lens'te çizilir.
 
 Paneller ve kartlar yarı saydamdır (arkası bulanık görünür).
 
