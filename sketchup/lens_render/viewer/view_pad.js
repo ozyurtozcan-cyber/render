@@ -6,27 +6,33 @@
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-// İzometrik küp simgesi; flip: sola bakan köşeler için aynalanır.
-const cube = (flip, back) => `<svg viewBox="0 0 24 24" class="vp-i"${flip ? ' style="transform:scaleX(-1)"' : ''}>`
-  + '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>'
-  + `<path d="M12 3l8 4.5L12 12 4 7.5z" fill="currentColor" opacity="${back ? '.15' : '.35'}"/>`
-  + `<path d="M12 12l8-4.5v9L12 21z" fill="currentColor" opacity="${back ? '.35' : '.6'}"/>`
-  + '<path d="M12 12v9M12 12L4 7.5M12 12l8-4.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+// İzometrik simge (Özcan, 0.4.15): tel kafes küp, üst yüz Lens turuncusu; bakılan üst köşenin
+// 3 kenarı yeşil; arkada kalan 3 kenar kesikli ve opak üst yüzün altında kalır.
+// Üst köşeler: A arka-sol, B arka-sağ, C ön-sağ, D ön-sol; alttakiler küçük harf (b gizli köşe).
+const P = { A: [2, 4.3], B: [14, 2], C: [22, 6.3], D: [9, 8.7], a: [2.3, 15.9], b: [14, 13.4], c: [21.6, 18.3], d: [9.2, 21.4] };
+const EDGES = ['AB', 'BC', 'CD', 'DA', 'ab', 'bc', 'cd', 'da', 'Aa', 'Bb', 'Cc', 'Dd'];
+const seg = (e, attrs) => `<line x1="${P[e[0]][0]}" y1="${P[e[0]][1]}" x2="${P[e[1]][0]}" y2="${P[e[1]][1]}" ${attrs}/>`;
+const cube = (k) => {
+  const st = (e) => (e.includes(k) ? 'stroke="#3ECF8E" stroke-width="1.75"' : 'stroke="currentColor" stroke-width="1.3"');
+  const back = EDGES.filter((e) => e.includes('b')).map((e) => seg(e, `${st(e)} stroke-dasharray="1.7 1.6" stroke-linecap="butt"`)).join('');
+  const front = EDGES.filter((e) => !e.includes('b')).map((e) => seg(e, st(e))).join('');
+  return `<svg viewBox="0 0 24 24" class="vp-i" fill="none" stroke-linecap="round">${back}<path d="M${P.A}L${P.B}L${P.C}L${P.D}z" fill="#FF7A45"/>${front}</svg>`;
+};
 const arrow = (rot) => `<svg viewBox="0 0 24 24" class="vp-i" style="transform:rotate(${rot}deg)"><path d="M12 5l7 13H5z" fill="currentColor"/></svg>`;
 const square = '<svg viewBox="0 0 24 24" class="vp-i"><rect x="6" y="6" width="12" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
 
 // Izgara sırası: soldan sağa, yukarıdan aşağı. corner: views.js'teki izo köşe sırası
 // (0 ön-sağ, 1 arka-sağ, 2 arka-sol, 3 ön-sol).
 export const PAD = [
-  { id: 'izo-as', view: 'izo', corner: 2, tip: 'İzo arka sol', icon: cube(true, true), dot: 'left:5px;top:5px' },
+  { id: 'izo-as', view: 'izo', corner: 2, tip: 'İzo arka sol', icon: cube('A') },
   { id: 'arka', view: 'arka', tip: 'Arka', icon: arrow(0) },
-  { id: 'izo-ar', view: 'izo', corner: 1, tip: 'İzo arka sağ', icon: cube(false, true), dot: 'right:5px;top:5px' },
+  { id: 'izo-ar', view: 'izo', corner: 1, tip: 'İzo arka sağ', icon: cube('B') },
   { id: 'sol', view: 'sol', tip: 'Sol', icon: arrow(-90) },
   { id: 'ust', view: 'ust', tip: 'Üst (plan)', icon: square },
   { id: 'sag', view: 'sag', tip: 'Sağ', icon: arrow(90) },
-  { id: 'izo-os', view: 'izo', corner: 3, tip: 'İzo ön sol', icon: cube(true, false), dot: 'left:5px;bottom:5px' },
+  { id: 'izo-os', view: 'izo', corner: 3, tip: 'İzo ön sol', icon: cube('D') },
   { id: 'on', view: 'on', tip: 'Ön', icon: arrow(180) },
-  { id: 'izo-or', view: 'izo', corner: 0, tip: 'İzo ön sağ', icon: cube(false, false), dot: 'right:5px;bottom:5px' },
+  { id: 'izo-or', view: 'izo', corner: 0, tip: 'İzo ön sağ', icon: cube('C') },
 ];
 
 const KEY = 'lens.gorunumPaneli'; // 'acik' | 'kapali'
@@ -40,7 +46,7 @@ export function initViewPad(root, { setView, onAdd, onLayout, onClose }) {
     + '<span class="vp-t">Sahne</span>'
     + '<button class="vp-x" type="button" title="Kapat (Sahne düğmesi geri gelir)" aria-label="Kapat">'
     + '<svg viewBox="0 0 24 24" class="vp-i"><path d="M7 7l10 10M17 7L7 17" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>'
-    + `<div class="vp-grid">${PAD.map((p) => `<button type="button" class="vp-b" data-id="${p.id}" title="${esc(p.tip)}" aria-label="${esc(p.tip)}">${p.icon}${p.dot ? `<i class="dot" style="${p.dot}"></i>` : ''}</button>`).join('')}</div>`;
+    + `<div class="vp-grid">${PAD.map((p) => `<button type="button" class="vp-b" data-id="${p.id}" title="${esc(p.tip)}" aria-label="${esc(p.tip)}">${p.icon}</button>`).join('')}</div>`;
 
   function apply() {
     root.classList.toggle('hidden', state === 'kapali');

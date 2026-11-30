@@ -630,7 +630,6 @@ $('b-sahne').addEventListener('click', () => {
   setDock(open);
   if (open && viewPad.state === 'kapali') viewPad.set('acik'); // kapatılan görünüm paneli de geri gelir
 });
-scenes.onChange(() => { $('b-sahne-n').textContent = scenes.list.length; });
 try { setDock(localStorage.getItem(DOCK_KEY) !== '0'); } catch (e) { setDock(true); }
 
 // Sütunun açısı (Özcan): 0.4.11'deki gibi sağa doğru daralan pano; üst kenar aşağı, alt kenar

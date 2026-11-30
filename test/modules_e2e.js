@@ -51,8 +51,7 @@ const { chromium } = require('playwright');
   await page.click('#vpad .vp-add');
   await page.waitForFunction((n) => window.lens.scenes.list.length === n + 2, n0, { timeout: 5000 });
   await page.waitForTimeout(300);
-  r.sahneler = await page.evaluate((n) => ({ list: window.lens.scenes.list.slice(n).map((s) => s.name), secili: window.lens.scenes.selected,
-    sayac: +document.getElementById('b-sahne-n').textContent === window.lens.scenes.list.length }), n0);
+  r.sahneler = await page.evaluate((n) => ({ list: window.lens.scenes.list.slice(n).map((s) => s.name), secili: window.lens.scenes.selected }), n0);
   await page.waitForFunction(() => window.lens.scenes.list.filter((s) => s.cam).every((s) => window.lens.thumbs.has(s.name)), null, { timeout: 15000 });
   r.kart = await page.evaluate(() => {
     const c = document.querySelector('#stage .stage-card');
@@ -132,7 +131,7 @@ const { chromium } = require('playwright');
     r.ipucuGorunur === '"Ortam"' && r.temaVarsayilan === 'koyu' && r.temaAcik.t === 'acik' && /251, 249, 246/.test(r.temaAcik.bg) && r.temaHatirlandi === 'acik' &&
     Object.entries(p).every(([m, v]) => v.sagAlt && v.acik.length === 1 && v.acik[0] === `mod-${m}`) && r.ikinciBasinKapanir &&
     Object.values(r.solAlt).every(Boolean) && r.sahnePaneliYok && r.duzlem &&
-    r.sahneler.list[0] === NAME && /^Lens sahne \d+$/.test(r.sahneler.list[1]) && r.sahneler.secili === r.sahneler.list[1] && r.sahneler.sayac &&
+    r.sahneler.list[0] === NAME && /^Lens sahne \d+$/.test(r.sahneler.list[1]) && r.sahneler.secili === r.sahneler.list[1] &&
     Object.values(r.kart).every(Boolean) && Object.values(r.uzerinde).every(Boolean) && r.seritSecim && r.ayrilinca &&
     r.uzunListe.satirYuksekligi >= 26 && r.uzunListe.kayar && r.uzunListe.ustCubuguAsmaz &&
     Object.values(r.dugme).every(Boolean) &&
