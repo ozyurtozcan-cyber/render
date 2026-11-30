@@ -243,7 +243,7 @@
        öbür sahnelerin ad listesi ve "Sahne ekle"; hepsi sahne kartlarıyla aynı açıda. */
     /* Görünüm paneli, etkin kart, ad listesi ve Sahne düğmesi tek düzlemde, sağa doğru daralan tek pano: üst kenar aşağı,
        alt kenar yukarı, ikisi de --dock-aci derece (perspektifi viewer.js tiltDock kurar). Bloklar arası boşluklar eşit (--gap). */
-    #dock { --gap: 12px; --dock-aci: 20; position: fixed; z-index: 9; left: 22px; bottom: 18px; width: 250px; display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap);
+    #dock { --gap: 12px; --dock-aci: 15; position: fixed; z-index: 9; left: 22px; bottom: 18px; width: 250px; display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap);
       pointer-events: none; --sbg: var(--bg); transform: perspective(1000px) rotateY(21deg); transform-origin: left center; }
     /* Kartlar üst ortadaki çubukla aynı saydamlıkta ve buzlu (Özcan). */
     #vpad, #b-sahne, #stage .stage-card, #stage .stage-list, #stage .stage-pv { backdrop-filter: blur(22px) saturate(1.5); }
@@ -269,8 +269,13 @@
     #vpad .vp-add:hover { background: #2fb97a; }
     #vpad .vp-x:hover { color: #fff; background: #d9534f; }
     #vpad .vp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
-    #vpad .vp-b { height: 42px; }
+    #vpad .vp-b { height: 42px; transition: background .12s, color .12s, transform .12s; }
     #vpad .vp-b.on { background: var(--grad); color: #2A1408; }
+    /* Fare üstüne gelince belirgin tepki (Özcan): açık zemin, turuncu ikon, hafif büyüme. */
+    #vpad .vp-b:hover:not(.on) { background: rgba(255,255,255,.18); color: #FF8A5F; transform: scale(1.06); }
+    [data-t=acik] #vpad .vp-b:hover:not(.on) { background: rgba(34,32,29,.12); }
+    #vpad .vp-b.on:hover { filter: brightness(1.08); transform: scale(1.06); }
+    #vpad .vp-b:active { transform: scale(.96); }
     #vpad .vp-i { width: 33px; height: 33px; display: block; }
     #vpad .vp-head .vp-i { width: 14px; height: 14px; }
     #stage { position: relative; width: 180px; }
