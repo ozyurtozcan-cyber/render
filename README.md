@@ -6,7 +6,7 @@ yerel bağlantıyla gecikmesiz aktarmanın çalıştığını göstermek.
 
 ## Kurulum (SketchUp 2027, Windows)
 
-1. `lens_render_0.4.8.rbz` dosyasını alın (ya da `python tools/paketle.py` ile üretin).
+1. `lens_render_0.4.9.rbz` dosyasını alın (ya da `python tools/paketle.py` ile üretin).
 2. SketchUp > **Uzantılar > Extension Manager > Install Extension** ile .rbz'yi seçin.
 3. Bir model açın, **Uzantılar > Lens > Canlı görüntüleyiciyi tarayıcıda aç**.
 4. Tarayıcı penceresini SketchUp'ın yanına koyun. Bir grubu taşıyın: render
@@ -39,15 +39,15 @@ fare üstüne gelince çıkar. Düğmeye basılan modülün paneli sağ altta a�
   koyu/açık tema, kamera ve görünüm seçenekleri, model bilgisi). Tema tarayıcıda hatırlanır.
 
 **Sol alt: Sahne düğmesi.** Ekranın sol altındaki **Sahne** düğmesi (sahne sayısıyla) basınca yukarı
-doğru açılır/kapanır. Üstten aşağı, hepsi aynı açıda:
+doğru açılır/kapanır. Düğme dahil hepsi tek düzlemde, kenarları paralel ve aynı eğimde. Üstten aşağı:
 - **Görünüm paneli:** 3x3 düğme. Dört köşe o köşeden izometrik (arka sol, arka sağ, ön sol, ön sağ),
   kenar okları o yandan bakış (▲ arka, ◀ sol, ▶ sağ, ▼ ön; plan görünümündeki yerleriyle aynı), orta kare
-  üstten plan. Model ekrana sığar, SketchUp kamerasını izleme kapanır. "—" paneli tek satıra küçültür
-  ("Görünüm · İzo ön sağ"), "×" kapatır; Sahne düğmesiyle (ya da Lens gruplarından) geri gelir.
+  üstten plan. Model ekrana sığar, SketchUp kamerasını izleme kapanır. Başlıkta solda yeşil **+** o anki
+  bakışı SketchUp'a sahne olarak ekler (.skp ile kaydedilir), sağda **×** paneli kapatır; Sahne düğmesiyle
+  (ya da Lens gruplarından) geri gelir.
 - **Etkin sahne kartı:** etkin sahnenin küçük resmi ve adı (turuncu çerçeve).
 - **Ad listesi:** öbür sahneler. Ada gelince sağında o sahnenin küçük resmi açılır; tıklayınca SketchUp o
   sahneye geçer. Çok sahne varsa liste kayar. Küçük resimler her sahnenin kendi kamerasıyla Lens'te çizilir.
-- **+ Sahne ekle:** SketchUp'a gerçek bir sahne ekler (Lens'te kamera elle gezdirildiyse o bakışla); .skp ile kaydedilir.
 
 Paneller ve kartlar yarı saydamdır (arkası bulanık görünür).
 

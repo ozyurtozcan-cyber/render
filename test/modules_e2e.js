@@ -1,5 +1,5 @@
 // Üst çubuk ve modüller: sabit çubuk, panel sağ altta; sol altta Sahne düğmesi,
-// görünüm paneli, etkin sahne kartı ve ad listesi; Lens grupları.
+// görünüm paneli (yeşil + sahne ekler), etkin sahne kartı ve ad listesi; Lens grupları.
 // Önce: ruby test/demo_server.rb
 const { chromium } = require('playwright');
 (async () => {
@@ -31,12 +31,13 @@ const { chromium } = require('playwright');
   await page.click('#bar button[data-mod="ayarlar"]');
   r.ikinciBasinKapanir = (await visible()).length === 0;
   // Sol alt: Sahne düğmesi çubukta değil; sağda panel açılmaz. Üstten aşağı görünüm paneli,
-  // etkin sahne kartı, ad listesi, "Sahne ekle", Sahne düğmesi.
+  // etkin sahne kartı, ad listesi, Sahne düğmesi. Alttaki "Sahne ekle" yok; yerine panelde yeşil +.
   r.solAlt = await page.evaluate(() => {
     const y = (sel) => document.querySelector(sel).getBoundingClientRect().top;
     const b = document.getElementById('b-sahne').getBoundingClientRect();
     return { cubuktaYok: !document.querySelector('#bar [data-mod="sahne"]'), solAltta: b.left < 40 && b.bottom > window.innerHeight - 30,
-      sira: y('#vpad') < y('#stage .stage-card') && y('#stage .stage-card') < y('#stage .sadd') && y('#stage .sadd') < b.top };
+      sira: y('#vpad') < y('#stage .stage-card') && y('#stage .stage-card') < b.top, sahneEkleYok: !document.querySelector('.sadd'),
+      yesilArti: getComputedStyle(document.querySelector('#vpad .vp-add')).backgroundColor === 'rgb(62, 207, 142)' };
   });
   await page.evaluate(() => window.lens.openModule('sahne'));
   r.sahnePaneliYok = (await visible()).length === 0;
@@ -44,7 +45,7 @@ const { chromium } = require('playwright');
   const n0 = await page.evaluate(() => window.lens.scenes.list.length);
   const NAME = `Giriş ${Date.now() % 100000}`;
   await page.evaluate((n) => window.lens.scenes.add(n), NAME);
-  await page.click('#stage .sadd');
+  await page.click('#vpad .vp-add');
   await page.waitForFunction((n) => window.lens.scenes.list.length === n + 2, n0, { timeout: 5000 });
   await page.waitForTimeout(300);
   r.sahneler = await page.evaluate((n) => ({ list: window.lens.scenes.list.slice(n).map((s) => s.name), secili: window.lens.scenes.selected,
@@ -53,12 +54,12 @@ const { chromium } = require('playwright');
   r.kart = await page.evaluate(() => {
     const c = document.querySelector('#stage .stage-card');
     const names = [...document.querySelectorAll('#stage .sn')].map((e) => e.dataset.name);
-    return { etkin: c.dataset.name === window.lens.scenes.selected, resim: !!c.querySelector('img'), aci: getComputedStyle(c).transform !== 'none',
-      listeArada: (() => { const y = (q) => document.querySelector(q).getBoundingClientRect().top; return y('#stage .stage-card') < y('#stage .stage-list') && y('#stage .stage-list') < y('#stage .sadd'); })(),
+    return { etkin: c.dataset.name === window.lens.scenes.selected, resim: !!c.querySelector('img'),
+      listeArada: (() => { const y = (q) => document.querySelector(q).getBoundingClientRect().top; return y('#stage .stage-card') < y('#stage .stage-list') && y('#stage .stage-list') < y('#b-sahne'); })(),
       listedeYok: !names.includes(window.lens.scenes.selected), adSayisi: names.length === window.lens.scenes.list.length - 1, resimsiz: !document.querySelector('#stage .stage-list img') };
   });
   // Ada gelince satır vurgulanır, sağında küçük resmi açılır; tıklayınca o sahne üstteki karta çıkar.
-  const row = await page.evaluate((n) => { const e = [...document.querySelectorAll('#stage .sn')].find((x) => x.dataset.name === n); const b = e.getBoundingClientRect(); return [b.left + 40, b.top + b.height / 2]; }, NAME);
+  const row = await page.evaluate((n) => { const e = [...document.querySelectorAll('#stage .sn')].find((x) => x.dataset.name === n); e.scrollIntoView({ block: 'nearest' }); const b = e.getBoundingClientRect(); return [b.left + 40, b.top + b.height / 2]; }, NAME);
   await page.mouse.move(row[0], row[1]);
   await page.waitForTimeout(300);
   r.uzerinde = await page.evaluate((n) => ({ hov: document.querySelector('#stage .sn.hov')?.dataset.name === n, onizleme: !!document.querySelector('#stage .stage-pv.show img'),
@@ -82,10 +83,10 @@ const { chromium } = require('playwright');
     L.scenes.update(keep);
     return res;
   });
-  // Görünüm paneli: küçült tek satır, kapat; Sahne düğmesi bölümü kapatır, yeniden açınca panel de gelir.
-  await page.click('#vpad .vp-b[data-id="izo-or"]');
-  await page.click('#vpad .vp-min');
-  r.kucuk = await page.evaluate(() => ({ s: window.lens.viewPad.state, yazi: document.querySelector('#vpad .vp-t').textContent, izgaraYok: getComputedStyle(document.querySelector('#vpad .vp-grid')).display === 'none' }));
+  // Görünüm paneli: × kapatır; Sahne düğmesi bölümü kapatır, yeniden açınca panel de gelir.
+  // Hepsi tek düzlemde: yalnız kapsayıcı döndürülür.
+  r.duzlem = await page.evaluate(() => getComputedStyle(document.getElementById('dock')).transform !== 'none' &&
+    ['#dock-body', '#vpad', '#stage .stage-card', '#stage .stage-list', '#b-sahne'].every((q) => getComputedStyle(document.querySelector(q)).transform === 'none'));
   await page.click('#vpad .vp-x');
   const kapali = await page.evaluate(() => getComputedStyle(document.getElementById('vpad')).display === 'none');
   await page.click('#b-sahne');
@@ -128,11 +129,11 @@ const { chromium } = require('playwright');
   const ok = errs.length === 0 && r.cubuk[1] === 14 && r.acikBaslangic.length === 0 && r.ikonlar.every((i) => i.yazi === '' && i.ipucu) &&
     r.ipucuGorunur === '"Ortam"' && r.temaVarsayilan === 'koyu' && r.temaAcik.t === 'acik' && /251, 249, 246/.test(r.temaAcik.bg) && r.temaHatirlandi === 'acik' &&
     Object.entries(p).every(([m, v]) => v.sagAlt && v.acik.length === 1 && v.acik[0] === `mod-${m}`) && r.ikinciBasinKapanir &&
-    r.solAlt.cubuktaYok && r.solAlt.solAltta && r.solAlt.sira && r.sahnePaneliYok &&
+    Object.values(r.solAlt).every(Boolean) && r.sahnePaneliYok && r.duzlem &&
     r.sahneler.list[0] === NAME && /^Lens sahne \d+$/.test(r.sahneler.list[1]) && r.sahneler.secili === r.sahneler.list[1] && r.sahneler.sayac &&
     Object.values(r.kart).every(Boolean) && Object.values(r.uzerinde).every(Boolean) && r.seritSecim && r.ayrilinca &&
     r.uzunListe.satirYuksekligi >= 26 && r.uzunListe.kayar && r.uzunListe.ustCubuguAsmaz &&
-    r.kucuk.s === 'kucuk' && r.kucuk.yazi === 'Görünüm · İzo ön sağ' && r.kucuk.izgaraYok && Object.values(r.dugme).every(Boolean) &&
+    Object.values(r.dugme).every(Boolean) &&
     r.zeminKapali && r.yardimcilarAcik && r.yagmurGizli &&
     r.izlemeDoner.kapali && r.izlemeDoner.ayniKalir && r.izlemeDoner.dondu && r.izlemeDoner.konum.join() === '12,-4,7';
   console.log(JSON.stringify({ ...r, hatalar: errs, ok }, null, 1));

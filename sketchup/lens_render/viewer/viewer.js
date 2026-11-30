@@ -650,7 +650,7 @@ function setView(key, corner) {
   controls.update();
   viewPad.mark(key, key === 'izo' ? izoCorner : undefined);
 }
-const viewPad = initViewPad($('vpad'), { setView: (k, c) => setView(k, c), onLayout: () => { stage.fit(); groups.refresh(); } });
+const viewPad = initViewPad($('vpad'), { setView: (k, c) => setView(k, c), onAdd: () => scenes.add(''), onLayout: () => { stage.fit(); groups.refresh(); } });
 controls.addEventListener('start', () => viewPad.mark(null));
 groups.register('yardimci', { label: 'Görünüm paneli', get: () => viewPad.state !== 'kapali', set: (v) => viewPad.set(v ? 'acik' : 'kapali') });
 groups.register('hava', { label: 'Yağmur damlaları', get: () => !env.hidden.rain, set: (v) => { env.hidden.rain = !v; env.set({}, { silent: true }); } });

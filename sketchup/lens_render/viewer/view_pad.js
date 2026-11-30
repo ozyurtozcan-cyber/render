@@ -1,7 +1,8 @@
 // Lens - görünüm paneli (Özcan'ın çizimi): sol altta, sahne kartlarının üstünde.
 // 3x3 düğme: köşeler o köşeden izometrik, kenar okları o yandan bakış
 // (üst ok arka, alt ok ön, sol ok sol, sağ ok sağ; plan görünümündeki yerleriyle
-// aynı), orta kare üstten plan. Üstte küçült (—) ve kapat (×).
+// aynı), orta kare üstten plan. Başlıkta solda yeşil + (o anki bakışı SketchUp'a
+// sahne olarak ekler), sağda kapat (×).
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -28,35 +29,27 @@ export const PAD = [
   { id: 'izo-or', view: 'izo', corner: 0, tip: 'İzo ön sağ', icon: cube(false, false), dot: 'right:5px;bottom:5px' },
 ];
 
-const KEY = 'lens.gorunumPaneli'; // 'acik' | 'kucuk' | 'kapali'
+const KEY = 'lens.gorunumPaneli'; // 'acik' | 'kapali'
 
-export function initViewPad(root, { setView, onLayout }) {
+export function initViewPad(root, { setView, onAdd, onLayout }) {
   let state = 'acik';
-  try { const s = localStorage.getItem(KEY); if (['acik', 'kucuk', 'kapali'].includes(s)) state = s; } catch (e) { /* yok say */ }
+  try { if (localStorage.getItem(KEY) === 'kapali') state = 'kapali'; } catch (e) { /* yok say */ }
 
-  const MIN_I = '<svg viewBox="0 0 24 24" class="vp-i"><path d="M6 12h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
-  const OPEN_I = '<svg viewBox="0 0 24 24" class="vp-i"><path d="M6 12h12M12 6v12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
-  root.innerHTML = `<div class="vp-head"><span class="vp-ic">${cube(false, false)}</span><button class="vp-min" type="button" title="Küçült">${MIN_I}</button>`
+  root.innerHTML = '<div class="vp-head"><button class="vp-add" type="button" title="Sahne ekle: bu bakışı SketchUp\'a sahne olarak ekler" aria-label="Sahne ekle">'
+    + '<svg viewBox="0 0 24 24" class="vp-i"><path d="M6 12h12M12 6v12" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>'
     + '<span class="vp-t">Görünüm</span>'
-    + '<button class="vp-x" type="button" title="Kapat (Sahne düğmesinden yeniden açılır)">'
+    + '<button class="vp-x" type="button" title="Kapat (Sahne düğmesinden yeniden açılır)" aria-label="Kapat">'
     + '<svg viewBox="0 0 24 24" class="vp-i"><path d="M7 7l10 10M17 7L7 17" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>'
     + `<div class="vp-grid">${PAD.map((p) => `<button type="button" class="vp-b" data-id="${p.id}" title="${esc(p.tip)}" aria-label="${esc(p.tip)}">${p.icon}${p.dot ? `<i class="dot" style="${p.dot}"></i>` : ''}</button>`).join('')}</div>`;
 
-  let current = null; // etkin görünümün adı (küçük hâlde yazılır)
   function apply() {
     root.classList.toggle('hidden', state === 'kapali');
-    root.classList.toggle('small', state === 'kucuk');
-    const mini = root.querySelector('.vp-min');
-    mini.title = state === 'kucuk' ? 'Aç' : 'Küçült';
-    mini.innerHTML = state === 'kucuk' ? OPEN_I : MIN_I;
-    root.querySelector('.vp-t').textContent = state === 'kucuk' && current ? `Görünüm · ${current}` : 'Görünüm';
     try { localStorage.setItem(KEY, state); } catch (e) { /* yok say */ }
     onLayout?.();
   }
-  function set(s) { state = s; apply(); }
+  function set(s) { state = s === 'kapali' ? 'kapali' : 'acik'; apply(); }
 
-  root.querySelector('.vp-min').addEventListener('click', () => set(state === 'kucuk' ? 'acik' : 'kucuk'));
-  root.querySelector('.vp-t').addEventListener('click', () => { if (state === 'kucuk') set('acik'); });
+  root.querySelector('.vp-add').addEventListener('click', () => onAdd?.());
   root.querySelector('.vp-x').addEventListener('click', () => set('kapali'));
   root.querySelector('.vp-grid').addEventListener('click', (e) => {
     const b = e.target.closest('.vp-b');
@@ -70,14 +63,10 @@ export function initViewPad(root, { setView, onLayout }) {
     set,
     /** Etkin görünümü işaretle (null: hiçbiri). */
     mark(view, corner) {
-      current = null;
       for (const b of root.querySelectorAll('.vp-b')) {
         const p = PAD.find((x) => x.id === b.dataset.id);
-        const on = !!view && p.view === view && (p.corner ?? -1) === (corner ?? -1);
-        b.classList.toggle('on', on);
-        if (on) current = p.tip;
+        b.classList.toggle('on', !!view && p.view === view && (p.corner ?? -1) === (corner ?? -1));
       }
-      if (state === 'kucuk') root.querySelector('.vp-t').textContent = current ? `Görünüm · ${current}` : 'Görünüm';
     },
   };
 }

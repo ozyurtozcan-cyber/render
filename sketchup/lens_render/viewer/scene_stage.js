@@ -1,6 +1,6 @@
 // Lens - sahne bölümü (sol alt, görünüm panelinin altında; tasarım F).
 // En üstte yalnız etkin sahne resimli kart olarak durur; altında öbür sahneler
-// tek kartta sade ad listesi, en altta "+ Sahne ekle". Fare bir adın üstüne
+// tek kartta sade ad listesi (sahne ekleme görünüm panelindeki yeşil + ile). Fare bir adın üstüne
 // gelince satır vurgulanır ve sağında o sahnenin küçük resmi açılır; tıklayınca
 // SketchUp o sahneye geçer ve o sahne üstteki karta çıkar. Hepsi aynı açıdadır.
 
@@ -10,7 +10,7 @@ const CARD_H = 130;  // üstteki kartın yüksekliği (px)
 const LEAVE_MS = 140; // fare kısa süre dışarı kayarsa önizleme titremesin
 
 export function initSceneStage(root, { scenes, getThumb, requestThumbs, reserve = () => 0 }) {
-  root.innerHTML = '<div class="stage-card"></div><div class="stage-list"></div><button class="sadd" type="button">+ Sahne ekle</button><div class="stage-pv"></div>';
+  root.innerHTML = '<div class="stage-card"></div><div class="stage-list"></div><div class="stage-pv"></div>';
   const card = root.querySelector('.stage-card');
   const list = root.querySelector('.stage-list');
   const pv = root.querySelector('.stage-pv');
@@ -41,9 +41,8 @@ export function initSceneStage(root, { scenes, getThumb, requestThumbs, reserve 
     pv.classList.toggle('show', !!el);
     if (!el) return;
     pv.innerHTML = `${imgHtml(hovered)}<span>Tıkla: bu sahneye geç</span>`;
-    const r = el.getBoundingClientRect();
-    const b = root.getBoundingClientRect();
-    pv.style.top = `${Math.round(r.top + r.height / 2 - b.top)}px`;
+    // Yerel (döndürülmemiş) konum: önizleme sütunla aynı düzlemde, satırın hizasında.
+    pv.style.top = `${list.offsetTop + list.clientTop + el.offsetTop - list.scrollTop + el.offsetHeight / 2}px`;
   }
 
   function render() {
@@ -60,7 +59,7 @@ export function initSceneStage(root, { scenes, getThumb, requestThumbs, reserve 
   // Ad listesi sol alttan üst çubuğun (ve görünüm panelinin) altına kadar sığar;
   // sığmazsa tekerlekle kayar.
   function fit() {
-    const avail = window.innerHeight - TOP_GAP - 16 - reserve() - CARD_H - 10 - 44;
+    const avail = window.innerHeight - TOP_GAP - 34 - reserve() - CARD_H - 10;
     list.style.maxHeight = `${Math.max(64, avail)}px`;
   }
 
@@ -86,7 +85,6 @@ export function initSceneStage(root, { scenes, getThumb, requestThumbs, reserve 
     if (el) { hovered = null; scenes.go(el.dataset.name); }
   });
   list.addEventListener('scroll', () => setHover(null));
-  root.querySelector('.sadd').addEventListener('click', () => scenes.add(''));
   window.addEventListener('resize', fit);
   scenes.onChange(() => { requestThumbs(false); render(); });
 
