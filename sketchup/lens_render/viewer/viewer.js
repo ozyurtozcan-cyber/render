@@ -102,7 +102,28 @@ const instNodes = new Map(); // instId -> Set<Object3D>
 const materials = new Map(); // matId -> THREE.Material
 const tagVisible = new Map(); // tagId -> bool
 const pendingParts = new Map(); // defId -> [parça başlıkları] (son parça gelene kadar)
+// Malzemesiz yüzeyler: SketchUp gibi ön yüz stilin ön rengi, arka yüz stilin arka rengi (Özcan: bodrumlar
+// SketchUp'ta gri, Lens'te beyazdı; ters dönmüş yüzeyler SketchUp'ta arka yüz rengiyle görünür).
+// Tek malzeme, ek çizim yok: renk seçimi parça gölgelendiricide gl_FrontFacing ile.
+const defaultBack = { value: new THREE.Color(0xe6e3de) };
 const defaultMaterial = patchMaterial(new THREE.MeshStandardMaterial({ color: 0xe6e3de, roughness: 0.8, side: THREE.DoubleSide }));
+{
+  const base = defaultMaterial.onBeforeCompile;
+  defaultMaterial.onBeforeCompile = (shader, r) => {
+    base(shader, r);
+    shader.uniforms.uLensBack = defaultBack;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uLensBack;')
+      .replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4( gl_FrontFacing ? diffuse : uLensBack, opacity );');
+  };
+  defaultMaterial.customProgramCacheKey = () => 'lens-yuzey-1-arka';
+}
+function setFaceColors(msg) {
+  const c = (a) => a && new THREE.Color().setRGB(a[0] / 255, a[1] / 255, a[2] / 255, THREE.SRGBColorSpace);
+  const f = c(msg.face_front), b = c(msg.face_back);
+  if (f) defaultMaterial.color.copy(f);
+  if (b) defaultBack.value.copy(b);
+}
 
 let modelName = '-';
 let totalExpected = 0;
@@ -754,6 +775,7 @@ function handle(msg) {
       break;
     case 'style':
       env.setSketchUpStyle(msg);
+      setFaceColors(msg);
       break;
     case 'viewer_updated':
       // Yeni Lens sürümü kuruldu: pencere kendini yeniler.
@@ -870,4 +892,4 @@ function adaptResolution(fps) {
 requestAnimationFrame(frame);
 
 // Test ve hata ayıklama için.
-window.lens = { panel, nav, axes, setView, viewPad, stage, thumbs, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, openModule, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get pixelRatio() { return pixelRatio; } };
+window.lens = { defaultMaterial, panel, nav, axes, setView, viewPad, stage, thumbs, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, openModule, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get pixelRatio() { return pixelRatio; } };

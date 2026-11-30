@@ -370,7 +370,9 @@ module LensRender
       ground = col.call('GroundColor')
       bg = col.call('BackgroundColor')
       return nil unless sky || ground || bg
-      { t: 'style', sky: sky, ground: ground, bg: bg,
+      # Malzemesiz yüzeylerin ön ve arka yüz renkleri (Stiller > Düzenle > Yüz). Ters dönmüş
+      # malzemesiz yüzey SketchUp'ta arka yüz rengiyle (çoğunlukla gri-mavi) görünür.
+      { t: 'style', sky: sky, ground: ground, bg: bg, face_front: col.call('FaceFrontColor'), face_back: col.call('FaceBackColor'),
         draw_sky: ro['DrawHorizon'] ? true : false, draw_ground: ro['DrawGround'] ? true : false }
     rescue StandardError => e
       log("stil okunamadı: #{e.message}")
