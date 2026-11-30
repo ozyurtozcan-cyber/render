@@ -181,6 +181,7 @@ module LensRender
     end
 
     def model_closed(model)
+      LensRender.kapanis_log('onDeleteModel') if LensRender.respond_to?(:kapanis_log)
       detach(release_only: true) if model.equal?(@model)
     end
 
@@ -1025,7 +1026,19 @@ module LensRender
     end
   end
 
+  # Kapanış sırası (Testçi, 0.4.36: birden çok SketchUp açıkken Lens penceresi açık
+  # olan SketchUp kapanırken kddockwidgets içinde çöküyor; önce pencereyi kapatıp
+  # sonra Lens'i durdurunca çökme yok): 1) pencere, 2) zamanlayıcı, 3) gözlemciler,
+  # 4) sunucu. Her adım veri/kapanis.log'a yazılır (onQuit gerçekten çağrılıyor mu).
   def self.quit_cleanup
+    kapanis_log('onQuit')
+    dialog = instance_variable_get(:@dialog)
+    begin
+      dialog.close if dialog.respond_to?(:close)
+    rescue StandardError
+      nil
+    end
+    instance_variable_set(:@dialog, nil)
     timer = instance_variable_get(:@timer)
     UI.stop_timer(timer) if timer
     instance_variable_set(:@timer, nil)
@@ -1041,11 +1054,16 @@ module LensRender
     rescue StandardError
       nil
     end
-    dialog = instance_variable_get(:@dialog)
-    begin
-      dialog.close if dialog.respond_to?(:visible?) && dialog.visible?
-    rescue StandardError
-      nil
-    end
+    kapanis_log('Lens durdu')
+  end
+
+  KAPANIS_LOG = File.join(__dir__, 'veri', 'kapanis.log')
+  def self.kapanis_log(event)
+    dir = File.dirname(KAPANIS_LOG)
+    return unless File.directory?(dir)
+    File.delete(KAPANIS_LOG) if File.exist?(KAPANIS_LOG) && File.size(KAPANIS_LOG) > 32 * 1024
+    File.open(KAPANIS_LOG, 'a') { |f| f.puts("#{Time.now.strftime('%Y-%m-%d %H:%M:%S.%L')} pid #{Process.pid} #{event}") }
+  rescue StandardError
+    nil
   end
 end

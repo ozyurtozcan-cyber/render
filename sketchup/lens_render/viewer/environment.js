@@ -465,7 +465,7 @@ vLensN = normalize(mat3(modelMatrix) * objectNormal);
         float lensSpec = max(uLensSpec, uLensWet);
         reflectedLight.directSpecular *= lensSpec;
         reflectedLight.indirectSpecular *= lensSpec;
-        // SketchUp formülü: parlaklık (sRGB) = Koyu + Açık x güneş payı (N·L x gölge), en çok 1.
+        // SketchUp formülü: doğrusal ışık = Koyu + Açık x güneş payı (N·L x gölge), en çok 1.
         // Güneş payı, güneşten gelen yayılan ışığın malzeme rengine oranından çıkar.
         if (uLensSU > 0.5) {
           float m = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));
@@ -475,7 +475,9 @@ vLensN = normalize(mat3(modelMatrix) * objectNormal);
           // Ters dönmüş (arka yüzü görünen) yüz SketchUp'ta ışıktan bağımsız, tam parlak
           // görünür (Testçi, Hürriyet podyum arka yüzü: SketchUp 162,183,198, Lens %45 koyu).
           if (!gl_FrontFacing) sh = 1.0;
-          reflectedLight.directDiffuse = diffuseColor.rgb * pow(sh, 2.2);
+          // Çarpım doğrusal ışıkta (Testçi, SketchUp gölgeler açık: gölgedeki yüz rengin
+          // %67'si, %45'i değil; 0,45 doğrusal = sRGB'de ~0,70). Lens 0.4.35-0.4.36 sRGB'de çarpıyordu.
+          reflectedLight.directDiffuse = diffuseColor.rgb * sh;
           reflectedLight.indirectDiffuse = vec3(0.0);
         }
       }`)
@@ -911,7 +913,7 @@ export class Environment {
 
   /**
    * 'SketchUp gibi' renkler: SketchUp'ın kendi gölgelendirmesi (yüzey kalıbı yamasında).
-   * Yüz parlaklığı (sRGB) = Koyu + Açık x max(0, N·L), en çok 1; gölgede kalan yer
+   * Yüzün doğrusal ışığı = Koyu + Açık x max(0, N·L), en çok 1; gölgede kalan yer
    * yalnız Koyu. Koyu/Açık SketchUp Gölgeler panelinden (varsayılan 45 / 80).
    * Gök yansıması ve parlama yok, ton eşleme kapalı (viewer.js).
    */
