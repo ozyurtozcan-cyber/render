@@ -6,7 +6,7 @@ yerel bağlantıyla gecikmesiz aktarmanın çalıştığını göstermek.
 
 ## Kurulum (SketchUp 2027, Windows)
 
-1. `lens_render_0.4.6.rbz` dosyasını alın (ya da `python tools/paketle.py` ile üretin).
+1. `lens_render_0.4.5.rbz` dosyasını alın (ya da `python tools/paketle.py` ile üretin).
 2. SketchUp > **Uzantılar > Extension Manager > Install Extension** ile .rbz'yi seçin.
 3. Bir model açın, **Uzantılar > Lens > Canlı görüntüleyiciyi tarayıcıda aç**.
 4. Tarayıcı penceresini SketchUp'ın yanına koyun. Bir grubu taşıyın: render

@@ -27,8 +27,6 @@ module LensRender
     STYLE_POLL_S = 0.5            # SketchUp stil renkleri (gökyüzü/zemin) denetim aralığı
     VIEWER_POLL_S = 1.0           # görüntüleyici dosyaları değişti mi (yeni sürüm kuruldu)
     VIEWER_DIR = File.join(__dir__, 'viewer')
-    TAGS_POLL_S = 0.5             # etiket görünürlüğü denetimi (sahne geçişi olay göndermeyebilir)
-    PAGE_RECHECK_S = 2.5          # sahne geçişinden sonra gizli nesneleri yeniden denetleme
 
     attr_reader :model, :stats
 
@@ -54,10 +52,6 @@ module LensRender
       @viewer_sig = nil     # görüntüleyici dosyalarının imzası (ad, boyut, değişme zamanı)
       @viewer_seen = nil    # son denetimde görülen imza (yazma bitti mi)
       @viewer_next = 0.0
-      @tags_sig = nil       # son gönderilen etiket görünürlüğü
-      @tags_next = 0.0
-      @sel_seen = :none     # son görülen seçili sahne
-      @page_recheck_at = nil
       @resync_all = false
       @attached = []        # [entities, observer] çiftleri
       @observed = {}        # entities.object_id => true
@@ -114,9 +108,6 @@ module LensRender
       model.pages.add_observer(@pages_observer) if model.respond_to?(:pages)
       @scenes_sig = nil
       @style_sig = nil
-      @tags_sig = nil
-      @sel_seen = model.respond_to?(:pages) ? model.pages.selected_page&.name&.to_s : nil
-      @page_recheck_at = nil
       @env_json = read_env
       model.active_view.add_observer(@view_observer) if model.respond_to?(:active_view) && model.active_view
       log("modele bağlanıldı: #{model_title}")
@@ -422,10 +413,9 @@ module LensRender
       end
 
       flush_materials
+      flush_tags
       flush_sun
       flush_scenes
-      flush_page_recheck
-      flush_tags
       flush_style
       flush_viewer_files
       flush_dirty_defs
@@ -508,35 +498,10 @@ module LensRender
 
     # Etiket görünürlüğü yalnızca küçük bir harita olarak gider; geometri
     # yeniden gönderilmez.
-    # Etiket görünürlüğü. SketchUp sahne geçişinde etiketleri değiştirirken
-    # etiket olayı göndermeyebilir; bu yüzden arada bir de karşılaştırılır.
     def flush_tags
-      t = now
-      return unless @tags_dirty || t >= @tags_next
-      @tags_next = t + TAGS_POLL_S
-      dirty = @tags_dirty
+      return unless @tags_dirty
       @tags_dirty = false
-      msg = SceneExporter.tags_message(@model)
-      return if !dirty && msg[:items] == @tags_sig
-      @tags_sig = msg[:items]
-      broadcast(msg)
-    end
-
-    # Başka sahneye geçildi (SketchUp'ta sekmeyle ya da Lens'ten). Sahne
-    # etiketleri ve gizli nesneleri değiştirir ama bunlar için olay gelmeyebilir:
-    # etiketler ve bilinen örneklerin gizlilik durumu yeniden denetlenir; geçiş
-    # animasyonu bitince bir kez daha.
-    def page_changed
-      @tags_dirty = true
-      rescan_instances
-      @page_recheck_at = now + PAGE_RECHECK_S
-    end
-
-    def flush_page_recheck
-      return unless @page_recheck_at && now >= @page_recheck_at
-      @page_recheck_at = nil
-      @tags_dirty = true
-      rescan_instances
+      broadcast(SceneExporter.tags_message(@model))
     end
 
     # Değişen tanımları, onu daha önce almış her istemcinin öncelikli
@@ -572,10 +537,6 @@ module LensRender
       @scenes_next = t + SCENES_POLL_S
       msg = scenes_message
       return unless msg
-      if msg[:selected] != @sel_seen
-        @sel_seen = msg[:selected]
-        page_changed
-      end
       sig = [msg[:list].map { |x| [x[:name], x[:cam]] }, msg[:selected]]
       return if sig == @scenes_sig
       @scenes_sig = sig
