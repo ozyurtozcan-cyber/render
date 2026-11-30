@@ -56,11 +56,21 @@ export function initSceneStage(root, { scenes, getThumb, requestThumbs, reserve 
     renderPreview();
   }
 
-  // Ad listesi sol alttan üst çubuğun (ve görünüm panelinin) altına kadar sığar;
-  // sığmazsa tekerlekle kayar.
+  // Ad listesi (Özcan, 0.4.16): tam ekranda 20 satır; pencere küçüldükçe satır sayısı orantılı azalır.
+  // Liste yüksekliği her zaman tam satır sayısıdır, fazlası tekerlekle satır satır kayar.
+  const MAX_ROWS = 20, ROW_H = 28, ROW_MIN = 22, EDGE = 8; // EDGE: üst+alt 4px kenarlık
   function fit() {
-    const avail = window.innerHeight - TOP_GAP - 18 - reserve() - 26 - CARD_H - 16;
-    list.style.maxHeight = `${Math.max(64, avail)}px`;
+    // Üst çubuk sütunun üstüne binmiyorsa (geniş pencere) yukarıda az boşluk yeter.
+    const bar = document.getElementById('bar')?.getBoundingClientRect();
+    const top = bar && bar.left > root.getBoundingClientRect().right + 40 ? 16 : TOP_GAP;
+    const space = window.innerHeight - top - 18 - reserve() - CARD_H - 16 - EDGE;
+    // Hedef satır: pencere boyu / ekran boyu oranında (tam ekran = 20).
+    const full = Math.max(400, (window.screen?.availHeight || window.innerHeight) - 60); // ekranı kaplayan pencere (başlık çubuğu payı)
+    const want = Math.max(3, Math.min(MAX_ROWS, Math.round(MAX_ROWS * Math.min(1, window.innerHeight / full))));
+    const rowH = Math.max(ROW_MIN, Math.min(ROW_H, Math.floor(space / want)));
+    const rows = Math.max(3, Math.min(want, Math.floor(space / rowH)));
+    list.style.setProperty('--row-h', `${rowH}px`);
+    list.style.maxHeight = `${rows * rowH + EDGE}px`;
   }
 
   function setHover(name) {

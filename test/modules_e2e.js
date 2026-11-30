@@ -81,7 +81,9 @@ const { chromium } = require('playwright');
     const rows = [...document.querySelectorAll('#stage .sn')];
     const box = document.querySelector('#stage .stage-list');
     const res = { satirYuksekligi: Math.min(...rows.map((b) => b.getBoundingClientRect().height)), kayar: box.scrollHeight > box.clientHeight,
-      ustCubuguAsmaz: document.getElementById('vpad').getBoundingClientRect().top >= 80 };
+      ustCubuguAsmaz: (() => { const v = document.getElementById('vpad').getBoundingClientRect(), b = document.getElementById('bar').getBoundingClientRect();
+        return v.top >= 0 && (v.right < b.left || v.top > b.bottom); })(),
+      tamSatir: (() => { const rh = parseFloat(box.style.getPropertyValue('--row-h')); return Math.abs(box.clientHeight / rh - Math.round(box.clientHeight / rh)) < 0.01; })() };
     L.scenes.update(keep);
     return res;
   });
@@ -133,7 +135,7 @@ const { chromium } = require('playwright');
     Object.values(r.solAlt).every(Boolean) && r.sahnePaneliYok && r.duzlem &&
     r.sahneler.list[0] === NAME && /^Lens sahne \d+$/.test(r.sahneler.list[1]) && r.sahneler.secili === r.sahneler.list[1] &&
     Object.values(r.kart).every(Boolean) && Object.values(r.uzerinde).every(Boolean) && r.seritSecim && r.ayrilinca &&
-    r.uzunListe.satirYuksekligi >= 26 && r.uzunListe.kayar && r.uzunListe.ustCubuguAsmaz &&
+    r.uzunListe.satirYuksekligi >= 22 && r.uzunListe.kayar && r.uzunListe.ustCubuguAsmaz && r.uzunListe.tamSatir &&
     Object.values(r.dugme).every(Boolean) &&
     r.zeminKapali && r.yardimcilarAcik && r.yagmurGizli &&
     r.izlemeDoner.kapali && r.izlemeDoner.ayniKalir && r.izlemeDoner.dondu && r.izlemeDoner.konum.join() === '12,-4,7';
