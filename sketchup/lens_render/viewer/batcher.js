@@ -82,6 +82,7 @@ export function createBatcher({ scene, world }) {
   let showTransparent = true;
   // Hız testi için: BatchedMesh'lerin kare başına JS süresi (ms) ve kopya sayısı.
   const stats = { topluMs: 0, saydamKopya: 0 };
+  let detachedAt = -1;
   // Mesh -> { b: BatchedMesh, id } ya da { c: parça Mesh, v0, vc, det }
   const slot = new Map();
 
@@ -324,14 +325,21 @@ export function createBatcher({ scene, world }) {
       }
       if (!group) return false; // ilk kurulumu bekliyor: eski yoldan çiz
       group.visible = true;
+      // Gizli ağacı çizim süresince sahneden çıkar: three.js görünmez düğümlerin de
+      // matrislerini her karede gezer (satış ofisinde ~65 ms). Topluluk güncelken
+      // ağaçta değişen bir şey yok; taşınan kopyalar moved() içinde güncellenir.
+      // Kurulum bekliyorsa ağaç sahnede kalır, yeni düğümlerin matrisleri hesaplansın.
+      if (!dirty) {
+        const i = scene.children.indexOf(world);
+        if (i >= 0) { scene.children.splice(i, 1); detachedAt = i; }
+      }
       world.visible = false;
-      // Topluluk güncelken gizli ağacın (on binlerce düğüm) matrisleri her karede
-      // gezilmesin; taşınan kopyalar moved() içinde zaten güncelleniyor.
-      if (!dirty) world.matrixWorldAutoUpdate = false;
       return true;
     },
     after(hid) {
-      if (hid) { world.visible = true; world.matrixWorldAutoUpdate = true; }
+      if (!hid) return;
+      world.visible = true;
+      if (detachedAt >= 0) { scene.children.splice(detachedAt, 0, world); detachedAt = -1; }
     },
     /** Hız testi: saydam (cam) toplulukları gizle/göster. */
     setTransparentVisible(v) {
