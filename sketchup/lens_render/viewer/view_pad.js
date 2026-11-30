@@ -2,7 +2,7 @@
 // 3x3 düğme: köşeler o köşeden izometrik, kenar okları o yandan bakış
 // (üst ok arka, alt ok ön, sol ok sol, sağ ok sağ; plan görünümündeki yerleriyle
 // aynı), orta kare üstten plan. Başlıkta solda yeşil + (o anki bakışı SketchUp'a
-// sahne olarak ekler), sağda kapat (×).
+// sahne olarak ekler), ortada "Sahne" yazısı, sağda kapat (×): bölümü kapatır, Sahne düğmesi geri gelir.
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -31,14 +31,14 @@ export const PAD = [
 
 const KEY = 'lens.gorunumPaneli'; // 'acik' | 'kapali'
 
-export function initViewPad(root, { setView, onAdd, onLayout }) {
+export function initViewPad(root, { setView, onAdd, onLayout, onClose }) {
   let state = 'acik';
   try { if (localStorage.getItem(KEY) === 'kapali') state = 'kapali'; } catch (e) { /* yok say */ }
 
   root.innerHTML = '<div class="vp-head"><button class="vp-add" type="button" title="Sahne ekle: bu bakışı SketchUp\'a sahne olarak ekler" aria-label="Sahne ekle">'
     + '<svg viewBox="0 0 24 24" class="vp-i"><path d="M6 12h12M12 6v12" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>'
-    + '<span class="vp-t">Görünüm</span>'
-    + '<button class="vp-x" type="button" title="Kapat (Sahne düğmesinden yeniden açılır)" aria-label="Kapat">'
+    + '<span class="vp-t">Sahne</span>'
+    + '<button class="vp-x" type="button" title="Kapat (Sahne düğmesi geri gelir)" aria-label="Kapat">'
     + '<svg viewBox="0 0 24 24" class="vp-i"><path d="M7 7l10 10M17 7L7 17" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>'
     + `<div class="vp-grid">${PAD.map((p) => `<button type="button" class="vp-b" data-id="${p.id}" title="${esc(p.tip)}" aria-label="${esc(p.tip)}">${p.icon}${p.dot ? `<i class="dot" style="${p.dot}"></i>` : ''}</button>`).join('')}</div>`;
 
@@ -50,7 +50,8 @@ export function initViewPad(root, { setView, onAdd, onLayout }) {
   function set(s) { state = s === 'kapali' ? 'kapali' : 'acik'; apply(); }
 
   root.querySelector('.vp-add').addEventListener('click', () => onAdd?.());
-  root.querySelector('.vp-x').addEventListener('click', () => set('kapali'));
+  // × bütün sol alt bölümü kapatır (onClose); verilmemişse yalnız bu paneli.
+  root.querySelector('.vp-x').addEventListener('click', () => (onClose ? onClose() : set('kapali')));
   root.querySelector('.vp-grid').addEventListener('click', (e) => {
     const b = e.target.closest('.vp-b');
     const p = b && PAD.find((x) => x.id === b.dataset.id);

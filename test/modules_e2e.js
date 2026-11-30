@@ -34,9 +34,12 @@ const { chromium } = require('playwright');
   // etkin sahne kartı, ad listesi, Sahne düğmesi. Alttaki "Sahne ekle" yok; yerine panelde yeşil +.
   r.solAlt = await page.evaluate(() => {
     const y = (sel) => document.querySelector(sel).getBoundingClientRect().top;
-    const b = document.getElementById('b-sahne').getBoundingClientRect();
-    return { cubuktaYok: !document.querySelector('#bar [data-mod="sahne"]'), solAltta: b.left < 40 && b.bottom > window.innerHeight - 30,
-      sira: y('#vpad') < y('#stage .stage-card') && y('#stage .stage-card') < b.top, sahneEkleYok: !document.querySelector('.sadd'),
+    const d = document.getElementById('dock').getBoundingClientRect();
+    return { cubuktaYok: !document.querySelector('#bar [data-mod="sahne"]'), solAltta: d.left < 40 && d.bottom > window.innerHeight - 30,
+      sira: y('#vpad') < y('#stage .stage-card'), sahneEkleYok: !document.querySelector('.sadd'),
+      baslikSahne: document.querySelector('#vpad .vp-t').textContent === 'Sahne',
+      acikkenDugmeYok: getComputedStyle(document.getElementById('b-sahne')).display === 'none', ucgenYok: !document.querySelector('#b-sahne .chev'),
+      ikon33: document.querySelector('#vpad .vp-b .vp-i').getBoundingClientRect().height > 30,
       yesilArti: getComputedStyle(document.querySelector('#vpad .vp-add')).backgroundColor === 'rgb(62, 207, 142)' };
   });
   await page.evaluate(() => window.lens.openModule('sahne'));
@@ -55,7 +58,7 @@ const { chromium } = require('playwright');
     const c = document.querySelector('#stage .stage-card');
     const names = [...document.querySelectorAll('#stage .sn')].map((e) => e.dataset.name);
     return { etkin: c.dataset.name === window.lens.scenes.selected, resim: !!c.querySelector('img'),
-      listeArada: (() => { const y = (q) => document.querySelector(q).getBoundingClientRect().top; return y('#stage .stage-card') < y('#stage .stage-list') && y('#stage .stage-list') < y('#b-sahne'); })(),
+      listeArada: (() => { const y = (q) => document.querySelector(q).getBoundingClientRect().top; return y('#stage .stage-card') < y('#stage .stage-list'); })(),
       listedeYok: !names.includes(window.lens.scenes.selected), adSayisi: names.length === window.lens.scenes.list.length - 1, resimsiz: !document.querySelector('#stage .stage-list img') };
   });
   // Ada gelince satır vurgulanır, sağında küçük resmi açılır; tıklayınca o sahne üstteki karta çıkar.
@@ -83,16 +86,15 @@ const { chromium } = require('playwright');
     L.scenes.update(keep);
     return res;
   });
-  // Görünüm paneli: × kapatır; Sahne düğmesi bölümü kapatır, yeniden açınca panel de gelir.
   // Hepsi tek düzlemde: yalnız kapsayıcı döndürülür.
   r.duzlem = await page.evaluate(() => getComputedStyle(document.getElementById('dock')).transform !== 'none' &&
     ['#dock-body', '#vpad', '#stage .stage-card', '#stage .stage-list', '#b-sahne'].every((q) => getComputedStyle(document.querySelector(q)).transform === 'none'));
+  // × bütün bölümü kapatır, Sahne düğmesi gelir; düğme yeniden açar ve kaybolur.
   await page.click('#vpad .vp-x');
-  const kapali = await page.evaluate(() => getComputedStyle(document.getElementById('vpad')).display === 'none');
+  const bolumKapali = await page.evaluate(() => document.getElementById('dock-body').classList.contains('hidden') && getComputedStyle(document.getElementById('b-sahne')).display !== 'none');
   await page.click('#b-sahne');
-  const bolumKapali = await page.evaluate(() => document.getElementById('dock-body').classList.contains('hidden') && !document.getElementById('b-sahne').classList.contains('on'));
-  await page.click('#b-sahne');
-  r.dugme = { kapali, bolumKapali, geriAcik: await page.evaluate(() => !document.getElementById('dock-body').classList.contains('hidden') && window.lens.viewPad.state === 'acik') };
+  r.dugme = { bolumKapali, geriAcik: await page.evaluate(() => !document.getElementById('dock-body').classList.contains('hidden') && window.lens.viewPad.state === 'acik'
+    && getComputedStyle(document.getElementById('b-sahne')).display === 'none') };
   // Lens'te kamera serbest kalınca SketchUp görünümü değişirse izleme kendiliğinden geri gelir.
   r.izlemeDoner = await page.evaluate(() => {
     const L = window.lens;

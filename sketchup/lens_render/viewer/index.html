@@ -251,12 +251,10 @@
     #b-sahne { display: flex; align-items: center; gap: 8px; height: 42px; padding: 0 12px 0 10px; border-radius: 14px; border: 1px solid var(--line); background: var(--sbg);
       color: var(--tx); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; box-shadow: 0 10px 24px rgba(0,0,0,.4); }
     #b-sahne .i { width: 18px; height: 18px; }
+    #b-sahne.hidden { display: none; } /* bölüm açıkken düğme yok; × kapatır */
     #b-sahne em { font-style: normal; font-size: 11px; font-weight: 600; color: var(--mut); background: var(--fld); border-radius: 8px; padding: 1px 7px; }
-    #b-sahne .chev { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; color: var(--mut); transition: transform .2s; }
-    #b-sahne:not(.on) .chev { transform: rotate(180deg); }
     #b-sahne.on { background: var(--grad); color: #2A1408; border-color: transparent; }
     #b-sahne.on em { background: rgba(0,0,0,.12); color: #2A1408; }
-    #b-sahne.on .chev { color: #2A1408; }
     #dock > *, #dock-body > * { pointer-events: auto; }
     #dock-body { pointer-events: none !important; }
     #vpad { position: relative; z-index: 2; width: 180px; box-sizing: border-box; padding: 6px 6px 10px; background: var(--sbg); border: 1px solid var(--line); border-radius: 16px;
@@ -274,7 +272,7 @@
     #vpad .vp-b { height: 42px; }
     #vpad .vp-b.on { background: var(--grad); color: #2A1408; }
     #vpad .vp-b .dot { position: absolute; width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: .55; }
-    #vpad .vp-i { width: 22px; height: 22px; display: block; }
+    #vpad .vp-i { width: 33px; height: 33px; display: block; }
     #vpad .vp-head .vp-i { width: 14px; height: 14px; }
     #stage { position: relative; width: 180px; }
     #stage .stage-card { position: relative; margin-top: 2px; width: 180px; height: 130px; box-sizing: border-box; border-radius: 12px; overflow: hidden; background: var(--sbg); border: 1px solid var(--line);
@@ -481,7 +479,7 @@
 
   <!-- Sahne yelpazesi: sol altta sahne yığını -->
   <div id="dock"><div id="dock-body"><div id="vpad"></div><div id="stage"></div></div>
-    <button id="b-sahne" class="on" type="button" title="Görünüm paneli ve sahneleri aç/kapat"><svg class="i"><use href="#i-sahne"/></svg><span>Sahne</span><em id="b-sahne-n">0</em><svg class="chev" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button></div>
+    <button id="b-sahne" class="on" type="button" title="Sahneleri aç"><svg class="i"><use href="#i-sahne"/></svg><span>Sahne</span><em id="b-sahne-n">0</em></button></div>
 
   <div id="flash"></div>
 

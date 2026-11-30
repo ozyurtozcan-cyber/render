@@ -606,7 +606,7 @@ function renderThumb(job) {
   ground.position.y = gy;
 }
 const stage = initSceneStage($('stage'), { scenes, getThumb: (n) => thumbs.get(n)?.url, requestThumbs,
-  reserve: () => { const v = $('vpad'); return (v.classList.contains('hidden') ? 0 : v.offsetHeight + 12) + $('b-sahne').offsetHeight + 12; } });
+  reserve: () => { const v = $('vpad'); const b = $('b-sahne'); return (v.classList.contains('hidden') ? 0 : v.offsetHeight + 12) + (b.classList.contains('hidden') ? 0 : b.offsetHeight + 12); } });
 
 // Sol alttaki Sahne düğmesi: üstünde görünüm paneli, sahne kartları ve "Sahne ekle" açılır/kapanır.
 const DOCK_KEY = 'lens.sahneSol';
@@ -614,6 +614,16 @@ function setDock(on) {
   $('dock-body').classList.toggle('hidden', !on);
   $('b-sahne').classList.toggle('on', on);
   try { localStorage.setItem(DOCK_KEY, on ? '1' : '0'); } catch (e) { /* yok say */ }
+  syncDockButton();
+}
+// Bölüm açıkken alttaki Sahne düğmesi görünmez (Özcan); kapatma panelin ×'i ile. Görünüm paneli
+// Lens gruplarından gizlenmişse × da gizlidir, o zaman düğme kapatmak için kalır.
+let padRef = null; // görünüm paneli aşağıda kurulur
+function syncDockButton() {
+  const open = !$('dock-body').classList.contains('hidden');
+  const padShown = !padRef || padRef.state !== 'kapali';
+  $('b-sahne').classList.toggle('hidden', open && padShown);
+  stage.fit();
 }
 $('b-sahne').addEventListener('click', () => {
   const open = $('dock-body').classList.contains('hidden');
@@ -666,7 +676,9 @@ function setView(key, corner) {
   controls.update();
   viewPad.mark(key, key === 'izo' ? izoCorner : undefined);
 }
-const viewPad = initViewPad($('vpad'), { setView: (k, c) => setView(k, c), onAdd: () => scenes.add(''), onLayout: () => { stage.fit(); groups.refresh(); } });
+const viewPad = initViewPad($('vpad'), { setView: (k, c) => setView(k, c), onAdd: () => scenes.add(''), onLayout: () => { syncDockButton(); groups.refresh(); }, onClose: () => setDock(false) });
+padRef = viewPad;
+syncDockButton();
 controls.addEventListener('start', () => viewPad.mark(null));
 groups.register('yardimci', { label: 'Görünüm paneli', get: () => viewPad.state !== 'kapali', set: (v) => viewPad.set(v ? 'acik' : 'kapali') });
 groups.register('hava', { label: 'Yağmur damlaları', get: () => !env.hidden.rain, set: (v) => { env.hidden.rain = !v; env.set({}, { silent: true }); } });
