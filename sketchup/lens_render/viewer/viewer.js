@@ -27,11 +27,13 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPrefere
 // %50-%200 seçilebilir (%100 üstü: büyük çizip küçültür, daha keskin). Otomatik
 // açıksa kare hızı düşünce aşağıdaki uyarlamalı çözünürlük bunu geçici azaltır.
 const BASE_PIXEL_RATIO = Math.min(window.devicePixelRatio || 1, 2);
-const RES_KEY = 'lens.cozunurluk';
-const resPref = { pct: 100, auto: true };
+// v2 (0.4.28): otomatik azaltma varsayılan kapalı. Ağır modelde %50'ye inip
+// görüntüyü bulanıklaştırıyordu (Özcan: "paçavra gibi"). Eski kayıt okunmaz.
+const RES_KEY = 'lens.cozunurluk.v2';
+const resPref = { pct: 100, auto: false };
 try { Object.assign(resPref, JSON.parse(localStorage.getItem(RES_KEY) || '{}')); } catch (e) { /* yok say */ }
 resPref.pct = Math.min(200, Math.max(50, Math.round(Number(resPref.pct) / 10) * 10 || 100));
-resPref.auto = resPref.auto !== false;
+resPref.auto = resPref.auto === true;
 // En çok 3 kat: dev tampon ekran kartını boğmasın.
 let MAX_PIXEL_RATIO = Math.min(3, BASE_PIXEL_RATIO * resPref.pct / 100);
 let pixelRatio = MAX_PIXEL_RATIO;
@@ -836,6 +838,10 @@ function handle(msg) {
       env.setSketchUpStyle(msg);
       setFaceColors(msg);
       break;
+    case 'perf_run':
+      // Uzaktan hız testi (lens_render/hiz_testi_baslat dosyası).
+      perf.run();
+      break;
     case 'viewer_updated':
       // Yeni Lens sürümü kuruldu: pencere kendini yeniler.
       flash('Lens güncellendi, yenileniyor…');
@@ -935,8 +941,8 @@ function frame(now) {
   }
 }
 
-// Uyarlamalı çözünürlük: büyük pencerede kare hızı 24'ün altına inerse piksel
-// oranı adım adım düşer (en az %50), 50'nin üstüne çıkınca geri yükselir.
+// Uyarlamalı çözünürlük (Ayarlar'dan açılırsa): kare hızı 24'ün altına inerse piksel
+// oranı adım adım düşer (en az %50, 1 CSS pikselinin altına değil), 50'nin üstüne çıkınca geri yükselir. Varsayılan kapalı.
 let slowSeconds = 0;
 let fastSeconds = 0;
 function adaptResolution(fps) {
@@ -944,7 +950,9 @@ function adaptResolution(fps) {
   slowSeconds = fps < 24 ? slowSeconds + 1 : 0;
   fastSeconds = fps > 50 ? fastSeconds + 1 : 0;
   let next = pixelRatio;
-  if (slowSeconds >= 2) next = Math.max(MAX_PIXEL_RATIO * 0.5, pixelRatio * 0.8);
+  // Açıksa bile ekranın 1 CSS pikselinin altına inmez (yüksek DPI ekranda %50 çok bulanıktı).
+  const floor = Math.max(MAX_PIXEL_RATIO * 0.5, Math.min(1, MAX_PIXEL_RATIO));
+  if (slowSeconds >= 2) next = Math.max(floor, pixelRatio * 0.8);
   else if (fastSeconds >= 3) next = Math.min(MAX_PIXEL_RATIO, pixelRatio * 1.15);
   if (Math.abs(next - pixelRatio) < 0.01) return;
   pixelRatio = next;
@@ -1058,6 +1066,7 @@ const perf = {
       tampon: [buf.x, buf.y], pencere: [viewport.w, viewport.h], dpr: window.devicePixelRatio, cozunurlukYuzde: Math.round((pixelRatio / BASE_PIXEL_RATIO) * 100),
       cizimCagrisi: info.calls, ucgen: info.triangles, golgeHaritasi: sun.shadow.mapSize.x,
       multiDraw: !!gl.getExtension('WEBGL_multi_draw'), hizliCizimAyari: batch.enabled,
+      pencereGorunur: document.visibilityState, yenidenBaslama: this.restarts || 0,
       tarayici: navigator.userAgent, asamalar: this.res,
     };
     $('perf-out').innerHTML = this.res.map((r) => `<div class="row">${r.ad} <b>${r.fps} fps · ${r.cizim.toLocaleString('tr-TR')} çizim</b></div>`).join('')

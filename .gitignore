@@ -2,3 +2,4 @@ dist/
 node_modules/
 *.rbz
 sketchup/lens_render/hiz_testi.json
+sketchup/lens_render/hiz_testi_baslat

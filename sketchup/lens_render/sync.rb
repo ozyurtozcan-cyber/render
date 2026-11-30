@@ -577,10 +577,23 @@ module LensRender
       nil
     end
 
+    # Uzaktan hız testi: lens_render/hiz_testi_baslat dosyası konunca açık Lens
+    # pencerelerinde Hız testi başlar, dosya silinir; sonuç hiz_testi.json'a yazılır.
+    def check_perf_trigger
+      f = File.join(__dir__, 'hiz_testi_baslat')
+      return unless File.exist?(f)
+      File.delete(f)
+      log('uzaktan hız testi başlatıldı')
+      broadcast(t: 'perf_run')
+    rescue StandardError => e
+      log("hız testi tetiklenemedi: #{e.message}")
+    end
+
     def flush_viewer_files
       t = now
       return if t < @viewer_next
       @viewer_next = t + VIEWER_POLL_S
+      check_perf_trigger
       sig = viewer_signature
       return unless sig
       if @viewer_sig.nil?
