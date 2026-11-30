@@ -438,11 +438,17 @@ function makeSnow() {
 // Malzemelere ıslaklık ve kar birikmesi (yukarı bakan yüzeylere)
 // ---------------------------------------------------------------------------
 
-export const surfaceUniforms = { uLensWet: { value: 0 }, uLensSnow: { value: 0 } };
+export const surfaceUniforms = {
+  uLensWet: { value: 0 }, uLensSnow: { value: 0 }, uLensSpec: { value: 1 },
+  // 'SketchUp gibi' gölgelendirme (applySketchUpShading): açık/kapalı, Koyu, Açık, güneş şiddeti.
+  uLensSU: { value: 0 }, uLensSUDark: { value: 0.45 }, uLensSULight: { value: 0.8 }, uLensSUKey: { value: 1 },
+};
 
 function patchShader(shader) {
   shader.uniforms.uLensWet = surfaceUniforms.uLensWet;
   shader.uniforms.uLensSnow = surfaceUniforms.uLensSnow;
+  shader.uniforms.uLensSpec = surfaceUniforms.uLensSpec;
+  for (const k of ['uLensSU', 'uLensSUDark', 'uLensSULight', 'uLensSUKey']) shader.uniforms[k] = surfaceUniforms[k];
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', '#include <common>\nvarying vec3 vLensN;')
     .replace('#include <defaultnormal_vertex>', `#include <defaultnormal_vertex>
@@ -452,7 +458,24 @@ vLensN = normalize(mat3(modelMatrix) * mat3(batchingMatrix) * objectNormal);
 vLensN = normalize(mat3(modelMatrix) * objectNormal);
 #endif`);
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', '#include <common>\nvarying vec3 vLensN;\nuniform float uLensWet, uLensSnow;')
+    .replace('#include <common>', '#include <common>\nvarying vec3 vLensN;\nuniform float uLensWet, uLensSnow, uLensSpec, uLensSU, uLensSUDark, uLensSULight, uLensSUKey;')
+    // 'SketchUp gibi' renklerde parlama yok (SketchUp da göstermez); ıslak yüzey yine parlar.
+    .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      {
+        float lensSpec = max(uLensSpec, uLensWet);
+        reflectedLight.directSpecular *= lensSpec;
+        reflectedLight.indirectSpecular *= lensSpec;
+        // SketchUp formülü: parlaklık (sRGB) = Koyu + Açık x güneş payı (N·L x gölge), en çok 1.
+        // Güneş payı, güneşten gelen yayılan ışığın malzeme rengine oranından çıkar.
+        if (uLensSU > 0.5) {
+          float m = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));
+          float dd = diffuseColor.r == m ? reflectedLight.directDiffuse.r : (diffuseColor.g == m ? reflectedLight.directDiffuse.g : reflectedLight.directDiffuse.b);
+          float x = m > 1e-5 ? clamp(dd / (m * RECIPROCAL_PI * uLensSUKey), 0.0, 1.0) : 0.0;
+          float sh = min(1.0, uLensSUDark + uLensSULight * x);
+          reflectedLight.directDiffuse = diffuseColor.rgb * pow(sh, 2.2);
+          reflectedLight.indirectDiffuse = vec3(0.0);
+        }
+      }`)
     .replace('#include <roughnessmap_fragment>', /* glsl */`#include <roughnessmap_fragment>
       {
         float lensUp = (gl_FrontFacing ? 1.0 : -1.0) * normalize(vLensN).z;
@@ -469,7 +492,7 @@ vLensN = normalize(mat3(modelMatrix) * objectNormal);
 /** Bir MeshStandardMaterial'ı ıslaklık/kar için hazırlar. */
 export function patchMaterial(m) {
   m.onBeforeCompile = patchShader;
-  m.customProgramCacheKey = () => 'lens-yuzey-1';
+  m.customProgramCacheKey = () => 'lens-yuzey-2';
   return m;
 }
 
@@ -621,6 +644,8 @@ export class Environment {
 
   setSketchUpSun(msg) {
     this.su = msg;
+    if (Number.isFinite(msg.light)) this.suLight = clamp(msg.light / 100, 0, 1);
+    if (Number.isFinite(msg.dark)) this.suDark = clamp(msg.dark / 100, 0, 1);
     this.suTimeShift = 0;
     this.suNorth = msg.north || 0;
     this.suCalibrated = false;
@@ -641,7 +666,7 @@ export class Environment {
         }
       }
     }
-    if (this.settings.follow) this.apply();
+    if (this.settings.follow || this.suShade) this.apply();
     for (const cb of this.listeners) cb(this.settings, { fromSketchUp: true });
   }
 
@@ -850,14 +875,15 @@ export class Environment {
     // SketchUp gökyüzünde ışık SketchUp'taki gibi beyaza yakın: beyaz duvar krem görünmesin.
     if (s.sky === 'sketchup' && !useMoon) keyColor.lerp(new THREE.Color(0xffffff), 0.75);
     this.sun.color.copy(keyColor);
-    // Renkler 'SketchUp gibi' iken (viewer.js setTone): doğrudan güneş azalır, ortam
-    // ışığı artar; en aydınlık yüz malzeme rengini aşmaz, gölgedeki yüz çok kararmaz.
-    this.sun.intensity = keyI * (this.lookSun ?? 1);
+    this.sun.intensity = keyI;
     this.sun.castShadow = this.shadowsOn && keyI > 0.02;
     this.hemi.color.copy(zenith).lerp(new THREE.Color(1, 1, 1), 0.3);
     this.hemi.groundColor.copy(groundBase).multiplyScalar(2);
-    this.hemi.intensity = (s.sky === 'fiziksel' ? 0.3 * light : 0.25) * s.skyPower * (this.lookAmb ?? 1);
-    this.renderer.toneMappingExposure = exp * (this.lookExp ?? 1);
+    this.hemi.intensity = (s.sky === 'fiziksel' ? 0.3 * light : 0.25) * s.skyPower;
+    this.renderer.toneMappingExposure = exp;
+    surfaceUniforms.uLensSpec.value = 1;
+    surfaceUniforms.uLensSU.value = 0;
+    if (this.suShade) this.applySketchUpShading();
     this.placeLight();
 
     // Islaklık / kar
@@ -880,6 +906,26 @@ export class Environment {
     this.envDirty = true;
   }
 
+  /**
+   * 'SketchUp gibi' renkler: SketchUp'ın kendi gölgelendirmesi (yüzey kalıbı yamasında).
+   * Yüz parlaklığı (sRGB) = Koyu + Açık x max(0, N·L), en çok 1; gölgede kalan yer
+   * yalnız Koyu. Koyu/Açık SketchUp Gölgeler panelinden (varsayılan 45 / 80).
+   * Gök yansıması ve parlama yok, ton eşleme kapalı (viewer.js).
+   */
+  applySketchUpShading() {
+    this.sun.color.setRGB(1, 1, 1);
+    this.sun.intensity = Math.PI;
+    this.hemi.intensity = 0;
+    this.scene.environmentIntensity = 0;
+    this.renderer.toneMappingExposure = 1;
+    const u = surfaceUniforms;
+    u.uLensSpec.value = 0;
+    u.uLensSU.value = 1;
+    u.uLensSUDark.value = this.suDark ?? 0.45;
+    u.uLensSULight.value = this.suLight ?? 0.8;
+    u.uLensSUKey.value = this.sun.intensity;
+  }
+
   rebuildEnvMap() {
     const s = this.settings;
     let target = null;
@@ -888,15 +934,16 @@ export class Environment {
       this.envRT?.dispose();
       this.envRT = rt;
       target = rt.texture;
-      this.scene.environmentIntensity = 0.75 * s.skyPower * (this.lookAmb ?? 1);
+      this.scene.environmentIntensity = 0.75 * s.skyPower;
     } else if (s.sky === 'hdri' && this.hdri) {
       target = this.hdri.envRT.texture;
-      this.scene.environmentIntensity = s.hdriPower * s.skyPower * (this.lookAmb ?? 1);
+      this.scene.environmentIntensity = s.hdriPower * s.skyPower;
     } else {
       target = this.roomEnv.texture;
-      this.scene.environmentIntensity = 0.55 * s.skyPower * (this.lookAmb ?? 1);
+      this.scene.environmentIntensity = 0.55 * s.skyPower;
     }
     this.scene.environment = target;
+    if (this.suShade) this.scene.environmentIntensity = 0;
   }
 
   /** Her karede: bulut ve parçacık animasyonu, zemin kamerayı izler. */

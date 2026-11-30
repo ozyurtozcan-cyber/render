@@ -325,6 +325,11 @@ module LensRender
         msg[:date] = [u.year, u.month, u.day, u.hour, u.min]
       end
       msg[:shadows] = si['DisplayShadows'] ? true : false
+      # Gölgeler panelindeki Açık / Koyu (0-100): 'SketchUp gibi' renklerde yüz parlaklığı.
+      light = si['Light']
+      dark = si['Dark']
+      msg[:light] = light.to_f if light.is_a?(Numeric)
+      msg[:dark] = dark.to_f if dark.is_a?(Numeric)
       msg
     rescue StandardError
       nil
