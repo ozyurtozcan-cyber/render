@@ -508,9 +508,29 @@ $('c-shadows').addEventListener('change', (e) => {
 $('c-ground').addEventListener('change', (e) => { ground.visible = e.target.checked; });
 $('b-fit').addEventListener('click', () => { setFollow(false); fitView(); });
 $('b-resync').addEventListener('click', () => send({ t: 'resync' }));
-// Çubuktaki göz düğmesi: SketchUp kamerasını izle aç/kapat.
-$('b-follow').addEventListener('click', () => $('c-follow').click());
-$('c-follow').addEventListener('change', (e) => $('b-follow').classList.toggle('on', e.target.checked));
+// Live: çubuktaki Lens logosu SketchUp kamerasını izlemeyi açar/kapatır.
+function showLive(v) {
+  const b = $('b-live');
+  b.classList.toggle('is-on', v);
+  b.setAttribute('aria-pressed', String(v));
+}
+$('b-live').addEventListener('click', () => $('c-follow').click());
+$('c-follow').addEventListener('change', (e) => showLive(e.target.checked));
+// Live açıkken logodaki hareket (Ayarlar > Görüntü kalitesi): Işık, Kanat dalgası, Parıltı.
+{
+  const LIVE_KEY = 'lens.live';
+  const seg = $('live-anim');
+  const setAnim = (v) => {
+    $('b-live').dataset.v = v;
+    for (const b of seg.children) b.classList.toggle('on', b.dataset.v === v);
+    try { localStorage.setItem(LIVE_KEY, v); } catch (e) { /* yok say */ }
+  };
+  let v = 'isik';
+  try { v = localStorage.getItem(LIVE_KEY) || v; } catch (e) { /* yok say */ }
+  if (!['isik', 'kanat', 'parilti'].includes(v)) v = 'isik';
+  for (const b of seg.children) b.addEventListener('click', () => setAnim(b.dataset.v));
+  setAnim(v);
+}
 
 // Koyu / açık tema (varsayılan koyu); tercih tarayıcıda saklanır.
 function setTheme(t) {
@@ -543,7 +563,7 @@ const camSig = (m) => [...(m.eye || []), ...(m.target || []), ...(m.up || [])].m
 function setFollow(v) {
   follow = v;
   $('c-follow').checked = v;
-  $('b-follow').classList.toggle('on', v);
+  showLive(v);
 }
 
 // Kullanıcı görüntüleyicide kamerayı kendisi oynatırsa izlemeyi bırak.

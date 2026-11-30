@@ -31,7 +31,31 @@
     #bar { position: fixed; z-index: 10; left: 50%; transform: translateX(-50%); top: 14px; display: flex; align-items: center;
       gap: 8px; padding: 6px 8px 6px 12px; max-width: calc(100vw - 24px); background: var(--bg); backdrop-filter: blur(22px) saturate(1.5);
       border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--sh); color: var(--tx); }
-    #bar .brand img { width: 24px; height: 24px; display: block; }
+    /* Live: Lens logosu = SketchUp kamerasını izle. Kapalıyken gri çizgi, açıkken renkli logo + seçilen hareket.
+       Hareketler yalnız döndürme/saydamlık (ekran kartına yük bindirmez). Windows'ta animasyonlar kapalı olsa da görünür. */
+    .lens { position: relative; margin-right: -2px; }
+    .lens .k { position: absolute; inset: 0; display: grid; place-items: center; transition: opacity .35s, transform .45s cubic-bezier(.3,1.4,.5,1); }
+    .lens .off svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 6.5; stroke-linecap: round; stroke-linejoin: round; }
+    .lens .on { opacity: 0; transform: rotate(60deg) scale(.7); }
+    .lens .on svg { width: 26px; height: 26px; overflow: visible; }
+    #bar .lens:hover:not(.is-on) { color: #FF8A5F; }
+    [data-t=acik] #bar .lens:hover:not(.is-on) { color: #E2552B; }
+    .lens.is-on .off { opacity: 0; transform: rotate(-60deg) scale(.7); }
+    .lens.is-on .on { opacity: 1; transform: none; }
+    .lens .pt { fill: url(#lv-gr); opacity: 0; }
+    .lens .even { position: absolute; width: 36px; height: 36px; left: 3px; top: 2px; border-radius: 50%; pointer-events: none; opacity: 0;
+      background: conic-gradient(from 0deg, rgba(255,94,58,0) 0deg, rgba(255,94,58,.55) 110deg, #FF8A5F 165deg, #FFC857 200deg, transparent 200.5deg);
+      -webkit-mask: radial-gradient(circle, transparent 15.25px, #000 15.35px, #000 17.65px, transparent 17.75px);
+              mask: radial-gradient(circle, transparent 15.25px, #000 15.35px, #000 17.65px, transparent 17.75px); }
+    .lens .even i { position: absolute; width: 2.4px; height: 2.4px; border-radius: 50%; background: #FFC857; }
+    .lens .glow { position: absolute; width: 34px; height: 34px; left: 4px; top: 3px; border-radius: 50%; opacity: 0; pointer-events: none;
+      background: radial-gradient(closest-side, rgba(255,106,61,.85), rgba(255,106,61,0)); }
+    .lens.is-on[data-v=isik] .even { opacity: 1; animation: lv-spin 2.4s linear infinite; }
+    .lens.is-on[data-v=kanat] .pt { animation: lv-petal 2.4s ease-in-out infinite; animation-delay: calc(var(--d) * .4s - 2.4s); }
+    .lens.is-on[data-v=parilti] .glow { animation: lv-breathe 1.8s ease-in-out infinite; }
+    @keyframes lv-spin { to { transform: rotate(360deg); } }
+    @keyframes lv-petal { 0%, 45%, 100% { opacity: 0; } 15% { opacity: 1; } }
+    @keyframes lv-breathe { 0%, 100% { opacity: .25; transform: scale(.9); } 50% { opacity: .9; transform: scale(1.12); } }
     #modules { display: flex; align-items: center; gap: 2px; min-width: 0; }
     .tb { position: relative; display: grid; place-items: center; width: 42px; height: 40px; border: 0; border-radius: 14px;
       background: none; color: var(--mut); cursor: pointer; padding: 0; font: inherit; }
@@ -354,7 +378,22 @@
   </svg>
 
   <header id="bar">
-    <div class="brand" title="Lens canlı render"><img src="lens.svg" alt="Lens"></div>
+    <button class="tb lens is-on" id="b-live" data-tip="Live" aria-label="Live: SketchUp kamerasını izle" aria-pressed="true">
+      <span class="glow"></span>
+      <span class="even"><i style="left:11.16px;top:32.30px"></i></span>
+      <span class="k off"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42"/><path d="M50 33L21.45 16.52M64.72 41.5L64.72 8.54M64.72 58.5L93.27 42.02M50 67L78.55 83.48M35.28 58.5L35.28 91.46M35.28 41.5L6.73 57.98" transform="translate(50 50) scale(.93) translate(-50 -50)"/><polygon points="50,33 64.72,41.5 64.72,58.5 50,67 35.28,58.5 35.28,41.5"/></svg></span>
+      <span class="k on"><svg viewBox="0 0 100 100">
+        <defs><linearGradient id="lv-ga" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFC857"/><stop offset="1" stop-color="#FF5E3A"/></linearGradient>
+          <linearGradient id="lv-gr" gradientUnits="userSpaceOnUse" x1="4" y1="4" x2="96" y2="96"><stop offset="0" stop-color="#FF5E3A"/><stop offset="1" stop-color="#FFC857"/></linearGradient>
+          <clipPath id="lv-disc"><circle cx="50" cy="50" r="46"/></clipPath></defs>
+        <circle cx="50" cy="50" r="46" fill="url(#lv-ga)"/>
+        <g clip-path="url(#lv-disc)"><path class="pt" style="--d:0" d="M64.72 41.50 L64.72 -28.50 L20.13 -34.90 L-10.62 -1.99 Z"/><path class="pt" style="--d:1" d="M64.72 58.50 L125.34 23.51 L108.60 -18.31 L64.72 -28.50 Z"/><path class="pt" style="--d:2" d="M50.00 67.00 L110.62 101.99 L138.46 66.59 L125.34 23.51 Z"/><path class="pt" style="--d:3" d="M35.28 58.50 L35.28 128.50 L79.87 134.90 L110.62 101.99 Z"/><path class="pt" style="--d:4" d="M35.28 41.50 L-25.34 76.49 L-8.60 118.31 L35.28 128.50 Z"/><path class="pt" style="--d:5" d="M50.00 33.00 L-10.62 -1.99 L-38.46 33.41 L-25.34 76.49 Z"/></g>
+        <g stroke="#141A2B" stroke-width="3.6" stroke-linecap="round"><line x1="50" y1="33" x2="21.45" y2="16.52"/><line x1="64.72" y1="41.5" x2="64.72" y2="8.54"/><line x1="64.72" y1="58.5" x2="93.27" y2="42.02"/><line x1="50" y1="67" x2="78.55" y2="83.48"/><line x1="35.28" y1="58.5" x2="35.28" y2="91.46"/><line x1="35.28" y1="41.5" x2="6.73" y2="57.98"/></g>
+        <polygon points="50,33 64.72,41.5 64.72,58.5 50,67 35.28,58.5 35.28,41.5" fill="#141A2B"/>
+        <circle cx="45" cy="45" r="3.4" fill="#fff" opacity=".85"/>
+      </svg></span>
+    </button>
+    <span class="sep"></span>
     <nav id="modules">
       <button class="tb" data-mod="ortam" data-tip="Ortam" aria-label="Ortam"><svg class="i"><use href="#i-ortam"/></svg></button>
       <button class="tb" data-mod="gruplar" data-tip="Lens grupları" aria-label="Lens grupları"><svg class="i"><use href="#i-grup"/></svg></button>
@@ -364,8 +403,6 @@
       <button class="tb" disabled data-tip="Cephe kaplama (yakında)" aria-label="Cephe kaplama"><svg class="i"><use href="#i-cephe"/></svg></button>
       <button class="tb" disabled data-tip="Görsel / Video (yakında)" aria-label="Görsel / Video"><svg class="i"><use href="#i-foto"/></svg></button>
     </nav>
-    <span class="sep"></span>
-    <button class="tb ib on" id="b-follow" data-tip="SketchUp kamerasını izle" aria-label="SketchUp kamerasını izle"><svg class="i"><use href="#i-kam"/></svg></button>
     <div id="progress"><div></div></div>
   </header>
 
@@ -386,6 +423,7 @@
         <div class="ctl"><span>Çözünürlük</span><input type="range" id="c-res" min="50" max="200" step="10" value="100"><b id="c-res-v">%100</b></div>
         <label class="chk"><input type="checkbox" id="c-res-auto" checked> FPS düşünce otomatik azalt</label>
         <div class="hint">%100 ekranın kendi çözünürlüğü. Üstü daha keskin görüntü verir ama FPS düşer; altı FPS'i artırır.</div>
+        <div class="mrow" style="grid-template-columns: 90px 1fr"><span>Live hareketi</span><div class="seg" id="live-anim"><button data-v="isik">Işık</button><button data-v="kanat">Kanat</button><button data-v="parilti">Parıltı</button></div></div>
         <button id="perf-run" class="btn">Hız testi</button>
         <div id="perf-out"></div>
       </div>
