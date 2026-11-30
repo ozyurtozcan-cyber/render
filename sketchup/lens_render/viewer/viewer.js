@@ -623,6 +623,22 @@ $('b-sahne').addEventListener('click', () => {
 scenes.onChange(() => { $('b-sahne-n').textContent = scenes.list.length; });
 try { setDock(localStorage.getItem(DOCK_KEY) !== '0'); } catch (e) { setDock(true); }
 
+// Sütunun açısı (Özcan): 0.4.11'deki gibi sağa doğru daralan pano; üst kenar aşağı, alt kenar
+// yukarı, ikisi de aynı derecede (--dock-aci, CSS). Perspektif uzaklığı sütunun boyuna göre
+// hesaplanır ki sahne sayısı değişince açı değişmesin. Kenar eğimi = (boy/2)·tan(dönüş)/uzaklık.
+const DOCK_TURN = 21; // derece, sağa doğru dönüş
+function tiltDock() {
+  const d = $('dock');
+  const aci = parseFloat(getComputedStyle(d).getPropertyValue('--dock-aci')) || 8;
+  const rad = (g) => (g * Math.PI) / 180;
+  // Kapalıyken yalnız Sahne düğmesi kalır; o kısa boyda aynı açı düğmeyi ezer, düz yakın bırak.
+  const closed = $('dock-body').classList.contains('hidden');
+  const p = closed ? 1000 : Math.max(150, ((d.offsetHeight / 2) * Math.tan(rad(DOCK_TURN))) / Math.tan(rad(aci)));
+  d.style.transform = `perspective(${p.toFixed(1)}px) rotateY(${DOCK_TURN}deg)`;
+}
+new ResizeObserver(tiltDock).observe($('dock'));
+tiltDock();
+
 // Lens grupları: Lens'in sahneye kattığı öğeler, türlerine göre.
 const groups = initGroups();
 const checkbox = (id) => ({ get: () => $(id).checked, set: (v) => { if ($(id).checked !== v) $(id).click(); } });
