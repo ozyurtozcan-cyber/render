@@ -23,8 +23,21 @@ const canvas = document.getElementById('view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 // Çözünürlük çarpanı: ekranın piksel oranı (en çok 2). Kare hızı düşerse
 // aşağıdaki uyarlamalı çözünürlük bunu geçici olarak azaltır.
-const MAX_PIXEL_RATIO = Math.min(window.devicePixelRatio || 1, 2);
+const SCREEN_RATIO = Math.min(window.devicePixelRatio || 1, 2);
+// Kalite: akıcı (ekran pikseli 1, küçük gölge haritası), dengeli (varsayılan),
+// yüksek (gezinirken de çözünürlük düşmez).
+const QUALITY = {
+  akici: { ratio: 1, minMove: 0.5, shadow: 2048, adapt: true },
+  dengeli: { ratio: SCREEN_RATIO, minMove: 0.5, shadow: 4096, adapt: true },
+  yuksek: { ratio: SCREEN_RATIO, minMove: 1, shadow: 4096, adapt: false },
+};
+let quality = 'dengeli';
+try { const q = localStorage.getItem('lens.kalite'); if (QUALITY[q]) quality = q; } catch (e) { /* yok say */ }
+let MAX_PIXEL_RATIO = QUALITY[quality].ratio;
 let pixelRatio = MAX_PIXEL_RATIO;
+// Gölge haritası yalnızca güneş ya da model değişince yeniden çizilir (her
+// karede çizmek ağır modelde kare hızını yarıya indiriyordu).
+let shadowDirty = true;
 renderer.setPixelRatio(pixelRatio);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -32,6 +45,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate = false;
 
 const scene = new THREE.Scene();
 
@@ -61,7 +75,7 @@ scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff3e0, 2.6);
 sun.position.set(30, -20, 40);
 sun.castShadow = true;
-sun.shadow.mapSize.set(4096, 4096);
+sun.shadow.mapSize.set(QUALITY[quality].shadow, QUALITY[quality].shadow);
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.02;
 scene.add(sun);
@@ -328,6 +342,8 @@ function applyBufferSize() {
   renderer.setSize(viewport.w, viewport.h, false);
   bufferSized = true;
   bufferResizes++;
+  // Boyut değişince tuval temizlenir: hemen çiz ki bir kare boş kalmasın.
+  renderer.render(scene, camera);
 }
 
 function setOrthoFrustum() {
@@ -485,6 +501,26 @@ function setTheme(t) {
   try { localStorage.setItem('lens.tema', t); } catch (e) { /* yok say */ }
 }
 for (const b of $('theme').children) b.addEventListener('click', () => setTheme(b.dataset.v));
+
+function setQuality(q) {
+  if (!QUALITY[q]) return;
+  quality = q;
+  const Q = QUALITY[q];
+  for (const b of $('quality').children) b.classList.toggle('on', b.dataset.v === q);
+  try { localStorage.setItem('lens.kalite', q); } catch (e) { /* yok say */ }
+  MAX_PIXEL_RATIO = Q.ratio;
+  movePixelRatio = Q.ratio;
+  if (sun.shadow.mapSize.x !== Q.shadow) {
+    sun.shadow.mapSize.set(Q.shadow, Q.shadow);
+    sun.shadow.map?.dispose();
+    sun.shadow.map = null;
+  }
+  shadowDirty = true;
+}
+for (const b of $('quality').children) b.addEventListener('click', () => setQuality(b.dataset.v));
+$('quality').querySelector(`[data-v="${quality}"]`).classList.add('on');
+// Arayüzde bir şey değişince (gruplar, zemin, gölge) gölge haritası tazelenir.
+for (const ev of ['click', 'change', 'input']) document.addEventListener(ev, () => { shadowDirty = true; }, true);
 setTheme(document.documentElement.dataset.t === 'acik' ? 'acik' : 'koyu');
 
 // Üst çubuk: düğmeye basılan modülün paneli sağ altta açılır; aynı anda bir panel.
@@ -662,6 +698,7 @@ function send(obj) {
 }
 
 function handle(msg) {
+  if (msg.t !== 'cam' && msg.t !== 'scenes') shadowDirty = true;
   switch (msg.t) {
     case 'hello':
       modelName = msg.model || '-';
@@ -745,6 +782,7 @@ function connect() {
     try {
       if (typeof ev.data !== 'string') {
         const { header, body } = decodeBinary(ev.data);
+        shadowDirty = true;
         if (header.t === 'def') {
           receiveDefPart(header, body);
           if (header.final) {
@@ -774,10 +812,47 @@ let frames = 0;
 let fpsAt = performance.now();
 let lastFrame = performance.now();
 
+// Kamera hareket ediyor mu (Lens'te gezinme ya da SketchUp'tan gelen görünüm)?
+const prevView = new THREE.Matrix4();
+const prevProj = new THREE.Matrix4();
+let prevCamObj = null;
+let movedAt = -1e9;
+const STILL_MS = 350; // bu kadar durunca tam kaliteye dönülür
+function cameraMoving(now) {
+  camera.updateMatrixWorld();
+  if (camera !== prevCamObj || !camera.matrixWorld.equals(prevView) || !camera.projectionMatrix.equals(prevProj)) {
+    prevCamObj = camera;
+    prevView.copy(camera.matrixWorld);
+    prevProj.copy(camera.projectionMatrix);
+    movedAt = now;
+  }
+  return now - movedAt < STILL_MS;
+}
+
+let movingFrames = 0;
+
+// Güneş yönü, gölge kutusu ya da model değiştiyse gölge haritasını bu karede çiz.
+let shadowKey = '';
+function updateShadowMap() {
+  const c = sun.shadow.camera;
+  const k = [sun.castShadow, ...sun.position.toArray(), ...sun.target.position.toArray(), c.right, c.far].map((v) => (typeof v === 'number' ? v.toFixed(4) : v)).join(',');
+  if (k !== shadowKey || shadowDirty) {
+    shadowKey = k;
+    shadowDirty = false;
+    renderer.shadowMap.needsUpdate = true;
+  }
+}
+
 function frame(now) {
   requestAnimationFrame(frame);
   controls.update();
   if (axes.visible) scaleDashes(axes, camera.position.length());
+  const moving = cameraMoving(now);
+  if (moving) movingFrames++;
+  env.moving = moving;
+  // Gezinirken gerekirse düşük çözünürlük, durunca tam çözünürlük. Tampon
+  // boyutu çizimden önce değişir: sonra değişseydi o kare boş görünürdü.
+  setPixelRatio(moving && QUALITY[quality].adapt ? movePixelRatio : MAX_PIXEL_RATIO);
   env.update(Math.min(0.1, (now - lastFrame) / 1000), camera, viewport.h);
   north.update();
   lastFrame = now;
@@ -787,6 +862,7 @@ function frame(now) {
     updateBounds();
     updateStats();
   }
+  updateShadowMap();
   // Bekleyen sahne küçük resmi: ana görüntüden hemen önce, aynı karede.
   if (thumbQueue.length && !nav.orbiting && world.children.length) {
     renderThumb(thumbQueue.shift());
@@ -796,7 +872,9 @@ function frame(now) {
   frames++;
   if (now - fpsAt > 1000) {
     const fps = (frames * 1000) / (now - fpsAt);
-    adaptResolution(fps);
+    // Çözünürlük yalnızca çoğunlukla gezinilen saniyelere göre ayarlanır.
+    if (movingFrames * 2 > frames) adaptResolution(fps);
+    movingFrames = 0;
     const pct = Math.round((pixelRatio / MAX_PIXEL_RATIO) * 100);
     $('s-fps').textContent = `${Math.round(fps)} fps${pct < 100 ? ` · çözünürlük %${pct}` : ''}`;
     frames = 0;
@@ -805,25 +883,31 @@ function frame(now) {
   }
 }
 
-// Uyarlamalı çözünürlük: büyük pencerede kare hızı 24'ün altına inerse piksel
-// oranı adım adım düşer (en az %50), 50'nin üstüne çıkınca geri yükselir.
+// Uyarlamalı çözünürlük: gezinirken kare hızı 24'ün altına inerse piksel oranı
+// adım adım düşer (en az %50), 50'nin üstüne çıkınca geri yükselir. Kamera
+// durunca görüntü hep tam çözünürlükte çizilir.
+let movePixelRatio = MAX_PIXEL_RATIO;
 let slowSeconds = 0;
 let fastSeconds = 0;
 function adaptResolution(fps) {
   if (document.hidden) return;
   slowSeconds = fps < 24 ? slowSeconds + 1 : 0;
   fastSeconds = fps > 50 ? fastSeconds + 1 : 0;
-  let next = pixelRatio;
-  if (slowSeconds >= 2) next = Math.max(MAX_PIXEL_RATIO * 0.5, pixelRatio * 0.8);
-  else if (fastSeconds >= 3) next = Math.min(MAX_PIXEL_RATIO, pixelRatio * 1.15);
-  if (Math.abs(next - pixelRatio) < 0.01) return;
-  pixelRatio = next;
+  let next = movePixelRatio;
+  if (slowSeconds >= 2) next = Math.max(MAX_PIXEL_RATIO * QUALITY[quality].minMove, movePixelRatio * 0.8);
+  else if (fastSeconds >= 3) next = Math.min(MAX_PIXEL_RATIO, movePixelRatio * 1.15);
+  if (Math.abs(next - movePixelRatio) < 0.01) return;
+  movePixelRatio = next;
   slowSeconds = 0;
   fastSeconds = 0;
+}
+function setPixelRatio(r) {
+  if (Math.abs(r - pixelRatio) < 0.001) return;
+  pixelRatio = r;
   renderer.setPixelRatio(pixelRatio);
   renderer.setSize(viewport.w, viewport.h, false);
 }
 requestAnimationFrame(frame);
 
 // Test ve hata ayıklama için.
-window.lens = { panel, nav, axes, setView, stage, thumbs, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, openModule, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get pixelRatio() { return pixelRatio; } };
+window.lens = { panel, nav, axes, setView, stage, thumbs, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, openModule, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get pixelRatio() { return pixelRatio; }, get movePixelRatio() { return movePixelRatio; }, setQuality, get quality() { return quality; } };

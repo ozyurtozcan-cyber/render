@@ -112,13 +112,20 @@ const { chromium } = require('playwright');
   await page.click('#theme button[data-v="acik"]');
   r.temaAcik = await page.evaluate(() => ({ t: document.documentElement.dataset.t, bg: getComputedStyle(document.getElementById('bar')).backgroundColor }));
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}_acik.png` });
+  // Görüntü kalitesi: Akıcı seçilince çözünürlük ve gölge haritası küçülür, hatırlanır.
+  await page.click('#quality button[data-v="akici"]');
+  await page.waitForTimeout(200);
+  r.kalite = await page.evaluate(() => ({ q: window.lens.quality, oran: window.lens.pixelRatio, secili: document.querySelector('#quality .on')?.dataset.v,
+    golgeOnbellek: window.lens.renderer.shadowMap.autoUpdate === false }));
   await page.reload();
   await page.waitForFunction(() => window.lens && window.lens.defs.size >= 5, null, { timeout: 20000 });
   r.temaHatirlandi = await page.evaluate(() => document.documentElement.dataset.t);
-  await page.evaluate(() => { localStorage.removeItem('lens.tema'); });
+  r.kaliteHatirlandi = await page.evaluate(() => window.lens.quality);
+  await page.evaluate(() => { localStorage.removeItem('lens.tema'); localStorage.removeItem('lens.kalite'); });
   const p = r.paneller;
   const ok = errs.length === 0 && r.cubuk[1] === 14 && r.acikBaslangic.length === 0 && r.ikonlar.every((i) => i.yazi === '' && i.ipucu) &&
     r.ipucuGorunur === '"Sahne"' && r.temaVarsayilan === 'koyu' && r.temaAcik.t === 'acik' && /251, 249, 246/.test(r.temaAcik.bg) && r.temaHatirlandi === 'acik' &&
+    r.kalite.q === 'akici' && r.kalite.oran === 1 && r.kalite.secili === 'akici' && r.kalite.golgeOnbellek && r.kaliteHatirlandi === 'akici' &&
     Object.entries(p).every(([m, v]) => v.sagAlt && v.acik.length === 1 && v.acik[0] === `mod-${m}`) && r.ikinciBasinKapanir &&
     r.sahneler.list[0] === NAME && /^Lens sahne \d+$/.test(r.sahneler.list[1]) && r.sahneler.secili === r.sahneler.list[1] && r.sahneGecis === NAME &&
     r.zeminKapali && r.yardimcilarAcik && r.yagmurGizli && r.uzunListe.satirYuksekligi >= 28 && r.uzunListe.yaziKesilmiyor && r.uzunListe.kayar &&
