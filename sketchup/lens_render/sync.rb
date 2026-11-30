@@ -27,6 +27,9 @@ module LensRender
     STYLE_POLL_S = 0.5            # SketchUp stil renkleri (gökyüzü/zemin) denetim aralığı
     VIEWER_POLL_S = 1.0           # görüntüleyici dosyaları değişti mi (yeni sürüm kuruldu)
     VIEWER_DIR = File.join(__dir__, 'viewer')
+    TAGS_POLL_S = 0.5             # etiket görünürlüğü denetimi (sahne geçişi olay göndermeyebilir)
+    PAGE_RECHECK_S = [1.2, 3.0]   # sahne geçişinden sonra gizli nesneleri yeniden denetleme anları
+    VIS_SCAN_BUDGET_S = 0.006     # gizlilik taramasına adım başına ayrılan süre
 
     attr_reader :model, :stats
 
@@ -52,6 +55,11 @@ module LensRender
       @viewer_sig = nil     # görüntüleyici dosyalarının imzası (ad, boyut, değişme zamanı)
       @viewer_seen = nil    # son denetimde görülen imza (yazma bitti mi)
       @viewer_next = 0.0
+      @tags_sig = nil       # son gönderilen etiket görünürlüğü
+      @tags_next = 0.0
+      @sel_seen = :none     # son görülen seçili sahne
+      @page_rechecks = []   # sahne geçişinden sonra gizlilik taraması zamanları
+      @vis_scan = nil       # sürmekte olan gizlilik taraması: [örnek kimlikleri, sıra]
       @resync_all = false
       @attached = []        # [entities, observer] çiftleri
       @observed = {}        # entities.object_id => true
@@ -71,6 +79,7 @@ module LensRender
 
       @server.on_open { |c| start_initial_sync(c) }
       @server.on_message { |c, text| handle_client_message(c, text) }
+      QuitWatcher.install
     end
 
     def log(msg)
@@ -108,30 +117,44 @@ module LensRender
       model.pages.add_observer(@pages_observer) if model.respond_to?(:pages)
       @scenes_sig = nil
       @style_sig = nil
+      @tags_sig = nil
+      @sel_seen = model.respond_to?(:pages) ? model.pages.selected_page&.name&.to_s : nil
+      @page_rechecks = []
+      @vis_scan = nil
       @env_json = read_env
       model.active_view.add_observer(@view_observer) if model.respond_to?(:active_view) && model.active_view
       log("modele bağlanıldı: #{model_title}")
       @server.websocket_clients.each { |c| start_initial_sync(c) }
     end
 
-    def detach
+    # release_only: model siliniyor ya da SketchUp kapanıyor. Silinmekte olan
+    # modelin nesnelerine dokunulmaz (gözlemciler modelle birlikte gider);
+    # yalnız Lens'in tuttuğu başvurular bırakılır. (Testçi: kapanış çökmeleri
+    # 'File New' sırasında, SketchUp içinde aynı adreste.)
+    def detach(release_only: false)
       return unless @model
-      @attached.each do |ents, obs|
-        begin
-          ents.remove_observer(obs)
-        rescue StandardError
-          nil
+      unless release_only
+        @attached.each do |ents, obs|
+          begin
+            ents.remove_observer(obs)
+          rescue StandardError
+            nil
+          end
         end
+        safe { @model.definitions.remove_observer(@definitions_observer) }
+        safe { @model.materials.remove_observer(@materials_observer) }
+        safe { @model.layers.remove_observer(@layers_observer) }
+        safe { @model.remove_observer(@model_observer) }
+        safe { @model.shadow_info.remove_observer(@shadow_observer) }
+        safe { @model.pages.remove_observer(@pages_observer) }
+        safe { @model.active_view.remove_observer(@view_observer) }
       end
       @attached.clear
       @observed.clear
-      safe { @model.definitions.remove_observer(@definitions_observer) }
-      safe { @model.materials.remove_observer(@materials_observer) }
-      safe { @model.layers.remove_observer(@layers_observer) }
-      safe { @model.remove_observer(@model_observer) }
-      safe { @model.shadow_info.remove_observer(@shadow_observer) }
-      safe { @model.pages.remove_observer(@pages_observer) }
-      safe { @model.active_view.remove_observer(@view_observer) }
+      @def_index.clear
+      @xf_cache.clear
+      @vis_scan = nil
+      @page_rechecks = []
       @model = nil
       @job = nil
       @job_queue.clear
@@ -158,7 +181,29 @@ module LensRender
     end
 
     def model_closed(model)
-      detach if model.equal?(@model)
+      detach(release_only: true) if model.equal?(@model)
+    end
+
+    # Kapanmış modele bağlı kalındıysa (Testçi: model kapandıktan sonra her 2 sn'de
+    # 'selected_page for nil' hatası) bırak; SketchUp'ta açık bir model varsa ona geç.
+    def model_alive?
+      return false unless @model
+      return false if @model.respond_to?(:valid?) && !@model.valid?
+      return false if @model.respond_to?(:pages) && @model.pages.nil?
+      !(@model.respond_to?(:rendering_options) && @model.rendering_options.nil?)
+    rescue StandardError
+      false
+    end
+
+    def ensure_model
+      return true if model_alive?
+      detach(release_only: true) if @model
+      am = Sketchup.respond_to?(:active_model) ? Sketchup.active_model : nil
+      return false if am.nil? || (am.respond_to?(:valid?) && !am.valid?)
+      attach(am)
+      true
+    rescue StandardError
+      false
     end
 
     # ------------------------------------------------------------------
@@ -393,6 +438,8 @@ module LensRender
       page = @model.pages.find { |pg| pg.name == name }
       return unless page
       @model.pages.selected_page = page # SketchUp sahne geçişini yapar; kamera izlenir
+      @sel_seen = page.name.to_s
+      page_changed
       scenes_changed
     end
 
@@ -412,8 +459,9 @@ module LensRender
 
     def tick(budget_s = 0.020)
       @server.poll(0.006)
+      return unless ensure_model
       refresh_context
-      return unless @model && !@server.websocket_clients.empty?
+      return if @server.websocket_clients.empty?
 
       deadline = now + budget_s
 
@@ -424,9 +472,11 @@ module LensRender
       end
 
       flush_materials
-      flush_tags
       flush_sun
       flush_scenes
+      flush_page_recheck
+      step_visibility_scan
+      flush_tags
       flush_style
       flush_viewer_files
       flush_dirty_defs
@@ -509,10 +559,71 @@ module LensRender
 
     # Etiket görünürlüğü yalnızca küçük bir harita olarak gider; geometri
     # yeniden gönderilmez.
+    # SketchUp sahne geçişinde etiketleri değiştirirken etiket olayı
+    # göndermeyebiliyor (Testçi, Hürriyet: l803 önceki sahnede gizli kaldı);
+    # bu yüzden arada bir de karşılaştırılır. Değişmediyse gönderilmez.
     def flush_tags
-      return unless @tags_dirty
+      t = now
+      return unless @tags_dirty || t >= @tags_next
+      @tags_next = t + TAGS_POLL_S
       @tags_dirty = false
-      broadcast(SceneExporter.tags_message(@model))
+      msg = SceneExporter.tags_message(@model)
+      return if msg[:items] == @tags_sig
+      @tags_sig = msg[:items]
+      broadcast(msg)
+    end
+
+    # Başka sahneye geçildi (SketchUp'ta sekmeyle ya da Lens'ten). Sahne
+    # etiketleri ve gizli nesneleri değiştirir ama bunlar için olay gelmeyebilir
+    # (Hürriyet '1.Kat': SketchUp 12 örneği gizliyor, Lens hepsini gösteriyordu).
+    # Etiketler hemen, bilinen örneklerin gizliliği hemen ve geçiş animasyonu
+    # sürerken/bittikten sonra yeniden denetlenir.
+    def page_changed
+      @tags_dirty = true
+      t = now
+      @page_rechecks = PAGE_RECHECK_S.map { |d| t + d }
+      start_visibility_scan
+    end
+
+    def flush_page_recheck
+      return if @page_rechecks.empty? || now < @page_rechecks.first
+      @page_rechecks.shift
+      @tags_dirty = true
+      start_visibility_scan
+    end
+
+    # Gizlilik taraması: yalnızca hidden? okunur, matris hesaplanmaz. Büyük
+    # modelde (on binlerce örnek) SketchUp'ı kilitlememek için adımlara bölünür.
+    def start_visibility_scan
+      @vis_scan = [@xf_cache.keys, 0]
+    end
+
+    def step_visibility_scan(budget_s = VIS_SCAN_BUDGET_S)
+      return unless @vis_scan
+      ids, i = @vis_scan
+      deadline = now + budget_s
+      n = ids.length
+      while i < n
+        check_instance_hidden(ids[i])
+        i += 1
+        break if (i & 255).zero? && now > deadline
+      end
+      if i >= n
+        @vis_scan = nil
+      else
+        @vis_scan[1] = i
+      end
+    end
+
+    def check_instance_hidden(id)
+      entry = @xf_cache[id]
+      return unless entry
+      inst = entry[2]
+      return if inst.nil? || (inst.respond_to?(:valid?) && !inst.valid?)
+      return if SceneExporter.hidden?(inst) == entry[1][2]
+      parent = inst.parent
+      owner = parent.is_a?(Sketchup::ComponentDefinition) ? SceneExporter.def_id(parent) : SceneExporter::ROOT_ID
+      mark_def_dirty(owner)
     end
 
     # Değişen tanımları, onu daha önce almış her istemcinin öncelikli
@@ -548,6 +659,10 @@ module LensRender
       @scenes_next = t + SCENES_POLL_S
       msg = scenes_message
       return unless msg
+      if msg[:selected] != @sel_seen
+        @sel_seen = msg[:selected]
+        page_changed
+      end
       sig = [msg[:list].map { |x| [x[:name], x[:cam]] }, msg[:selected]]
       return if sig == @scenes_sig
       @scenes_sig = sig
@@ -890,6 +1005,47 @@ module LensRender
 
     %i[onLayerFolderAdded onLayerFolderChanged onLayerFolderRemoved].each do |name|
       define_method(name) { |*_args| guard { @sync.tags_changed } }
+    end
+  end
+
+  # SketchUp kapanırken Lens kendini önce durdurur: zamanlayıcı, gözlemciler ve
+  # sunucu, modeller silinmeden kapanır (Özcan: Lens açıkken kapatılan üç
+  # SketchUp'tan ikisi BugSplat verdi). AppObserver listesi değiştirilmez.
+  class QuitWatcher < Sketchup::AppObserver
+    def self.install
+      return if @installed || !Sketchup.respond_to?(:add_observer)
+      Sketchup.add_observer(new)
+      @installed = true
+    end
+
+    def onQuit
+      LensRender.quit_cleanup
+    rescue StandardError
+      nil
+    end
+  end
+
+  def self.quit_cleanup
+    timer = instance_variable_get(:@timer)
+    UI.stop_timer(timer) if timer
+    instance_variable_set(:@timer, nil)
+    sync = instance_variable_get(:@sync)
+    begin
+      sync&.detach(release_only: true)
+    rescue StandardError
+      nil
+    end
+    server = instance_variable_get(:@server)
+    begin
+      server&.stop
+    rescue StandardError
+      nil
+    end
+    dialog = instance_variable_get(:@dialog)
+    begin
+      dialog.close if dialog.respond_to?(:visible?) && dialog.visible?
+    rescue StandardError
+      nil
     end
   end
 end

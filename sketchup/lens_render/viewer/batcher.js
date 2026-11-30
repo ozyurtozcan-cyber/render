@@ -313,6 +313,8 @@ export function createBatcher({ scene, world }) {
     get enabled() { return enabled; },
     get mode() { return mode; },
     get active() { return enabled && !dirty && !!group; },
+    /** Yeniden kurulum bekliyor (bu arada eski topluluk ya da ağaç çiziliyor). */
+    get pending() { return enabled && dirty; },
     get buildMs() { return buildMs; },
     get builds() { return builds; },
     get drawables() { return group ? group.children.length : 0; },

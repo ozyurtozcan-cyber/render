@@ -521,4 +521,53 @@ class SyncTest < Minitest::Test
     assert_equal 64, @model.pages.first.name.size
     assert_equal before, @model.active_view.camera.eye.x
   end
+  # SketchUp sahne geçişinde etiket/gizleme değişiklikleri için olay göndermeyebilir
+  # (Özcan: "tam proje" sahnesinde Lens hâlâ bodrumu gösteriyordu).
+  def test_scene_switch_updates_tags_and_hidden_objects_without_events
+    upper = @model.layers.add('Üst katlar')
+    @scene[:cube].layer = upper
+    @model.pages.add('Bodrum')
+    @model.pages.add('Tam proje')
+    @model.pages.selected_page = @model.pages.find { |p| p.name == 'Bodrum' }
+    upper.visible = false # olay yok
+    @sync.instance_variable_set(:@scenes_next, 0.0)
+    @sync.instance_variable_set(:@tags_next, 0.0)
+    @sync.tick
+    @server.take
+    # SketchUp'ta "Tam proje" sekmesine tıklandı: etiket açılır, sandalye gizlenir; hiçbir olay gelmez.
+    @model.pages.instance_variable_set(:@selected_page, @model.pages.find { |p| p.name == 'Tam proje' })
+    upper.visible = true
+    chair = @model.entities.find { |e| e.is_a?(Sketchup::ComponentInstance) && !e.equal?(@scene[:cube]) && e.definition.name.include?('Sandalye') }
+    chair ||= @model.entities.find { |e| e.is_a?(Sketchup::ComponentInstance) && !e.equal?(@scene[:cube]) }
+    chair.hidden = true
+    @sync.instance_variable_set(:@scenes_next, 0.0)
+    10.times { @sync.tick }
+    out = @server.take
+    tags = out.select { |m| m['t'] == 'tags' }.last
+    refute_nil tags, 'etiket görünürlüğü yeniden gitmeli'
+    assert_equal true, tags['items']["l#{upper.entityID}"]
+    root = out.select { |m| m['t'] == 'def' && m['id'] == 'root' }.last
+    refute_nil root, 'gizlenen nesne için kök yeniden gitmeli'
+    refute(root['children'].any? { |c| c['id'] == "i#{chair.entityID}" }, 'gizli sandalye çizilmez')
+    # Olay olmadan etiket değişimi de yoklamayla yakalanır.
+    upper.visible = false
+    @sync.instance_variable_set(:@tags_next, 0.0)
+    @sync.tick
+    tags = @server.take.select { |m| m['t'] == 'tags' }.last
+    assert_equal false, tags['items']["l#{upper.entityID}"]
+    @sync.tick
+    assert_empty(@server.take.select { |m| m['t'] == 'tags' }, 'değişmeyen etiketler yeniden gitmez')
+  end
+  # Testçi: model kapandıktan sonra Lens her adımda 'selected_page for nil' hatası
+  # veriyordu. Kapanmış modelin nesnelerine dokunulmaz, adım sessizce geçer.
+  def test_closed_model_is_released_without_errors
+    @model.instance_variable_set(:@pages, nil)
+    @model.instance_variable_set(:@rendering_options, nil)
+    Sketchup.fake_model = nil if Sketchup.respond_to?(:fake_model=)
+    5.times { @sync.tick }
+    assert_nil @sync.model
+    @sync.model_closed(@model)
+    @sync.tick
+    assert_nil @sync.model
+  end
 end

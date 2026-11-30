@@ -472,6 +472,9 @@ vLensN = normalize(mat3(modelMatrix) * objectNormal);
           float dd = diffuseColor.r == m ? reflectedLight.directDiffuse.r : (diffuseColor.g == m ? reflectedLight.directDiffuse.g : reflectedLight.directDiffuse.b);
           float x = m > 1e-5 ? clamp(dd / (m * RECIPROCAL_PI * uLensSUKey), 0.0, 1.0) : 0.0;
           float sh = min(1.0, uLensSUDark + uLensSULight * x);
+          // Ters dönmüş (arka yüzü görünen) yüz SketchUp'ta ışıktan bağımsız, tam parlak
+          // görünür (Testçi, Hürriyet podyum arka yüzü: SketchUp 162,183,198, Lens %45 koyu).
+          if (!gl_FrontFacing) sh = 1.0;
           reflectedLight.directDiffuse = diffuseColor.rgb * pow(sh, 2.2);
           reflectedLight.indirectDiffuse = vec3(0.0);
         }
@@ -492,7 +495,7 @@ vLensN = normalize(mat3(modelMatrix) * objectNormal);
 /** Bir MeshStandardMaterial'ı ıslaklık/kar için hazırlar. */
 export function patchMaterial(m) {
   m.onBeforeCompile = patchShader;
-  m.customProgramCacheKey = () => 'lens-yuzey-2';
+  m.customProgramCacheKey = () => 'lens-yuzey-3';
   return m;
 }
 

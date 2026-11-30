@@ -295,7 +295,12 @@ function removeDef(id) {
 }
 
 function applyTags(items) {
-  for (const [id, v] of Object.entries(items)) tagVisible.set(id, v);
+  let changed = false;
+  for (const [id, v] of Object.entries(items)) {
+    if (tagVisible.get(id) !== v) changed = true;
+    tagVisible.set(id, v);
+  }
+  if (!changed) return; // aynı görünürlük: hızlı çizim yeniden kurulmasın
   world.traverse((o) => {
     const t = o.userData.tag;
     if (t) o.visible = tagVisible.get(t) !== false;
@@ -904,6 +909,7 @@ function connect() {
   ws.onopen = () => setStatus('ok', 'SketchUp’a bağlı');
   ws.onmessage = (ev) => {
     const t0 = performance.now();
+    wake();
     try {
       if (typeof ev.data !== 'string') {
         const { header, body } = decodeBinary(ev.data);
@@ -976,6 +982,31 @@ const gpuTimer = {
   get avg() { return this.n ? Math.round((this.sum / this.n) * 10) / 10 : null; },
 };
 
+// Boşta seyrek çizim (Özcan: üç Lens açıkken işlemci %85-90). Kamera, SketchUp'tan gelen
+// mesaj, fare/klavye, yağmur/kar ya da bekleyen kurulum yoksa 1,5 sn sonra saniyede
+// 10 kare çizilir; en küçük hareketle hemen tam hıza döner. Hız testinde hep tam hız.
+const IDLE_AFTER_MS = 1500;
+const IDLE_FRAME_MS = 100;
+let activeAt = performance.now();
+let idleDrawAt = 0;
+function wake() { activeAt = performance.now(); }
+for (const ev of ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'keydown', 'keyup', 'resize']) {
+  window.addEventListener(ev, wake, { passive: true, capture: true });
+}
+const lastView = new Float64Array(24);
+function viewMoved() {
+  const a = camera.position, q = camera.quaternion, pm = camera.projectionMatrix.elements;
+  const v = [a.x, a.y, a.z, q.x, q.y, q.z, q.w, camera === orthoCamera ? 1 : 2];
+  let moved = false;
+  for (let i = 0; i < 8; i++) if (lastView[i] !== v[i]) { lastView[i] = v[i]; moved = true; }
+  for (let i = 0; i < 16; i++) if (lastView[8 + i] !== pm[i]) { lastView[8 + i] = pm[i]; moved = true; }
+  return moved;
+}
+function sceneBusy() {
+  return perf.on || nav.orbiting || batch.pending || thumbQueue.length > 0 || env.envDirty ||
+    env.rain.visible || env.snow.visible;
+}
+
 function frame(now) {
   requestAnimationFrame(frame);
   const t0 = performance.now();
@@ -983,6 +1014,14 @@ function frame(now) {
   if (perf.on) perf.tick(now);
   if (perf.mode === 'bos') { frames++; hitch.prev = 0; return; }
   controls.update();
+  if (viewMoved() || sceneBusy()) activeAt = now;
+  const idle = now - activeAt > IDLE_AFTER_MS;
+  if (idle) {
+    // FPS yazısı son etkin değerde kalır; takılma kaydına boşta kareler girmez.
+    fpsAt = now; frames = 0; hitch.prev = 0;
+    if (now - idleDrawAt < IDLE_FRAME_MS) { lastFrame = now; return; }
+    idleDrawAt = now;
+  }
   if (axes.visible) scaleDashes(axes, camera.position.length());
   env.update(Math.min(0.1, (now - lastFrame) / 1000), camera, viewport.h);
   north.update();
@@ -996,7 +1035,9 @@ function frame(now) {
   // Bekleyen sahne küçük resmi: ana görüntüden hemen önce, aynı karede.
   const builds = batch.builds;
   let thumb = false;
-  if (thumbQueue.length && !nav.orbiting && world.children.length) {
+  // Hızlı çizim yeniden kurulurken eski (yarım) topluluk çizilir: küçük resim kurulum bitince
+  // (Hürriyet'te kartlar boş kalıyordu).
+  if (thumbQueue.length && !nav.orbiting && world.children.length && !batch.pending) {
     renderThumb(thumbQueue.shift());
     if (!thumbQueue.length) stage.refreshThumbs();
     thumb = true;
@@ -1025,7 +1066,7 @@ function frame(now) {
   batch.after(hid);
   const js = performance.now() - t0;
   if (perf.on) perf.cpu(js, r1 - r0, tree, shadowStat.ms, batch.stats.topluMs, wait);
-  if (perf.on) hitch.prev = 0; else hitch.note(now, js, r1 - r0, batch.builds !== builds, thumb);
+  if (perf.on || idle) hitch.prev = 0; else hitch.note(now, js, r1 - r0, batch.builds !== builds, thumb);
   frames++;
   if (now - fpsAt > 1000) {
     const fps = (frames * 1000) / (now - fpsAt);
