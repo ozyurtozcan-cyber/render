@@ -104,7 +104,8 @@ world.userData = { defId: 'root', inheritMat: null };
 scene.add(world);
 // Hızlı çizim (deneme): aynı malzemeli parçalar tek çizimde (batcher.js).
 const batch = createBatcher({ scene, world });
-const FAST_KEY = 'lens.hizli';
+// v2 (0.4.29): varsayılan açık. Özcan'ın modelinde 2 fps -> 15 fps (uzaktan hız testi, 30.11).
+const FAST_KEY = 'lens.hizli.v2';
 
 // ---------------------------------------------------------------------------
 // Durum
@@ -523,10 +524,10 @@ $('c-shadows').addEventListener('change', (e) => {
 $('c-ground').addEventListener('change', (e) => { ground.visible = e.target.checked; });
 $('b-fit').addEventListener('click', () => { setFollow(false); fitView(); });
 $('b-resync').addEventListener('click', () => send({ t: 'resync' }));
-// Ayarlar > Görüntü kalitesi > Hızlı çizim (deneme); varsayılan kapalı.
+// Ayarlar > Görüntü kalitesi > Hızlı çizim; varsayılan açık.
 {
-  let on = false;
-  try { on = localStorage.getItem(FAST_KEY) === '1'; } catch (e) { /* yok say */ }
+  let on = true;
+  try { on = localStorage.getItem(FAST_KEY) !== '0'; } catch (e) { /* yok say */ }
   $('c-fast').checked = on;
   batch.setEnabled(on);
   $('c-fast').addEventListener('change', (e) => {
@@ -1001,14 +1002,16 @@ const PERF_PHASES = [
   { id: 'golge', ad: 'Gölge haritası her karede yenilenmezse' },
   { id: 'cam', ad: 'Buzlu cam (blur) kapalıyken' },
   { id: 'yarim', ad: 'Çözünürlük %50 iken' },
+  { id: 'hizliKapali', ad: 'Hızlı çizim kapalıyken' },
   { id: 'hizli', ad: 'Hızlı çizim açıkken' },
+  { id: 'hizliTum', ad: 'Hızlı çizim, ayıklamasız' },
   { id: 'normal2', ad: 'Normal (tekrar)' },
 ];
 const perf = {
   on: false, mode: null, i: 0, start: 0, n: 0, sum: 0, worst: 0, last: 0, res: [],
   run() {
     if (this.on) return;
-    Object.assign(this, { on: true, i: -1, res: [], restarts: 0 });
+    Object.assign(this, { on: true, i: -1, res: [], restarts: 0, fastWas: batch.enabled });
     $('perf-run').disabled = true;
     this.next(performance.now());
   },
@@ -1017,8 +1020,10 @@ const perf = {
     renderer.shadowMap.needsUpdate = true;
     document.body.classList.toggle('perf-nocam', id === 'cam');
     renderer.setPixelRatio(id === 'yarim' ? pixelRatio * 0.5 : pixelRatio);
-    if (id === 'hizli') { this.fastWas = batch.enabled; batch.setEnabled(true); }
-    else if (this.mode === 'hizli') batch.setEnabled(this.fastWas);
+    // Hızlı çizim: kapalı aşamada kapalı, hizli/hizliTum'da açık, öbürlerinde kullanıcının ayarı.
+    const want = id === 'hizliKapali' ? false : (id === 'hizli' || id === 'hizliTum') ? true : this.fastWas;
+    if (batch.enabled !== want) batch.setEnabled(want);
+    batch.setCulling(id !== 'hizliTum');
     renderer.setSize(viewport.w, viewport.h, false);
     this.mode = id;
   },
@@ -1031,7 +1036,7 @@ const perf = {
   },
   tick(now) {
     // Hızlı çizim kurulurken geçen süre ölçüme girmesin.
-    if (this.mode === 'hizli' && !batch.active) { this.start = now; this.last = 0; return; }
+    if (batch.enabled && !batch.active) { this.start = now; this.last = 0; return; }
     // Pencere arkada kalıp çizim durduysa (kare gelmedi) bu aşamayı baştan say; en çok 3 kez.
     if (this.last && now - this.last > 1500 && (this.restarts = (this.restarts || 0) + 1) <= 3) {
       Object.assign(this, { start: now, n: 0, sum: 0, worst: 0, last: 0 });
@@ -1045,7 +1050,7 @@ const perf = {
     if (t > 3000) {
       const p = PERF_PHASES[this.i];
       this.res.push({ id: p.id, ad: p.ad, fps: this.n ? Math.round((1000 * this.n) / this.sum) : 0, enUzunMs: Math.round(this.worst * 10) / 10,
-        cizim: renderer.info.render.calls, ...(p.id === 'hizli' ? { kurulumMs: batch.buildMs } : {}) });
+        cizim: renderer.info.render.calls, ...(p.id.startsWith('hizli') && p.id !== 'hizliKapali' ? { kurulumMs: batch.buildMs } : {}) });
       this.next(now);
     }
   },

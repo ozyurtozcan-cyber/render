@@ -21,6 +21,7 @@ export function createBatcher({ scene, world }) {
   let lastChange = 0;
   let group = null;
   let buildMs = 0;
+  let culling = true; // kopya başına görüş alanı ayıklaması (CPU) — kapalıysa GPU hepsini çizer
   const slot = new Map(); // Mesh -> [BatchedMesh, instanceId]
 
   function clear() {
@@ -61,6 +62,7 @@ export function createBatcher({ scene, world }) {
       bm.receiveShadow = true;
       bm.sortObjects = !!mat.transparent;
       bm.matrixAutoUpdate = false;
+      bm.perObjectFrustumCulled = culling;
       for (const g of geos.keys()) geos.set(g, bm.addGeometry(g));
       for (const m of list) {
         const id = bm.addInstance(geos.get(m.geometry));
@@ -105,6 +107,10 @@ export function createBatcher({ scene, world }) {
       clear();
       dirty = true;
       lastChange = 0;
+    },
+    setCulling(v) {
+      culling = !!v;
+      if (group) for (const b of group.children) b.perObjectFrustumCulled = culling;
     },
     get enabled() { return enabled; },
     get active() { return enabled && !dirty && !!group; },
