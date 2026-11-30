@@ -1,6 +1,6 @@
 // Lens - görünüm paneli (Özcan'ın çizimi): sol altta, sahne kartlarının üstünde.
 // 3x3 düğme: köşeler o köşeden izometrik, kenar okları o yandan bakış
-// (üst ok arka, alt ok ön, sol ok sol, sağ ok sağ; plan görünümündeki yerleriyle
+// (üst düğme arka, alt ön, sol sol, sağ sağ; oklar bakış yönünü, yani küpe doğru içeri gösterir; plan görünümündeki yerleriyle
 // aynı), orta kare üstten plan. Başlıkta solda yeşil + (o anki bakışı SketchUp'a
 // sahne olarak ekler), ortada "Sahne" yazısı, sağda kapat (×): bölümü kapatır, Sahne düğmesi geri gelir.
 
@@ -25,13 +25,13 @@ const square = '<svg viewBox="0 0 24 24" class="vp-i"><rect x="6" y="6" width="1
 // (0 ön-sağ, 1 arka-sağ, 2 arka-sol, 3 ön-sol).
 export const PAD = [
   { id: 'izo-as', view: 'izo', corner: 2, tip: 'İzo arka sol', icon: cube('A') },
-  { id: 'arka', view: 'arka', tip: 'Arka', icon: arrow(0) },
+  { id: 'arka', view: 'arka', tip: 'Arka', icon: arrow(180) },
   { id: 'izo-ar', view: 'izo', corner: 1, tip: 'İzo arka sağ', icon: cube('B') },
-  { id: 'sol', view: 'sol', tip: 'Sol', icon: arrow(-90) },
+  { id: 'sol', view: 'sol', tip: 'Sol', icon: arrow(90) },
   { id: 'ust', view: 'ust', tip: 'Üst (plan)', icon: square },
-  { id: 'sag', view: 'sag', tip: 'Sağ', icon: arrow(90) },
+  { id: 'sag', view: 'sag', tip: 'Sağ', icon: arrow(-90) },
   { id: 'izo-os', view: 'izo', corner: 3, tip: 'İzo ön sol', icon: cube('D') },
-  { id: 'on', view: 'on', tip: 'Ön', icon: arrow(180) },
+  { id: 'on', view: 'on', tip: 'Ön', icon: arrow(0) },
   { id: 'izo-or', view: 'izo', corner: 0, tip: 'İzo ön sağ', icon: cube('C') },
 ];
 
