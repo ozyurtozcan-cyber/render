@@ -606,7 +606,7 @@ function renderThumb(job) {
   ground.position.y = gy;
 }
 const stage = initSceneStage($('stage'), { scenes, getThumb: (n) => thumbs.get(n)?.url, requestThumbs,
-  reserve: () => { const v = $('vpad'); return (v.classList.contains('hidden') ? 0 : v.offsetHeight + 18) + $('b-sahne').offsetHeight + 14; } });
+  reserve: () => { const v = $('vpad'); return (v.classList.contains('hidden') ? 0 : v.offsetHeight + 12) + $('b-sahne').offsetHeight + 12; } });
 
 // Sol alttaki Sahne düğmesi: üstünde görünüm paneli, sahne kartları ve "Sahne ekle" açılır/kapanır.
 const DOCK_KEY = 'lens.sahneSol';

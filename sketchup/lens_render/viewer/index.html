@@ -241,11 +241,12 @@
     .mini-pop .strip { margin-top: 10px; }
     /* Sol alt (tasarım F): Sahne düğmesinin üstünde görünüm paneli, etkin sahne kartı,
        öbür sahnelerin ad listesi ve "Sahne ekle"; hepsi sahne kartlarıyla aynı açıda. */
-    /* Görünüm paneli, etkin kart, ad listesi ve Sahne düğmesi tek düzlemde ve kenarları paralel: açı (eğim) yalnız bu kapsayıcıda. */
-    #dock { position: fixed; z-index: 9; left: 22px; bottom: 18px; width: 250px; display: flex; flex-direction: column; align-items: flex-start; gap: 14px;
-      pointer-events: none; --sbg: rgba(30,29,33,.93); transform: perspective(1000px) rotateY(21deg); transform-origin: left center; }
+    /* Görünüm paneli, etkin kart, ad listesi ve Sahne düğmesi tek düzlemde; üst ve alt kenarlar aynı açıda (5°, sağa doğru yükselir),
+       bloklar arası boşluklar eşit (--gap). Açı yalnız bu kapsayıcıda. */
+    #dock { --gap: 12px; position: fixed; z-index: 9; left: 22px; bottom: 18px; width: 250px; display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap);
+      pointer-events: none; --sbg: rgba(30,29,33,.93); transform: skewY(-5deg); transform-origin: left bottom; }
     [data-t=acik] #dock { --sbg: rgba(251,249,246,.95); }
-    #dock-body { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; }
+    #dock-body { display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap); }
     #dock-body.hidden { display: none; }
     #b-sahne { display: flex; align-items: center; gap: 8px; height: 42px; padding: 0 12px 0 10px; border-radius: 14px; border: 1px solid var(--line); background: var(--sbg);
       color: var(--tx); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; box-shadow: 0 10px 24px rgba(0,0,0,.4); }
@@ -276,7 +277,7 @@
     #vpad .vp-i { width: 22px; height: 22px; display: block; }
     #vpad .vp-head .vp-i { width: 14px; height: 14px; }
     #stage { position: relative; width: 180px; }
-    #stage .stage-card { position: relative; width: 180px; height: 130px; box-sizing: border-box; border-radius: 12px; overflow: hidden; background: var(--sbg); border: 1px solid var(--line);
+    #stage .stage-card { position: relative; margin-top: 2px; width: 180px; height: 130px; box-sizing: border-box; border-radius: 12px; overflow: hidden; background: var(--sbg); border: 1px solid var(--line);
       box-shadow: 0 0 0 2px var(--acc), 0 14px 30px rgba(0,0,0,.45); }
     #stage .stage-card.none { box-shadow: 0 10px 24px rgba(0,0,0,.4); }
     #stage .stage-card img, #stage .stage-card .ph { display: block; width: 100%; height: 96px; object-fit: cover; }
@@ -286,7 +287,7 @@
     #stage .stage-card .nm i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--acc); }
     #stage .stage-card.none .nm i { background: var(--mut); opacity: .6; }
     #stage .stage-card .nm small { margin-left: auto; font-size: 10.5px; color: var(--mut); font-weight: 500; }
-    #stage .stage-list { width: 180px; box-sizing: border-box; margin-top: 8px; padding: 4px; border-radius: 12px; background: var(--sbg); border: 1px solid var(--line);
+    #stage .stage-list { width: 180px; box-sizing: border-box; margin-top: calc(var(--gap) + 2px); padding: 4px; border-radius: 12px; /* +2px: kartın turuncu halkası */ background: var(--sbg); border: 1px solid var(--line);
       box-shadow: 0 10px 24px rgba(0,0,0,.4); overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
     #stage .stage-list::-webkit-scrollbar { display: none; }
     #stage .stage-list:empty { display: none; }

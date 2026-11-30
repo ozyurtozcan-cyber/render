@@ -59,7 +59,7 @@ export function initSceneStage(root, { scenes, getThumb, requestThumbs, reserve 
   // Ad listesi sol alttan üst çubuğun (ve görünüm panelinin) altına kadar sığar;
   // sığmazsa tekerlekle kayar.
   function fit() {
-    const avail = window.innerHeight - TOP_GAP - 18 - reserve() - 26 - CARD_H - 10;
+    const avail = window.innerHeight - TOP_GAP - 18 - reserve() - 26 - CARD_H - 16;
     list.style.maxHeight = `${Math.max(64, avail)}px`;
   }
 
