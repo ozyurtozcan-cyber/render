@@ -855,6 +855,8 @@ let lastFrame = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
   if (now < resizingUntil) { fpsAt = now; frames = 0; lastFrame = now; return; }
+  if (perf.on) perf.tick(now);
+  if (perf.mode === 'bos') { frames++; return; }
   controls.update();
   if (axes.visible) scaleDashes(axes, camera.position.length());
   env.update(Math.min(0.1, (now - lastFrame) / 1000), camera, viewport.h);
@@ -889,7 +891,7 @@ function frame(now) {
 let slowSeconds = 0;
 let fastSeconds = 0;
 function adaptResolution(fps) {
-  if (document.hidden || !resPref.auto) return;
+  if (document.hidden || !resPref.auto || perf.on) return;
   slowSeconds = fps < 24 ? slowSeconds + 1 : 0;
   fastSeconds = fps > 50 ? fastSeconds + 1 : 0;
   let next = pixelRatio;
@@ -932,6 +934,79 @@ function setResolution(pct, auto) {
   a.addEventListener('change', () => setResolution(Number(r.value), a.checked));
 }
 showFps();
+
+// Hız testi (Ayarlar > Görüntü kalitesi): görüntüyü değiştirmeden darboğazı ölçer.
+// Her aşama 3 sn; ilk 0,7 sn ısınma sayılmaz. Sonuç ekranda ve SketchUp'a gider
+// (lens_render/hiz_testi.json). Test bitince her şey eski hâline döner.
+const PERF_PHASES = [
+  { id: 'normal', ad: 'Normal' },
+  { id: 'bos', ad: 'Çizim yok (pencerenin kare sınırı)' },
+  { id: 'golge', ad: 'Gölge haritası her karede yenilenmezse' },
+  { id: 'cam', ad: 'Buzlu cam (blur) kapalıyken' },
+  { id: 'yarim', ad: 'Çözünürlük %50 iken' },
+  { id: 'normal2', ad: 'Normal (tekrar)' },
+];
+const perf = {
+  on: false, mode: null, i: 0, start: 0, n: 0, sum: 0, worst: 0, last: 0, res: [],
+  run() {
+    if (this.on) return;
+    Object.assign(this, { on: true, i: -1, res: [] });
+    $('perf-run').disabled = true;
+    this.next(performance.now());
+  },
+  apply(id) {
+    renderer.shadowMap.autoUpdate = id !== 'golge';
+    renderer.shadowMap.needsUpdate = true;
+    document.body.classList.toggle('perf-nocam', id === 'cam');
+    renderer.setPixelRatio(id === 'yarim' ? pixelRatio * 0.5 : pixelRatio);
+    renderer.setSize(viewport.w, viewport.h, false);
+    this.mode = id;
+  },
+  next(now) {
+    this.i++;
+    if (this.i >= PERF_PHASES.length) return this.finish();
+    this.apply(PERF_PHASES[this.i].id);
+    Object.assign(this, { start: now, n: 0, sum: 0, worst: 0, last: 0 });
+    $('perf-run').textContent = `Ölçülüyor… ${(PERF_PHASES.length - this.i) * 3} sn`;
+  },
+  tick(now) {
+    const t = now - this.start;
+    if (t > 700) {
+      if (this.last) { const d = now - this.last; this.n++; this.sum += d; this.worst = Math.max(this.worst, d); }
+      this.last = now;
+    }
+    if (t > 3000) {
+      const p = PERF_PHASES[this.i];
+      this.res.push({ id: p.id, ad: p.ad, fps: this.n ? Math.round((1000 * this.n) / this.sum) : 0, enUzunMs: Math.round(this.worst * 10) / 10 });
+      this.next(now);
+    }
+  },
+  finish() {
+    this.apply(null);
+    this.on = false;
+    this.mode = null;
+    const btn = $('perf-run');
+    btn.disabled = false;
+    btn.textContent = 'Hız testi';
+    const gl = renderer.getContext();
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    const info = renderer.info.render;
+    const buf = renderer.getDrawingBufferSize(new THREE.Vector2());
+    const data = {
+      zaman: new Date().toISOString(),
+      ekranKarti: dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER),
+      tampon: [buf.x, buf.y], pencere: [viewport.w, viewport.h], dpr: window.devicePixelRatio, cozunurlukYuzde: Math.round((pixelRatio / BASE_PIXEL_RATIO) * 100),
+      cizimCagrisi: info.calls, ucgen: info.triangles, golgeHaritasi: sun.shadow.mapSize.x,
+      tarayici: navigator.userAgent, asamalar: this.res,
+    };
+    $('perf-out').innerHTML = this.res.map((r) => `<div class="row">${r.ad} <b>${r.fps} fps</b></div>`).join('')
+      + `<div class="row">Çizim çağrısı / üçgen <b>${info.calls} / ${info.triangles.toLocaleString('tr-TR')}</b></div>`
+      + `<div class="row">Ekran kartı <b title="${data.ekranKarti.replace(/"/g, '')}">${data.ekranKarti.replace(/^ANGLE \(|\)$/g, '')}</b></div>`;
+    send({ t: 'perf', data });
+    window.lens.lastPerf = data;
+  },
+};
+$('perf-run').addEventListener('click', () => perf.run());
 requestAnimationFrame(frame);
 
 // Test ve hata ayıklama için.

@@ -288,6 +288,14 @@ module LensRender
       d[:need_camera] = true
     end
 
+    # Hız testi sonucu eklenti klasörüne yazılır (lens_render/hiz_testi.json).
+    def save_perf(data)
+      return unless data.is_a?(Hash)
+      File.write(File.join(__dir__, 'hiz_testi.json'), JSON.pretty_generate(data))
+    rescue StandardError => e
+      log("hız testi kaydedilemedi: #{e.message}")
+    end
+
     def handle_client_message(client, text)
       msg = JSON.parse(text)
       case msg['t']
@@ -296,6 +304,7 @@ module LensRender
       when 'env' then save_env(client, msg['env'])
       when 'scene_go' then go_scene(msg['name'])
       when 'scene_add' then add_scene(msg['name'], msg['cam'])
+      when 'perf' then save_perf(msg['data'])
       end
     rescue JSON::ParserError
       nil

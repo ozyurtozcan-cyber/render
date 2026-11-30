@@ -55,6 +55,10 @@
       background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--sh); color: var(--tx); }
     /* 99 ile 100 fps arasında gidip gelirken yazı oynamasın: sayıya 3 basamak yer. */
     #s-fps .n { display: inline-block; min-width: 3ch; text-align: right; }
+    body.perf-nocam #bar, body.perf-nocam #corner, body.perf-nocam .mod, body.perf-nocam #vpad, body.perf-nocam #b-sahne,
+    body.perf-nocam #stage .stage-card, body.perf-nocam #stage .stage-list, body.perf-nocam #stage .stage-pv { backdrop-filter: none !important; }
+    #perf-run { width: 100%; margin: 6px 0 4px; }
+    #perf-out .row { font-size: 11.5px; margin: 3px 0; white-space: nowrap; }
     #corner .tb[data-tip]:hover::after { top: auto; bottom: calc(100% + 10px); left: auto; right: 0; transform: none; }
     #progress { position: absolute; left: 18px; right: 18px; bottom: 2px; height: 2px; border-radius: 2px; overflow: hidden; pointer-events: none; }
     #progress div { height: 100%; width: 0; background: var(--fill); transition: width .2s; }
@@ -382,6 +386,8 @@
         <div class="ctl"><span>Çözünürlük</span><input type="range" id="c-res" min="50" max="200" step="10" value="100"><b id="c-res-v">%100</b></div>
         <label class="chk"><input type="checkbox" id="c-res-auto" checked> FPS düşünce otomatik azalt</label>
         <div class="hint">%100 ekranın kendi çözünürlüğü. Üstü daha keskin görüntü verir ama FPS düşer; altı FPS'i artırır.</div>
+        <button id="perf-run" class="btn">Hız testi</button>
+        <div id="perf-out"></div>
       </div>
       <div class="sec">
         <h4><svg class="i s"><use href="#i-kam"/></svg>Kamera ve görünüm</h4>
