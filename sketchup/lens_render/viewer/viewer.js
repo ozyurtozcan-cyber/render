@@ -874,6 +874,7 @@ function connect() {
   ws.binaryType = 'arraybuffer';
   ws.onopen = () => setStatus('ok', 'SketchUp’a bağlı');
   ws.onmessage = (ev) => {
+    const t0 = performance.now();
     try {
       if (typeof ev.data !== 'string') {
         const { header, body } = decodeBinary(ev.data);
@@ -889,6 +890,8 @@ function connect() {
       handle(JSON.parse(ev.data));
     } catch (err) {
       console.error('Lens mesaj hatası', err);
+    } finally {
+      hitch.msg += performance.now() - t0;
     }
   };
   ws.onclose = () => {
@@ -906,11 +909,50 @@ let frames = 0;
 let fpsAt = performance.now();
 let lastFrame = performance.now();
 
+// Takılma kaydı: 50 ms'yi aşan kareler ve o karede ne olduğu (hız testi dosyasına girer).
+const hitch = {
+  msg: 0, prev: 0, list: [], count: 0, since: performance.now(),
+  note(now, js, render, built, thumb) {
+    const gap = this.prev ? now - this.prev : 0;
+    this.prev = now;
+    if (gap > 50 && !document.hidden) {
+      this.count++;
+      const r = (x) => Math.round(x * 10) / 10;
+      this.list.push({ sn: r((now - this.since) / 1000), ms: r(gap), js: r(js), cizim: r(render), mesaj: r(this.msg),
+        ...(built ? { kurulum: true } : {}), ...(thumb ? { kucukResim: true } : {}) });
+      if (this.list.length > 40) this.list.shift();
+    }
+    this.msg = 0;
+  },
+};
+// Ekran kartı süresi (destekleniyorsa), yalnız hız testinde.
+const gpuTimer = {
+  ext: null, q: null, sum: 0, n: 0,
+  begin(gl) {
+    if (this.ext === null) this.ext = gl.getExtension('EXT_disjoint_timer_query_webgl2') || false;
+    if (!this.ext) return false;
+    if (this.q) {
+      if (!gl.getQueryParameter(this.q, gl.QUERY_RESULT_AVAILABLE)) return false;
+      const ns = gl.getQueryParameter(this.q, gl.QUERY_RESULT);
+      if (!gl.getParameter(this.ext.GPU_DISJOINT_EXT)) { this.sum += ns / 1e6; this.n++; }
+      gl.deleteQuery(this.q);
+      this.q = null;
+    }
+    this.q = gl.createQuery();
+    gl.beginQuery(this.ext.TIME_ELAPSED_EXT, this.q);
+    return true;
+  },
+  end(gl) { gl.endQuery(this.ext.TIME_ELAPSED_EXT); },
+  reset() { this.sum = 0; this.n = 0; },
+  get avg() { return this.n ? Math.round((this.sum / this.n) * 10) / 10 : null; },
+};
+
 function frame(now) {
   requestAnimationFrame(frame);
-  if (now < resizingUntil) { fpsAt = now; frames = 0; lastFrame = now; return; }
+  const t0 = performance.now();
+  if (now < resizingUntil) { fpsAt = now; frames = 0; lastFrame = now; hitch.prev = 0; return; }
   if (perf.on) perf.tick(now);
-  if (perf.mode === 'bos') { frames++; return; }
+  if (perf.mode === 'bos') { frames++; hitch.prev = 0; return; }
   controls.update();
   if (axes.visible) scaleDashes(axes, camera.position.length());
   env.update(Math.min(0.1, (now - lastFrame) / 1000), camera, viewport.h);
@@ -923,13 +965,24 @@ function frame(now) {
     updateStats();
   }
   // Bekleyen sahne küçük resmi: ana görüntüden hemen önce, aynı karede.
+  const builds = batch.builds;
+  let thumb = false;
   if (thumbQueue.length && !nav.orbiting && world.children.length) {
     renderThumb(thumbQueue.shift());
     if (!thumbQueue.length) stage.refreshThumbs();
+    thumb = true;
   }
   const hid = batch.before();
+  const gl = perf.on ? renderer.getContext() : null;
+  const timing = gl && gpuTimer.begin(gl);
+  const r0 = performance.now();
   renderer.render(scene, camera);
+  const r1 = performance.now();
+  if (timing) gpuTimer.end(gl);
   batch.after(hid);
+  const js = performance.now() - t0;
+  if (perf.on) perf.cpu(js, r1 - r0);
+  if (perf.on) hitch.prev = 0; else hitch.note(now, js, r1 - r0, batch.builds !== builds, thumb);
   frames++;
   if (now - fpsAt > 1000) {
     const fps = (frames * 1000) / (now - fpsAt);
@@ -1003,8 +1056,8 @@ const PERF_PHASES = [
   { id: 'cam', ad: 'Buzlu cam (blur) kapalıyken' },
   { id: 'yarim', ad: 'Çözünürlük %50 iken' },
   { id: 'hizliKapali', ad: 'Hızlı çizim kapalıyken' },
-  { id: 'hizli', ad: 'Hızlı çizim açıkken' },
-  { id: 'hizliTum', ad: 'Hızlı çizim, ayıklamasız' },
+  { id: 'hizli', ad: 'Hızlı çizim açıkken (birleşik)' },
+  { id: 'hizliEski', ad: 'Hızlı çizim, eski yol (0.4.29)' },
   { id: 'normal2', ad: 'Normal (tekrar)' },
 ];
 const perf = {
@@ -1020,10 +1073,10 @@ const perf = {
     renderer.shadowMap.needsUpdate = true;
     document.body.classList.toggle('perf-nocam', id === 'cam');
     renderer.setPixelRatio(id === 'yarim' ? pixelRatio * 0.5 : pixelRatio);
-    // Hızlı çizim: kapalı aşamada kapalı, hizli/hizliTum'da açık, öbürlerinde kullanıcının ayarı.
-    const want = id === 'hizliKapali' ? false : (id === 'hizli' || id === 'hizliTum') ? true : this.fastWas;
+    // Hızlı çizim: kapalı aşamada kapalı, hizli/hizliEski'de açık, öbürlerinde kullanıcının ayarı.
+    const want = id === 'hizliKapali' ? false : (id === 'hizli' || id === 'hizliEski') ? true : this.fastWas;
+    batch.setMode(id === 'hizliEski' ? 'toplu' : 'birlesik');
     if (batch.enabled !== want) batch.setEnabled(want);
-    batch.setCulling(id !== 'hizliTum');
     renderer.setSize(viewport.w, viewport.h, false);
     this.mode = id;
   },
@@ -1031,26 +1084,37 @@ const perf = {
     this.i++;
     if (this.i >= PERF_PHASES.length) return this.finish();
     this.apply(PERF_PHASES[this.i].id);
-    Object.assign(this, { start: now, n: 0, sum: 0, worst: 0, last: 0 });
+    Object.assign(this, { start: now, n: 0, sum: 0, worst: 0, last: 0, js: 0, rend: 0, cn: 0 });
+    gpuTimer.reset();
     $('perf-run').textContent = `Ölçülüyor… ${(PERF_PHASES.length - this.i) * 3} sn`;
+  },
+  cpu(js, rend) {
+    if (!this.last) return;
+    this.js += js; this.rend += rend; this.cn++;
   },
   tick(now) {
     // Hızlı çizim kurulurken geçen süre ölçüme girmesin.
-    if (batch.enabled && !batch.active) { this.start = now; this.last = 0; return; }
+    if (batch.enabled && !batch.active) { this.start = now; this.last = 0; this.js = this.rend = this.cn = 0; gpuTimer.reset(); return; }
     // Pencere arkada kalıp çizim durduysa (kare gelmedi) bu aşamayı baştan say; en çok 3 kez.
     if (this.last && now - this.last > 1500 && (this.restarts = (this.restarts || 0) + 1) <= 3) {
-      Object.assign(this, { start: now, n: 0, sum: 0, worst: 0, last: 0 });
+      Object.assign(this, { start: now, n: 0, sum: 0, worst: 0, last: 0, js: 0, rend: 0, cn: 0 });
+      gpuTimer.reset();
       return;
     }
     const t = now - this.start;
     if (t > 700) {
       if (this.last) { const d = now - this.last; this.n++; this.sum += d; this.worst = Math.max(this.worst, d); }
       this.last = now;
-    }
+    } else if (t > 600) gpuTimer.reset();
     if (t > 3000) {
       const p = PERF_PHASES[this.i];
       this.res.push({ id: p.id, ad: p.ad, fps: this.n ? Math.round((1000 * this.n) / this.sum) : 0, enUzunMs: Math.round(this.worst * 10) / 10,
-        cizim: renderer.info.render.calls, ...(p.id.startsWith('hizli') && p.id !== 'hizliKapali' ? { kurulumMs: batch.buildMs } : {}) });
+        cizim: renderer.info.render.calls,
+        // Kare başına: JS süresi, bunun içinde çizim komutları, ekran kartı süresi (ms).
+        jsMs: this.cn ? Math.round((this.js / this.cn) * 10) / 10 : null,
+        cizimJsMs: this.cn ? Math.round((this.rend / this.cn) * 10) / 10 : null,
+        ekranKartiMs: gpuTimer.avg,
+        ...(batch.enabled ? { yol: batch.mode, parca: batch.drawables, kurulumMs: batch.buildMs } : {}) });
       this.next(now);
     }
   },
@@ -1070,7 +1134,9 @@ const perf = {
       ekranKarti: dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER),
       tampon: [buf.x, buf.y], pencere: [viewport.w, viewport.h], dpr: window.devicePixelRatio, cozunurlukYuzde: Math.round((pixelRatio / BASE_PIXEL_RATIO) * 100),
       cizimCagrisi: info.calls, ucgen: info.triangles, golgeHaritasi: sun.shadow.mapSize.x,
-      multiDraw: !!gl.getExtension('WEBGL_multi_draw'), hizliCizimAyari: batch.enabled,
+      multiDraw: !!gl.getExtension('WEBGL_multi_draw'), hizliCizimAyari: batch.enabled, hizliYol: batch.mode,
+      zamanOlcer: !!gpuTimer.ext,
+      takilmalar: { sayi: hitch.count, sureSn: Math.round((performance.now() - hitch.since) / 1000), son: hitch.list.slice() },
       pencereGorunur: document.visibilityState, yenidenBaslama: this.restarts || 0,
       tarayici: navigator.userAgent, asamalar: this.res,
     };

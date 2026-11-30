@@ -1,36 +1,219 @@
-// Lens - hızlı çizim (deneme).
+// Lens - hızlı çizim.
 //
 // Sahne ağacı (world) her parçayı ayrı bir Mesh olarak tutar; büyük modelde bu,
 // her karede on binlerce ayrı çizim demek. Hızlı çizim açıkken sahne bir süre
-// değişmeyince aynı malzemeli bütün parçalar tek bir BatchedMesh'te toplanır:
-// tekrar eden tanımın geometrisi bir kez saklanır, her kopya yalnız bir matris.
-// Görüntü aynıdır; yalnız çizim sayısı düşer. world ağacı yerinde kalır (seçim,
-// sınırlar, güncellemeler onun üzerinden yürür); çizerken bir anlığına gizlenir.
+// değişmeyince parçalar malzemeye göre toplanır. Görüntü aynıdır; yalnız çizim
+// sayısı düşer. world ağacı yerinde kalır (seçim, sınırlar, güncellemeler onun
+// üzerinden yürür); çizerken bir anlığına gizlenir.
 //
-// Sahne değişince (tanım, etiket, gölge) topluluk düşer ve eski yoldan çizilir;
-// IDLE ms değişiklik olmazsa yeniden kurulur. Yalnız taşınan kopyaların
-// matrisi yerinde güncellenir, yeniden kurmaya gerek kalmaz.
+// İki toplama yolu var:
+// - 'birlesik' (0.4.30, varsayılan): opak parçalar dünya konumunda tek bir
+//   geometride birleşir; her malzeme, model bölgelere ayrılarak birkaç parça olur.
+//   Ekran kartına giden çizim sayısı birkaç yüzdür. Saydam parçalar (cam) uzaklığa
+//   göre sıralanabilsin diye BatchedMesh'te kalır.
+// - 'toplu' (0.4.27-0.4.29): her malzeme bir BatchedMesh. Windows'ta (ANGLE/D3D11)
+//   çoklu çizim taklit edildiği için her kopya yine ayrı bir çizimdir; ağır modelde
+//   (40 bin+ kopya) ~20 fps tavanı buradan gelir.
+//
+// Sahne değişince (tanım, etiket, gölge) topluluk yeniden kurulur: değişiklikler
+// IDLE ms dursun (ya da en geç MAX_STALE ms geçsin), o arada eski topluluk
+// çizilmeye devam eder; yavaş yola (her parça ayrı çizim) hiç düşülmez.
+// Yalnız taşınan kopyaların köşeleri / matrisi yerinde güncellenir.
 
 import * as THREE from 'three';
 
-const IDLE = 700;
+const IDLE = 400;
+const MAX_STALE = 2500;
+const CHUNK_V = 1 << 20;     // bir parçada en çok ~1M köşe
+const SPLIT_V = 150000;      // bundan büyük malzemeler bölgelere ayrılır
+const GRID = [4, 4, 2];      // bölge ızgarası (x, y, z)
+
+const _m3 = new THREE.Matrix3();
+const _v = new THREE.Vector3();
+const _box = new THREE.Box3();
+
+/** Bir parçanın köşelerini dünya konumunda hedef dizilere yazar; kapsayan kutuyu büyütür. */
+function writeVerts(m, P, N, v0, center, box) {
+  const g = m.geometry;
+  const pa = g.attributes.position;
+  const na = g.attributes.normal;
+  const e = m.matrixWorld.elements;
+  const n = _m3.getNormalMatrix(m.matrixWorld).elements;
+  const cx = center.x, cy = center.y, cz = center.z;
+  const cnt = pa.count;
+  const fast = !pa.isInterleavedBufferAttribute && pa.itemSize === 3;
+  const src = fast ? pa.array : null;
+  let o = v0 * 3;
+  for (let i = 0; i < cnt; i++) {
+    let x, y, z;
+    if (fast) { const k = i * 3; x = src[k]; y = src[k + 1]; z = src[k + 2]; } else { x = pa.getX(i); y = pa.getY(i); z = pa.getZ(i); }
+    const wx = e[0] * x + e[4] * y + e[8] * z + e[12];
+    const wy = e[1] * x + e[5] * y + e[9] * z + e[13];
+    const wz = e[2] * x + e[6] * y + e[10] * z + e[14];
+    P[o] = wx - cx; P[o + 1] = wy - cy; P[o + 2] = wz - cz;
+    if (box) {
+      if (wx < box.min.x) box.min.x = wx; if (wx > box.max.x) box.max.x = wx;
+      if (wy < box.min.y) box.min.y = wy; if (wy > box.max.y) box.max.y = wy;
+      if (wz < box.min.z) box.min.z = wz; if (wz > box.max.z) box.max.z = wz;
+    }
+    if (na) {
+      const nx = na.getX(i), ny = na.getY(i), nz = na.getZ(i);
+      let ax = n[0] * nx + n[3] * ny + n[6] * nz;
+      let ay = n[1] * nx + n[4] * ny + n[7] * nz;
+      let az = n[2] * nx + n[5] * ny + n[8] * nz;
+      const l = Math.hypot(ax, ay, az) || 1;
+      ax /= l; ay /= l; az /= l;
+      N[o] = Math.round(ax * 127); N[o + 1] = Math.round(ay * 127); N[o + 2] = Math.round(az * 127);
+    }
+    o += 3;
+  }
+}
 
 export function createBatcher({ scene, world }) {
   let enabled = false;
+  let mode = 'birlesik';
   let dirty = true;
   let lastChange = 0;
+  let firstDirty = 0;
   let group = null;
   let buildMs = 0;
-  let culling = true; // kopya başına görüş alanı ayıklaması (CPU) — kapalıysa GPU hepsini çizer
-  const slot = new Map(); // Mesh -> [BatchedMesh, instanceId]
+  let builds = 0;
+  let culling = true; // kopya başına görüş alanı ayıklaması (yalnız BatchedMesh)
+  // Mesh -> { b: BatchedMesh, id } ya da { c: parça Mesh, v0, vc, det }
+  const slot = new Map();
 
   function clear() {
     if (group) {
       scene.remove(group);
-      for (const b of group.children) b.dispose();
+      for (const b of group.children) { if (b.isBatchedMesh) b.dispose(); else b.geometry.dispose(); }
       group = null;
     }
     slot.clear();
+  }
+
+  function addBatched(mat, list) {
+    const geos = new Map();
+    let vc = 0;
+    let ic = 0;
+    for (const m of list) {
+      if (geos.has(m.geometry)) continue;
+      geos.set(m.geometry, -1);
+      vc += m.geometry.attributes.position.count;
+      ic += m.geometry.index ? m.geometry.index.count : 0;
+    }
+    const bm = new THREE.BatchedMesh(list.length, vc, ic, mat);
+    bm.castShadow = list[0].castShadow;
+    bm.receiveShadow = true;
+    bm.sortObjects = !!mat.transparent;
+    bm.matrixAutoUpdate = false;
+    bm.perObjectFrustumCulled = culling;
+    for (const g of geos.keys()) geos.set(g, bm.addGeometry(g));
+    for (const m of list) {
+      const id = bm.addInstance(geos.get(m.geometry));
+      bm.setMatrixAt(id, m.matrixWorld);
+      slot.set(m, { b: bm, id });
+    }
+    bm.computeBoundingSphere();
+    bm.computeBoundingBox();
+    group.add(bm);
+  }
+
+  function addChunk(mat, items) {
+    let vc = 0;
+    let ic = 0;
+    const box = new THREE.Box3();
+    for (const m of items) {
+      const g = m.geometry;
+      vc += g.attributes.position.count;
+      ic += g.index ? g.index.count : g.attributes.position.count;
+      if (!g.boundingBox) g.computeBoundingBox();
+      box.union(_box.copy(g.boundingBox).applyMatrix4(m.matrixWorld));
+    }
+    // Konumlar parçanın ortasına göre: uzak koordinatlarda da hassasiyet kalsın.
+    const center = box.getCenter(new THREE.Vector3());
+    const P = new Float32Array(vc * 3);
+    const N = new Int8Array(vc * 3);
+    const I = vc > 65535 ? new Uint32Array(ic) : new Uint16Array(ic);
+    const geo = new THREE.BufferGeometry();
+    const mesh = new THREE.Mesh(geo, mat);
+    let v0 = 0;
+    let i0 = 0;
+    for (const m of items) {
+      const g = m.geometry;
+      const cnt = g.attributes.position.count;
+      writeVerts(m, P, N, v0, center, null);
+      // Aynalanmış kopyada üçgen yönü ters döner; yüz yönü ışıkla uyuşsun diye çevir.
+      const det = m.matrixWorld.determinant();
+      const idx = g.index ? g.index.array : null;
+      const n = idx ? idx.length : cnt;
+      if (det < 0) {
+        for (let k = 0; k < n; k += 3) {
+          const a = idx ? idx[k] : k, b = idx ? idx[k + 1] : k + 1, c = idx ? idx[k + 2] : k + 2;
+          I[i0 + k] = v0 + a; I[i0 + k + 1] = v0 + c; I[i0 + k + 2] = v0 + b;
+        }
+      } else if (idx) {
+        for (let k = 0; k < n; k++) I[i0 + k] = v0 + idx[k];
+      } else {
+        for (let k = 0; k < n; k++) I[i0 + k] = v0 + k;
+      }
+      slot.set(m, { c: mesh, v0, vc: cnt, det: det < 0 });
+      v0 += cnt;
+      i0 += n;
+    }
+    geo.setAttribute('position', new THREE.BufferAttribute(P, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(N, 3, true));
+    geo.setIndex(new THREE.BufferAttribute(I, 1));
+    geo.boundingBox = box.clone().translate(center.clone().negate());
+    geo.boundingSphere = geo.boundingBox.getBoundingSphere(new THREE.Sphere());
+    mesh.position.copy(center);
+    mesh.updateMatrix();
+    mesh.updateMatrixWorld(true);
+    mesh.matrixAutoUpdate = false;
+    mesh.castShadow = items[0].castShadow;
+    mesh.receiveShadow = true;
+    mesh.userData.lensChunk = true;
+    group.add(mesh);
+  }
+
+  function addMerged(mat, list) {
+    let total = 0;
+    for (const m of list) total += m.geometry.attributes.position.count;
+    let cells = [list];
+    if (total > SPLIT_V) {
+      // Bölgelere ayır: içerideyken görüş dışındaki bölgeler hiç çizilmez.
+      const bounds = new THREE.Box3();
+      const cs = list.map((m) => {
+        const g = m.geometry;
+        if (!g.boundingSphere) g.computeBoundingSphere();
+        const c = _v.copy(g.boundingSphere.center).applyMatrix4(m.matrixWorld).clone();
+        bounds.expandByPoint(c);
+        return c;
+      });
+      const size = bounds.getSize(new THREE.Vector3());
+      const map = new Map();
+      list.forEach((m, i) => {
+        const c = cs[i];
+        const gx = Math.min(GRID[0] - 1, Math.floor(((c.x - bounds.min.x) / (size.x || 1)) * GRID[0]));
+        const gy = Math.min(GRID[1] - 1, Math.floor(((c.y - bounds.min.y) / (size.y || 1)) * GRID[1]));
+        const gz = Math.min(GRID[2] - 1, Math.floor(((c.z - bounds.min.z) / (size.z || 1)) * GRID[2]));
+        const k = gx + GRID[0] * (gy + GRID[1] * gz);
+        let l = map.get(k);
+        if (!l) map.set(k, (l = []));
+        l.push(m);
+      });
+      cells = [...map.values()];
+    }
+    for (const cell of cells) {
+      let items = [];
+      let vc = 0;
+      for (const m of cell) {
+        const c = m.geometry.attributes.position.count;
+        if (items.length && vc + c > CHUNK_V) { addChunk(mat, items); items = []; vc = 0; }
+        items.push(m);
+        vc += c;
+      }
+      if (items.length) addChunk(mat, items);
+    }
   }
 
   function build() {
@@ -48,78 +231,86 @@ export function createBatcher({ scene, world }) {
     group.name = 'lens-hizli-cizim';
     group.matrixAutoUpdate = false;
     for (const [mat, list] of byMat) {
-      const geos = new Map();
-      let vc = 0;
-      let ic = 0;
-      for (const m of list) {
-        if (geos.has(m.geometry)) continue;
-        geos.set(m.geometry, -1);
-        vc += m.geometry.attributes.position.count;
-        ic += m.geometry.index ? m.geometry.index.count : 0;
-      }
-      const bm = new THREE.BatchedMesh(list.length, vc, ic, mat);
-      bm.castShadow = list[0].castShadow;
-      bm.receiveShadow = true;
-      bm.sortObjects = !!mat.transparent;
-      bm.matrixAutoUpdate = false;
-      bm.perObjectFrustumCulled = culling;
-      for (const g of geos.keys()) geos.set(g, bm.addGeometry(g));
-      for (const m of list) {
-        const id = bm.addInstance(geos.get(m.geometry));
-        bm.setMatrixAt(id, m.matrixWorld);
-        slot.set(m, [bm, id]);
-      }
-      bm.computeBoundingSphere();
-      bm.computeBoundingBox();
-      group.add(bm);
+      if (mode === 'birlesik' && !mat.transparent) addMerged(mat, list);
+      else addBatched(mat, list);
     }
     scene.add(group);
     dirty = false;
+    firstDirty = 0;
+    builds++;
     buildMs = Math.round(performance.now() - t0);
   }
 
   return {
-    /** Sahne yapısı değişti: topluluk düşer, sakinleşince yeniden kurulur. */
+    /** Sahne yapısı değişti: sakinleşince yeniden kurulur; o arada eski topluluk çizilir. */
     invalidate() {
+      const now = performance.now();
+      if (!dirty || !firstDirty) firstDirty = now;
       dirty = true;
-      lastChange = performance.now();
-      if (group) group.visible = false;
+      lastChange = now;
     },
-    /** Kopyalar taşındı: yalnız matrisleri güncelle. */
+    /** Kopyalar taşındı: yalnız köşeleri / matrisleri güncelle. */
     moved(nodes) {
       if (!enabled || dirty || !group) return;
-      let touched = false;
+      const touched = new Set();
+      let missing = false;
       for (const node of nodes) {
         node.updateWorldMatrix(true, true);
         node.traverse((o) => {
-          if (!o.isMesh || !o.userData.isPart) return;
+          if (missing || !o.isMesh || !o.userData.isPart) return;
           const s = slot.get(o);
-          if (!s) { touched = null; return; }
-          s[0].setMatrixAt(s[1], o.matrixWorld);
-          if (touched !== null) touched = true;
+          if (!s) { missing = true; return; }
+          if (s.b) { s.b.setMatrixAt(s.id, o.matrixWorld); touched.add(s.b); return; }
+          // Aynalama değiştiyse üçgen yönleri de değişir: yeniden kur.
+          if ((o.matrixWorld.determinant() < 0) !== s.det) { missing = true; return; }
+          const geo = s.c.geometry;
+          const box = geo.boundingBox.clone().translate(s.c.position);
+          writeVerts(o, geo.attributes.position.array, geo.attributes.normal.array, s.v0, s.c.position, box);
+          geo.boundingBox.copy(box.translate(_v.copy(s.c.position).negate()));
+          geo.boundingBox.getBoundingSphere(geo.boundingSphere);
+          for (const a of [geo.attributes.position, geo.attributes.normal]) {
+            a.addUpdateRange(s.v0 * 3, s.vc * 3);
+            a.needsUpdate = true;
+          }
         });
       }
-      if (touched === null) { this.invalidate(); return; }
-      if (touched) for (const b of group.children) { b.computeBoundingSphere(); b.computeBoundingBox(); }
+      if (missing) { this.invalidate(); return; }
+      for (const b of touched) { b.computeBoundingSphere(); b.computeBoundingBox(); }
     },
     setEnabled(v) {
       enabled = !!v;
       clear();
       dirty = true;
+      firstDirty = 0;
+      lastChange = 0;
+    },
+    /** 'birlesik' ya da 'toplu' (karşılaştırma için). */
+    setMode(v) {
+      if (v === mode) return;
+      mode = v;
+      clear();
+      dirty = true;
+      firstDirty = 0;
       lastChange = 0;
     },
     setCulling(v) {
       culling = !!v;
-      if (group) for (const b of group.children) b.perObjectFrustumCulled = culling;
+      if (group) for (const b of group.children) if (b.isBatchedMesh) b.perObjectFrustumCulled = culling;
     },
     get enabled() { return enabled; },
+    get mode() { return mode; },
     get active() { return enabled && !dirty && !!group; },
     get buildMs() { return buildMs; },
+    get builds() { return builds; },
+    get drawables() { return group ? group.children.length : 0; },
     /** Çizimden hemen önce: true dönerse world gizlenmiştir, after() ile geri açılır. */
     before() {
       if (!enabled) return false;
-      if (dirty && performance.now() - lastChange > IDLE) build();
-      if (dirty || !group) return false;
+      if (dirty) {
+        const now = performance.now();
+        if (now - lastChange > IDLE || (group && firstDirty && now - firstDirty > MAX_STALE)) build();
+      }
+      if (!group) return false; // ilk kurulumu bekliyor: eski yoldan çiz
       group.visible = true;
       world.visible = false;
       return true;
