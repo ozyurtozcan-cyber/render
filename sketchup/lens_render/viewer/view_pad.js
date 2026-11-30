@@ -6,8 +6,8 @@
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-// İzometrik simge (Özcan, 0.4.15): tel kafes küp, üst yüz Lens turuncusu; bakılan üst köşenin
-// 3 kenarı yeşil; arkada kalan 3 kenar kesikli ve opak üst yüzün altında kalır.
+// İzometrik simge (Özcan): tel kafes küp, üst yüz şeffaf; bakılan üst köşenin 3 kenarı yeşil;
+// arkada kalan 3 kenar kesikli ve üst yüzün içinden görünmez.
 // Üst köşeler: A arka-sol, B arka-sağ, C ön-sağ, D ön-sol; alttakiler küçük harf (b gizli köşe).
 const P = { A: [2, 4.3], B: [14, 2], C: [22, 6.3], D: [9, 8.7], a: [2.3, 15.9], b: [14, 13.4], c: [21.6, 18.3], d: [9.2, 21.4] };
 const EDGES = ['AB', 'BC', 'CD', 'DA', 'ab', 'bc', 'cd', 'da', 'Aa', 'Bb', 'Cc', 'Dd'];
@@ -16,7 +16,12 @@ const cube = (k) => {
   const st = (e) => (e.includes(k) ? 'stroke="#3ECF8E" stroke-width="1.75"' : 'stroke="currentColor" stroke-width="1.3"');
   const back = EDGES.filter((e) => e.includes('b')).map((e) => seg(e, `${st(e)} stroke-dasharray="1.7 1.6" stroke-linecap="butt"`)).join('');
   const front = EDGES.filter((e) => !e.includes('b')).map((e) => seg(e, st(e))).join('');
-  return `<svg viewBox="0 0 24 24" class="vp-i" fill="none" stroke-linecap="round">${back}<path d="M${P.A}L${P.B}L${P.C}L${P.D}z" fill="#FF7A45"/>${front}</svg>`;
+  // Üst yüz şeffaf (Özcan, 0.4.17); arkadaki kesikli çizgiler üst yüzün içinde kalan yerde maskeyle gizlenir.
+  const m = `vpm-${k}`;
+  const topFace = `M${P.A}L${P.B}L${P.C}L${P.D}z`;
+  return `<svg viewBox="0 0 24 24" class="vp-i" fill="none" stroke-linecap="round"><defs><mask id="${m}" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">`
+    + `<rect width="24" height="24" fill="#fff"/><path d="${topFace}" fill="#000" stroke="#000" stroke-width="1"/></mask></defs>`
+    + `<g mask="url(#${m})">${back}</g>${front}</svg>`;
 };
 const arrow = (rot) => `<svg viewBox="0 0 24 24" class="vp-i" style="transform:rotate(${rot}deg)"><path d="M12 5l7 13H5z" fill="currentColor"/></svg>`;
 const square = '<svg viewBox="0 0 24 24" class="vp-i"><rect x="6" y="6" width="12" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
