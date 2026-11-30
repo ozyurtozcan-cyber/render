@@ -500,6 +500,11 @@ for (const b of document.querySelectorAll('#bar button[data-mod]')) {
 for (const x of document.querySelectorAll('section.mod [data-close]')) x.addEventListener('click', () => openModule(''));
 try { const m = localStorage.getItem(MOD_KEY); if (m) openModule(m); } catch (e) { /* yok say */ }
 
+// SketchUp kamerasının son hâli (mm / 0,01° yuvarlanmış): yalnız gerçek değişim sayılır.
+let lastSuCam = null;
+const camSig = (m) => [...(m.eye || []), ...(m.target || []), ...(m.up || [])].map((v) => Math.round(v * 1000)).join(',')
+  + `|${Math.round((m.fov || 0) * 100)}|${m.persp}|${Math.round((m.h || 0) * 1000)}`;
+
 function setFollow(v) {
   follow = v;
   $('c-follow').checked = v;
@@ -522,7 +527,7 @@ for (const seg of document.querySelectorAll('#mouse-sec .seg[data-btn]')) {
 $('mouse-reset').addEventListener('click', () => { nav.setMouse(MOUSE_DEFAULTS); renderMouse(); flash('Fare ayarı varsayılana döndü: orta tuş döndürür, sağ tuş kaydırır.'); });
 renderMouse();
 
-controls.addEventListener('start', () => { camera.up.set(0, 0, 1); if (follow) { setFollow(false); flash('Kamera serbest. SketchUp kamerasını izlemek için kutuyu işaretleyin.'); } });
+controls.addEventListener('start', () => { camera.up.set(0, 0, 1); if (follow) { setFollow(false); flash('Kamera serbest. SketchUp\'ta görünüm değişince Lens yeniden izler; hemen dönmek için göz düğmesine basın.'); } });
 
 window.addEventListener('resize', layoutView);
 layoutView();
@@ -663,6 +668,7 @@ function handle(msg) {
       break;
     case 'reset':
       resetScene();
+      lastSuCam = null;
       $('progress').firstElementChild.style.width = '5%';
       break;
     case 'mat':
@@ -682,9 +688,20 @@ function handle(msg) {
       for (const it of msg.items) applyTransform(it.id, it.m);
       showLatency(msg.ts);
       break;
-    case 'cam':
+    case 'cam': {
+      // Lens'te kamera elle gezdirilince izleme durur. SketchUp'ta görünüm
+      // değişince (gezinme, sahne sekmesi) Lens kendiliğinden yeniden izler;
+      // böylece Lens eski bir görünümde takılı kalmaz.
+      const sig = camSig(msg);
+      const moved = lastSuCam !== null && sig !== lastSuCam;
+      lastSuCam = sig;
+      if (!follow && moved) {
+        setFollow(true);
+        flash('SketchUp\'ta görünüm değişti; Lens yeniden SketchUp kamerasını izliyor.');
+      }
       applyCamera(msg);
       break;
+    }
     case 'scenes':
       scenes.update(msg);
       break;

@@ -6,7 +6,7 @@ yerel bağlantıyla gecikmesiz aktarmanın çalıştığını göstermek.
 
 ## Kurulum (SketchUp 2027, Windows)
 
-1. `lens_render_0.4.4.rbz` dosyasını alın (ya da `python tools/paketle.py` ile üretin).
+1. `lens_render_0.4.5.rbz` dosyasını alın (ya da `python tools/paketle.py` ile üretin).
 2. SketchUp > **Uzantılar > Extension Manager > Install Extension** ile .rbz'yi seçin.
 3. Bir model açın, **Uzantılar > Lens > Canlı görüntüleyiciyi tarayıcıda aç**.
 4. Tarayıcı penceresini SketchUp'ın yanına koyun. Bir grubu taşıyın: render
@@ -39,7 +39,7 @@ fare üstüne gelince çıkar. Düğmeye basılan modülün paneli sağ altta a�
   noktalı), Hava efektleri (yağmur damlaları, kar taneleri). Grup başlığı topluca
   açar/kapatır. Aydınlatma ve Kütüphane grupları o modüller gelince dolacak.
 - Malzeme, Kütüphane, Aydınlatma, Cephe kaplama, Görsel / Video: yakında (soluk).
-- Sağda: bağlantı noktası ve kare hızı, **göz** (SketchUp kamerasını izle), **dişli** (Ayarlar:
+- Sağda: bağlantı noktası ve kare hızı, **göz** (SketchUp kamerasını izle; Lens'te kamera elle gezdirilince izleme durur, SketchUp'ta görünüm değişince kendiliğinden yeniden başlar), **dişli** (Ayarlar:
   koyu/açık tema, kamera ve görünüm seçenekleri, model bilgisi). Tema tarayıcıda hatırlanır.
 
 **Sahne şeridi (sol alt, macOS Stage Manager gibi):** sahneler ekranın sol altından başlayan, perspektifle açılı,

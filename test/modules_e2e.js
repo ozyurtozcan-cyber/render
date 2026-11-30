@@ -84,6 +84,20 @@ const { chromium } = require('playwright');
   await page.waitForTimeout(400);
   r.ayrilinca = await page.evaluate(() => !document.querySelector('#stage .sc.hov') && !document.querySelector('#stage .peek.show') && window.lens.stage.hovered === null);
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}_serit.png` });
+  // Lens'te kamera serbest kalınca SketchUp görünümü değişirse izleme kendiliğinden geri gelir.
+  r.izlemeDoner = await page.evaluate(() => {
+    const L = window.lens;
+    const f = () => document.getElementById('c-follow').checked;
+    const cam = { t: 'cam', eye: [9, -9, 6], target: [0, 0, 0.5], up: [0, 0, 1], fov: 35, persp: true };
+    L.handle(cam);
+    L.handle({ t: 'cam', ...cam });
+    document.getElementById('c-follow').click(); // izlemeyi kapat
+    const kapali = !f();
+    L.handle({ ...cam }); // aynı kamera: değişim yok, serbest kalır
+    const ayniKalir = !f();
+    L.handle({ ...cam, eye: [12, -4, 7] }); // SketchUp'ta gezinildi
+    return { kapali, ayniKalir, dondu: f(), konum: L.camera.position.toArray().map((v) => Math.round(v)) };
+  });
   // Gruplar: Zemin kapat, sonra Yardımcılar grubunu topluca aç.
   await page.click('#bar button[data-mod="gruplar"]');
   await page.click('#gr-list input[data-g="0"][data-i="0"]');
@@ -109,6 +123,7 @@ const { chromium } = require('playwright');
     r.sahneler.list[0] === NAME && /^Lens sahne \d+$/.test(r.sahneler.list[1]) && r.sahneler.secili === r.sahneler.list[1] && r.sahneGecis === NAME &&
     r.zeminKapali && r.yardimcilarAcik && r.yagmurGizli && r.uzunListe.satirYuksekligi >= 28 && r.uzunListe.yaziKesilmiyor && r.uzunListe.kayar &&
     r.serit.kart === r.serit.sahne && r.serit.kart >= 2 && r.serit.solda && r.serit.aci && r.serit.adim.every((a) => a >= 18 && a <= 130) &&
+    r.izlemeDoner.kapali && r.izlemeDoner.ayniKalir && r.izlemeDoner.dondu && r.izlemeDoner.konum.join() === '12,-4,7' &&
     r.uzerinde.hov && r.uzerinde.resim && r.uzerinde.onde && r.uzerinde.resimUstte && r.uzerinde.stageHover && r.seritSecim && r.ayrilinca;
   console.log(JSON.stringify({ ...r, hatalar: errs, ok }, null, 1));
   await browser.close();
