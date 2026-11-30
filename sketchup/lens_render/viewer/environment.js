@@ -445,7 +445,12 @@ function patchShader(shader) {
   shader.uniforms.uLensSnow = surfaceUniforms.uLensSnow;
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', '#include <common>\nvarying vec3 vLensN;')
-    .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\nvLensN = normalize(mat3(modelMatrix) * objectNormal);');
+    .replace('#include <defaultnormal_vertex>', `#include <defaultnormal_vertex>
+#ifdef USE_BATCHING
+vLensN = normalize(mat3(modelMatrix) * mat3(batchingMatrix) * objectNormal);
+#else
+vLensN = normalize(mat3(modelMatrix) * objectNormal);
+#endif`);
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', '#include <common>\nvarying vec3 vLensN;\nuniform float uLensWet, uLensSnow;')
     .replace('#include <roughnessmap_fragment>', /* glsl */`#include <roughnessmap_fragment>

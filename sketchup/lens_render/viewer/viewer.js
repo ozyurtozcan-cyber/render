@@ -13,6 +13,7 @@ import { initNavigation, MOUSE_DEFAULTS } from './navigation.js';
 import { VIEWS, placeView, makeAxes, scaleDashes } from './views.js';
 import { initSceneStage } from './scene_stage.js';
 import { initViewPad } from './view_pad.js';
+import { createBatcher } from './batcher.js';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 
@@ -99,6 +100,9 @@ const world = new THREE.Group();
 world.matrixAutoUpdate = false;
 world.userData = { defId: 'root', inheritMat: null };
 scene.add(world);
+// Hızlı çizim (deneme): aynı malzemeli parçalar tek çizimde (batcher.js).
+const batch = createBatcher({ scene, world });
+const FAST_KEY = 'lens.hizli';
 
 // ---------------------------------------------------------------------------
 // Durum
@@ -161,6 +165,9 @@ function applyMaterial(msg) {
   const m = materialFor(msg.id);
   m.color.setRGB(msg.c[0] / 255, msg.c[1] / 255, msg.c[2] / 255, THREE.SRGBColorSpace);
   const a = msg.a ?? 1;
+  // Hızlı çizim aynı malzeme nesnesini kullanır: renk kendiliğinden güncellenir,
+  // yalnız saydamlık değişince sıralama için yeniden kurulur.
+  if (m.transparent !== (a < 0.999)) batch.invalidate();
   m.transparent = a < 0.999;
   m.opacity = a;
   m.depthWrite = a >= 0.999;
@@ -265,6 +272,7 @@ function applyDef(msg) {
   }
   if (old) for (const part of old.meshes) part.geometry.dispose();
   boundsDirty = true;
+  batch.invalidate();
 }
 
 function removeDef(id) {
@@ -272,6 +280,7 @@ function removeDef(id) {
   defs.delete(id);
   for (const node of [...(defNodes.get(id) || [])]) clearContent(node);
   if (old) for (const part of old.meshes) part.geometry.dispose();
+  batch.invalidate();
 }
 
 function applyTags(items) {
@@ -280,6 +289,7 @@ function applyTags(items) {
     const t = o.userData.tag;
     if (t) o.visible = tagVisible.get(t) !== false;
   });
+  batch.invalidate();
 }
 
 function applyTransform(id, m) {
@@ -289,6 +299,7 @@ function applyTransform(id, m) {
     g.matrix.fromArray(m);
     g.matrixWorldNeedsUpdate = true;
   }
+  batch.moved(nodes);
 }
 
 function resetScene() {
@@ -300,6 +311,7 @@ function resetScene() {
   pendingParts.clear();
   registry(defNodes, 'root').add(world);
   totalExpected = 0;
+  batch.invalidate();
 }
 
 // ---------------------------------------------------------------------------
@@ -504,10 +516,23 @@ $('c-shadows').addEventListener('change', (e) => {
   shadowsOn = e.target.checked;
   env.setShadows(shadowsOn);
   world.traverse((o) => { if (o.isMesh) o.castShadow = shadowsOn; });
+  batch.invalidate();
 });
 $('c-ground').addEventListener('change', (e) => { ground.visible = e.target.checked; });
 $('b-fit').addEventListener('click', () => { setFollow(false); fitView(); });
 $('b-resync').addEventListener('click', () => send({ t: 'resync' }));
+// Ayarlar > Görüntü kalitesi > Hızlı çizim (deneme); varsayılan kapalı.
+{
+  let on = false;
+  try { on = localStorage.getItem(FAST_KEY) === '1'; } catch (e) { /* yok say */ }
+  $('c-fast').checked = on;
+  batch.setEnabled(on);
+  $('c-fast').addEventListener('change', (e) => {
+    batch.setEnabled(e.target.checked);
+    try { localStorage.setItem(FAST_KEY, e.target.checked ? '1' : '0'); } catch (err) { /* yok say */ }
+  });
+}
+
 // Live: çubuktaki Lens logosu SketchUp kamerasını izlemeyi açar/kapatır.
 function showLive(v) {
   const b = $('b-live');
@@ -646,7 +671,9 @@ function renderThumb(job) {
   env.skyMesh.position.copy(cam.position);
   ground.position.x = Math.round(cam.position.x);
   ground.position.y = Math.round(cam.position.y);
+  const hid = batch.before();
   renderer.render(scene, cam);
+  batch.after(hid);
   // Ortadan 1,6 oranında kırp.
   let sw = w;
   let sh = w / 1.6;
@@ -893,7 +920,9 @@ function frame(now) {
     renderThumb(thumbQueue.shift());
     if (!thumbQueue.length) stage.refreshThumbs();
   }
+  const hid = batch.before();
   renderer.render(scene, camera);
+  batch.after(hid);
   frames++;
   if (now - fpsAt > 1000) {
     const fps = (frames * 1000) / (now - fpsAt);
@@ -964,13 +993,14 @@ const PERF_PHASES = [
   { id: 'golge', ad: 'Gölge haritası her karede yenilenmezse' },
   { id: 'cam', ad: 'Buzlu cam (blur) kapalıyken' },
   { id: 'yarim', ad: 'Çözünürlük %50 iken' },
+  { id: 'hizli', ad: 'Hızlı çizim açıkken' },
   { id: 'normal2', ad: 'Normal (tekrar)' },
 ];
 const perf = {
   on: false, mode: null, i: 0, start: 0, n: 0, sum: 0, worst: 0, last: 0, res: [],
   run() {
     if (this.on) return;
-    Object.assign(this, { on: true, i: -1, res: [] });
+    Object.assign(this, { on: true, i: -1, res: [], restarts: 0 });
     $('perf-run').disabled = true;
     this.next(performance.now());
   },
@@ -979,6 +1009,8 @@ const perf = {
     renderer.shadowMap.needsUpdate = true;
     document.body.classList.toggle('perf-nocam', id === 'cam');
     renderer.setPixelRatio(id === 'yarim' ? pixelRatio * 0.5 : pixelRatio);
+    if (id === 'hizli') { this.fastWas = batch.enabled; batch.setEnabled(true); }
+    else if (this.mode === 'hizli') batch.setEnabled(this.fastWas);
     renderer.setSize(viewport.w, viewport.h, false);
     this.mode = id;
   },
@@ -990,6 +1022,13 @@ const perf = {
     $('perf-run').textContent = `Ölçülüyor… ${(PERF_PHASES.length - this.i) * 3} sn`;
   },
   tick(now) {
+    // Hızlı çizim kurulurken geçen süre ölçüme girmesin.
+    if (this.mode === 'hizli' && !batch.active) { this.start = now; this.last = 0; return; }
+    // Pencere arkada kalıp çizim durduysa (kare gelmedi) bu aşamayı baştan say; en çok 3 kez.
+    if (this.last && now - this.last > 1500 && (this.restarts = (this.restarts || 0) + 1) <= 3) {
+      Object.assign(this, { start: now, n: 0, sum: 0, worst: 0, last: 0 });
+      return;
+    }
     const t = now - this.start;
     if (t > 700) {
       if (this.last) { const d = now - this.last; this.n++; this.sum += d; this.worst = Math.max(this.worst, d); }
@@ -997,7 +1036,8 @@ const perf = {
     }
     if (t > 3000) {
       const p = PERF_PHASES[this.i];
-      this.res.push({ id: p.id, ad: p.ad, fps: this.n ? Math.round((1000 * this.n) / this.sum) : 0, enUzunMs: Math.round(this.worst * 10) / 10 });
+      this.res.push({ id: p.id, ad: p.ad, fps: this.n ? Math.round((1000 * this.n) / this.sum) : 0, enUzunMs: Math.round(this.worst * 10) / 10,
+        cizim: renderer.info.render.calls, ...(p.id === 'hizli' ? { kurulumMs: batch.buildMs } : {}) });
       this.next(now);
     }
   },
@@ -1017,9 +1057,10 @@ const perf = {
       ekranKarti: dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER),
       tampon: [buf.x, buf.y], pencere: [viewport.w, viewport.h], dpr: window.devicePixelRatio, cozunurlukYuzde: Math.round((pixelRatio / BASE_PIXEL_RATIO) * 100),
       cizimCagrisi: info.calls, ucgen: info.triangles, golgeHaritasi: sun.shadow.mapSize.x,
+      multiDraw: !!gl.getExtension('WEBGL_multi_draw'), hizliCizimAyari: batch.enabled,
       tarayici: navigator.userAgent, asamalar: this.res,
     };
-    $('perf-out').innerHTML = this.res.map((r) => `<div class="row">${r.ad} <b>${r.fps} fps</b></div>`).join('')
+    $('perf-out').innerHTML = this.res.map((r) => `<div class="row">${r.ad} <b>${r.fps} fps · ${r.cizim.toLocaleString('tr-TR')} çizim</b></div>`).join('')
       + `<div class="row">Çizim çağrısı / üçgen <b>${info.calls} / ${info.triangles.toLocaleString('tr-TR')}</b></div>`
       + `<div class="row">Ekran kartı <b title="${data.ekranKarti.replace(/"/g, '')}">${data.ekranKarti.replace(/^ANGLE \(|\)$/g, '')}</b></div>`;
     send({ t: 'perf', data });
@@ -1030,4 +1071,4 @@ $('perf-run').addEventListener('click', () => perf.run());
 requestAnimationFrame(frame);
 
 // Test ve hata ayıklama için.
-window.lens = { defaultMaterial, panel, nav, axes, setView, viewPad, stage, thumbs, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, openModule, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get pixelRatio() { return pixelRatio; }, setResolution };
+window.lens = { defaultMaterial, panel, nav, axes, setView, viewPad, stage, thumbs, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, openModule, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get pixelRatio() { return pixelRatio; }, setResolution, batch };
