@@ -6,7 +6,7 @@ yerel bağlantıyla gecikmesiz aktarmanın çalıştığını göstermek.
 
 ## Kurulum (SketchUp 2027, Windows)
 
-1. `lens_render_0.4.9.rbz` dosyasını alın (ya da `python tools/paketle.py` ile üretin).
+1. `lens_render_0.4.10.rbz` dosyasını alın (ya da `python tools/paketle.py` ile üretin).
 2. SketchUp > **Uzantılar > Extension Manager > Install Extension** ile .rbz'yi seçin.
 3. Bir model açın, **Uzantılar > Lens > Canlı görüntüleyiciyi tarayıcıda aç**.
 4. Tarayıcı penceresini SketchUp'ın yanına koyun. Bir grubu taşıyın: render
@@ -39,7 +39,7 @@ fare üstüne gelince çıkar. Düğmeye basılan modülün paneli sağ altta a�
   koyu/açık tema, kamera ve görünüm seçenekleri, model bilgisi). Tema tarayıcıda hatırlanır.
 
 **Sol alt: Sahne düğmesi.** Ekranın sol altındaki **Sahne** düğmesi (sahne sayısıyla) basınca yukarı
-doğru açılır/kapanır. Düğme dahil hepsi tek düzlemde, kenarları paralel ve aynı eğimde. Üstten aşağı:
+doğru açılır/kapanır. Düğme dahil hepsi tek düzlemde, kenarları paralel ve aynı eğimde (sağa doğru hafif yükselir). Üstten aşağı:
 - **Görünüm paneli:** 3x3 düğme. Dört köşe o köşeden izometrik (arka sol, arka sağ, ön sol, ön sağ),
   kenar okları o yandan bakış (▲ arka, ◀ sol, ▶ sağ, ▼ ön; plan görünümündeki yerleriyle aynı), orta kare
   üstten plan. Model ekrana sığar, SketchUp kamerasını izleme kapanır. Başlıkta solda yeşil **+** o anki
