@@ -204,15 +204,50 @@ module LensRender
 
     def material_message(mat)
       c = mat.color
+      # Dokulu malzemede mat.color dokunun gerçek ortalamasından çok açık çıkabiliyor
+      # (gri halı: 211 yerine SketchUp'ta ~116). Doku desteği gelene kadar dokudan
+      # örnekleyip ortalamasını kullan.
+      rgb = (mat.respond_to?(:texture) && mat.texture && texture_average(mat.texture)) || [c.red, c.green, c.blue]
       msg = {
         t: 'mat',
         id: mat_id(mat),
         name: mat.respond_to?(:display_name) ? mat.display_name : mat.name,
-        c: [c.red, c.green, c.blue],
+        c: rgb,
         a: mat.respond_to?(:alpha) ? mat.alpha.to_f.round(3) : 1.0
       }
       msg[:tex] = true if mat.respond_to?(:texture) && mat.texture
       msg
+    end
+
+    # Dokunun 16x16 noktadan örneklenmiş ortalama rengi (renklendirme dahil,
+    # saydam pikseller sayılmaz). Okunamazsa nil: çağıran mat.color'a döner.
+    TEX_SAMPLES = 16
+    def texture_average(tex)
+      return nil unless tex.respond_to?(:image_rep)
+      rep = begin
+        tex.image_rep(true)
+      rescue ArgumentError
+        tex.image_rep
+      end
+      return nil unless rep.respond_to?(:color_at_uv)
+      n = TEX_SAMPLES
+      r = g = b = w = 0.0
+      n.times do |i|
+        n.times do |j|
+          col = rep.color_at_uv((i + 0.5) / n, (j + 0.5) / n)
+          next unless col
+          a = col.alpha / 255.0
+          next if a < 0.05
+          r += col.red * a
+          g += col.green * a
+          b += col.blue * a
+          w += a
+        end
+      end
+      return nil if w <= 0
+      [(r / w).round, (g / w).round, (b / w).round]
+    rescue StandardError
+      nil
     end
 
     # Etiketin gerçek görünürlüğü: kendisi ve bulunduğu tüm klasörler görünür mü.

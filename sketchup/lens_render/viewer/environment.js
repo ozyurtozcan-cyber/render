@@ -850,12 +850,14 @@ export class Environment {
     // SketchUp gökyüzünde ışık SketchUp'taki gibi beyaza yakın: beyaz duvar krem görünmesin.
     if (s.sky === 'sketchup' && !useMoon) keyColor.lerp(new THREE.Color(0xffffff), 0.75);
     this.sun.color.copy(keyColor);
-    this.sun.intensity = keyI;
+    // Renkler 'SketchUp gibi' iken (viewer.js setTone): doğrudan güneş azalır, ortam
+    // ışığı artar; en aydınlık yüz malzeme rengini aşmaz, gölgedeki yüz çok kararmaz.
+    this.sun.intensity = keyI * (this.lookSun ?? 1);
     this.sun.castShadow = this.shadowsOn && keyI > 0.02;
     this.hemi.color.copy(zenith).lerp(new THREE.Color(1, 1, 1), 0.3);
     this.hemi.groundColor.copy(groundBase).multiplyScalar(2);
-    this.hemi.intensity = (s.sky === 'fiziksel' ? 0.3 * light : 0.25) * s.skyPower;
-    this.renderer.toneMappingExposure = exp;
+    this.hemi.intensity = (s.sky === 'fiziksel' ? 0.3 * light : 0.25) * s.skyPower * (this.lookAmb ?? 1);
+    this.renderer.toneMappingExposure = exp * (this.lookExp ?? 1);
     this.placeLight();
 
     // Islaklık / kar
@@ -886,13 +888,13 @@ export class Environment {
       this.envRT?.dispose();
       this.envRT = rt;
       target = rt.texture;
-      this.scene.environmentIntensity = 0.75 * s.skyPower;
+      this.scene.environmentIntensity = 0.75 * s.skyPower * (this.lookAmb ?? 1);
     } else if (s.sky === 'hdri' && this.hdri) {
       target = this.hdri.envRT.texture;
-      this.scene.environmentIntensity = s.hdriPower * s.skyPower;
+      this.scene.environmentIntensity = s.hdriPower * s.skyPower * (this.lookAmb ?? 1);
     } else {
       target = this.roomEnv.texture;
-      this.scene.environmentIntensity = 0.55 * s.skyPower;
+      this.scene.environmentIntensity = 0.55 * s.skyPower * (this.lookAmb ?? 1);
     }
     this.scene.environment = target;
   }

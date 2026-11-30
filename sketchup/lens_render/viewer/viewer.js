@@ -572,9 +572,21 @@ $('c-follow').addEventListener('change', (e) => showLive(e.target.checked));
 // Ayarlar > Görüntü kalitesi > Renkler: SketchUp gibi (Neutral) ya da Sinematik (ACES).
 {
   const TONE_KEY = 'lens.renk';
+  // Ölçüm (gri küp, 30.11): Neutral'da üst yüz malzemenin 1,27 katı, gölgeli yan 0,64
+  // katıydı; SketchUp'ta yüzler ~0,8-1,0 arası (Testçi: kırmızı/turkuaz/beyaz %10-40
+  // fazla parlak, arka yüzler %40 koyu). Güneş x0,3, ortam x1,5, pozlama x0,85 ile
+  // üst 1,17, ön/yan ~0,75; doygun renkler pembeye/beyaza kaçmaz.
+  const LOOK = { sun: 0.3, amb: 1.5, exp: 0.85 };
   const seg = $('tone');
   const setTone = (v) => {
     renderer.toneMapping = v === 'sinema' ? THREE.ACESFilmicToneMapping : THREE.NeutralToneMapping;
+    // Neutral, ACES gibi parlakları bastırmaz: yukarı bakan yüzler malzeme renginden
+    // açık çıkıyordu (beyaz/kırmızı/turkuaz "patlıyor"). Pozlama SketchUp'a göre düşürülür.
+    env.lookSun = v === 'sinema' ? 1 : LOOK.sun;
+    env.lookAmb = v === 'sinema' ? 1 : LOOK.amb;
+    env.lookExp = v === 'sinema' ? 1 : LOOK.exp;
+    env.apply();
+    env.envDirty = true; // ortam ışığı şiddeti yeniden kurulumda uygulanır
     for (const b of seg.children) b.classList.toggle('on', b.dataset.v === v);
     try { localStorage.setItem(TONE_KEY, v); } catch (e) { /* yok say */ }
   };
