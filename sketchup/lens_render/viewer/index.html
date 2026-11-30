@@ -243,7 +243,7 @@
     /* Sahne şeridi (sol kenar, tasarım E): açılı, üst üste kartlar; resim üstte, ad altta.
        Her kart bir öncekinin arkasında ve --step kadar aşağıda: yalnız ad şeritleri görünür.
        Etkin sahne ve fare üstündeki sahne tam açılır. */
-    #stage { position: fixed; z-index: 9; left: 22px; top: 112px; width: 250px; --step: 30px; --sbg: rgba(30,29,33,.93); }
+    #stage { position: fixed; z-index: 9; left: 22px; bottom: 16px; width: 250px; --step: 30px; --sbg: rgba(30,29,33,.93); }
     [data-t=acik] #stage { --sbg: rgba(251,249,246,.95); }
     #stage .stage-list { box-sizing: content-box; perspective: 900px; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; padding: 24px 70px 8px 20px; margin: -24px 0 -8px -20px; }
     #stage .stage-list::-webkit-scrollbar { display: none; }
@@ -264,9 +264,10 @@
     #stage .sc.hov { transform: rotateY(16deg) translateX(12px) scale(1.12); box-shadow: 0 22px 44px rgba(0,0,0,.55); }
     #stage .sc.on.hov { box-shadow: 0 0 0 2px var(--acc), 0 22px 44px rgba(0,0,0,.55); }
     #stage .sc.hov .nm { color: #FF8A5F; }
-    #stage .sadd { display: block; width: 180px; height: 30px; margin-top: 14px; border-radius: 10px; border: 1.5px dashed var(--mut); background: none; color: var(--mut);
-      font: inherit; font-size: 12px; cursor: pointer; transform: perspective(900px) rotateY(32deg); transform-origin: left center; }
-    #stage .sadd:hover { color: var(--tx); border-color: var(--tx); }
+    #stage .sadd { position: relative; z-index: 0; display: block; width: 180px; height: 30px; margin-top: 14px; border-radius: 10px; border: 1.5px dashed var(--mut);
+      background: var(--sbg); color: var(--tx); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; transform: rotateY(32deg); transform-origin: left center;
+      box-shadow: 0 8px 20px rgba(0,0,0,.3); }
+    #stage .sadd:hover { color: var(--acc); border-color: var(--acc); }
     #stage.empty .sadd { margin-top: 0; }
     #flash { position: fixed; z-index: 11; bottom: 18px; left: 50%; transform: translateX(-50%); opacity: 0; transition: opacity .25s;
       pointer-events: none; background: var(--bg); backdrop-filter: blur(18px); border: 1px solid var(--line); border-radius: 14px;
