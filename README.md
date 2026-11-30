@@ -6,7 +6,7 @@ yerel bağlantıyla gecikmesiz aktarmanın çalıştığını göstermek.
 
 ## Kurulum (SketchUp 2027, Windows)
 
-1. `lens_render_0.4.7.rbz` dosyasını alın (ya da `python tools/paketle.py` ile üretin).
+1. `lens_render_0.4.6.rbz` dosyasını alın (ya da `python tools/paketle.py` ile üretin).
 2. SketchUp > **Uzantılar > Extension Manager > Install Extension** ile .rbz'yi seçin.
 3. Bir model açın, **Uzantılar > Lens > Canlı görüntüleyiciyi tarayıcıda aç**.
 4. Tarayıcı penceresini SketchUp'ın yanına koyun. Bir grubu taşıyın: render
@@ -97,11 +97,8 @@ Menüdeki diğer seçenekler: SketchUp içinde ayrı pencerede açma, sahneyi ye
 gönderme, durum (port, bağlı pencere, ilk gönderim süresi), sunucuyu durdurma.
 
 > **Akıcılık:** Render penceresi boyutlandırılırken görüntü hemen yeni boyuta uyar, asıl
-> çözünürlük bırakınca güncellenir. Gezinirken kare hızı 24'ün altına düşerse çözünürlük
-> kendiliğinden azalır (en az %50; HUD'da "çözünürlük %…" yazar); kamera durunca görüntü
-> hep tam çözünürlükte çizilir. Gölge haritası ve gök ışığı yalnızca güneş ya da model
-> değişince yeniden hesaplanır. **Ayarlar > Görüntü kalitesi:** Akıcı (ağır modeller),
-> Dengeli (varsayılan), Yüksek (gezinirken de tam çözünürlük).
+> çözünürlük bırakınca güncellenir. Kare hızı 24'ün altına düşerse çözünürlük kendiliğinden
+> azalır (en az %50; HUD'da "çözünürlük %…" yazar), hızlanınca geri yükselir.
 
 > İpucu (dizüstü): Windows **Ayarlar > Sistem > Ekran > Grafik** bölümünden tarayıcıyı
 > "Yüksek performans" (RTX) olarak ayarlayın; yoksa tarayıcı dahili Intel GPU'yu kullanabilir.

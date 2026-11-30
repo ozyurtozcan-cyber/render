@@ -336,19 +336,6 @@ function skyUniforms() {
   };
 }
 
-// Ortam haritasının girdilerinin özeti (bulut kayması hariç; o yavaş ve küçük).
-function envSignature(u, s, hdri) {
-  const parts = [s.sky, s.skyPower, s.hdriPower, hdri ? hdri.envRT.texture.uuid : ''];
-  for (const k of Object.keys(u).sort()) {
-    if (k === 'uCloudTime') continue;
-    const v = u[k].value;
-    if (typeof v === 'number') parts.push(v.toFixed(3));
-    else if (v && v.isColor) parts.push(v.r.toFixed(3), v.g.toFixed(3), v.b.toFixed(3));
-    else if (v && v.toArray) parts.push(...v.toArray().map((x) => x.toFixed(3)));
-  }
-  return parts.join(',');
-}
-
 function skyMaterial(uniforms) {
   return new THREE.ShaderMaterial({
     uniforms, vertexShader: SKY_VERT, fragmentShader: SKY_FRAG,
@@ -519,8 +506,6 @@ export class Environment {
     this.time = 0;
     this.cloudTime = 0;
     this.envDirty = true;
-    this.envSig = '';
-    this.moving = false;     // kamera gezinirken görüntüleyici true yapar
     this.envAt = 0;
     this.pmrem = new THREE.PMREMGenerator(renderer);
     this.envRT = null;
@@ -884,12 +869,7 @@ export class Environment {
     for (const p of [this.rain, this.snow]) p.material.uniforms.uWind.value.set(1, 0.4).multiplyScalar(s.wind * 2.2);
 
     this.look = { el, dir, keyI, light, cloud, fogAmt, useMoon, exp };
-    // Gök ışığı (ortam haritası) pahalıdır: yalnızca girdileri değişince yeniden kurulur.
-    const sig = envSignature(this.envUniforms, s, this.hdri);
-    if (sig !== this.envSig) {
-      this.envSig = sig;
-      this.envDirty = true;
-    }
+    this.envDirty = true;
   }
 
   rebuildEnvMap() {
@@ -917,8 +897,7 @@ export class Environment {
     this.cloudTime += dt * 0.006;
     this.uniforms.uCloudTime.value = this.cloudTime;
     const now = performance.now();
-    // Kamera gezinirken bekler (takılma olmasın); durunca hemen kurulur.
-    if (this.envDirty && now - this.envAt > 300 && (!this.moving || !this.scene.environment)) {
+    if (this.envDirty && now - this.envAt > 150) {
       this.envDirty = false;
       this.envAt = now;
       this.rebuildEnvMap();
