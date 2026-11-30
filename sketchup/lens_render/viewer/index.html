@@ -239,36 +239,76 @@
     .mini-pop { position: fixed; z-index: 12; top: 70px; width: 340px; padding: 10px; background: var(--bg); backdrop-filter: blur(22px) saturate(1.5);
       border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--sh); color: var(--tx); }
     .mini-pop .strip { margin-top: 10px; }
-    /* Sahne yelpazesi (sol alt) */
-    /* Sahne şeridi (sol kenar, tasarım E): açılı, üst üste kartlar; resim üstte, ad altta.
-       Her kart bir öncekinin arkasında ve --step kadar aşağıda: yalnız ad şeritleri görünür.
-       Etkin sahne ve fare üstündeki sahne tam açılır. */
-    #stage { position: fixed; z-index: 9; left: 22px; bottom: 16px; width: 250px; --step: 30px; --sbg: rgba(30,29,33,.93); }
-    [data-t=acik] #stage { --sbg: rgba(251,249,246,.95); }
-    #stage .stage-list { box-sizing: content-box; perspective: 900px; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; padding: 24px 70px 8px 20px; margin: -24px 0 -8px -20px; }
+    /* Sol alt (tasarım F): Sahne düğmesinin üstünde görünüm paneli, etkin sahne kartı,
+       öbür sahnelerin ad listesi ve "Sahne ekle"; hepsi sahne kartlarıyla aynı açıda. */
+    #dock { position: fixed; z-index: 9; left: 22px; bottom: 16px; width: 250px; display: flex; flex-direction: column; align-items: flex-start; gap: 14px;
+      pointer-events: none; --sbg: rgba(30,29,33,.93); }
+    [data-t=acik] #dock { --sbg: rgba(251,249,246,.95); }
+    #dock-body { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; }
+    #dock-body.hidden { display: none; }
+    #b-sahne { display: flex; align-items: center; gap: 8px; height: 42px; padding: 0 12px 0 10px; border-radius: 14px; border: 1px solid var(--line); background: var(--sbg);
+      color: var(--tx); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; box-shadow: 0 10px 24px rgba(0,0,0,.4); }
+    #b-sahne .i { width: 18px; height: 18px; }
+    #b-sahne em { font-style: normal; font-size: 11px; font-weight: 600; color: var(--mut); background: var(--fld); border-radius: 8px; padding: 1px 7px; }
+    #b-sahne .chev { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; color: var(--mut); transition: transform .2s; }
+    #b-sahne:not(.on) .chev { transform: rotate(180deg); }
+    #b-sahne.on { background: var(--grad); color: #2A1408; border-color: transparent; }
+    #b-sahne.on em { background: rgba(0,0,0,.12); color: #2A1408; }
+    #b-sahne.on .chev { color: #2A1408; }
+    #dock > *, #dock-body > * { pointer-events: auto; }
+    #dock-body { pointer-events: none !important; }
+    #vpad { position: relative; z-index: 2; width: 180px; box-sizing: border-box; padding: 6px 6px 10px; background: var(--sbg); border: 1px solid var(--line); border-radius: 16px;
+      box-shadow: 0 10px 24px rgba(0,0,0,.4); transform: perspective(900px) rotateY(32deg); transform-origin: left center; }
+    #vpad.hidden { display: none; }
+    #vpad .vp-head { display: flex; align-items: center; gap: 6px; padding-bottom: 6px; }
+    #vpad .vp-t { flex: 1; text-align: center; font-size: 12px; font-weight: 600; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #vpad button { position: relative; border: 0; border-radius: 10px; background: var(--fld); color: var(--tx); cursor: pointer; display: grid; place-items: center; padding: 0; }
+    #vpad button:hover { background: var(--hov); }
+    #vpad .vp-min, #vpad .vp-x { width: 22px; height: 22px; border-radius: 7px; color: var(--mut); }
+    #vpad .vp-x:hover { color: #fff; background: #d9534f; }
+    #vpad .vp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+    #vpad .vp-b { height: 42px; }
+    #vpad .vp-b.on { background: var(--grad); color: #2A1408; }
+    #vpad .vp-b .dot { position: absolute; width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: .55; }
+    #vpad .vp-i { width: 22px; height: 22px; display: block; }
+    #vpad .vp-head .vp-i { width: 14px; height: 14px; }
+    #vpad .vp-ic { display: none; }
+    /* Küçültülmüş: tek satır "Görünüm · İzo ön sağ" */
+    #vpad.small { transform: none; width: auto; max-width: 250px; padding: 5px 6px 5px 10px; border-radius: 12px; }
+    #vpad.small .vp-head { padding: 0; gap: 8px; }
+    #vpad.small .vp-ic { display: block; width: 18px; height: 18px; color: var(--tx); }
+    #vpad.small .vp-t { order: 1; text-align: left; color: var(--tx); cursor: pointer; }
+    #vpad.small .vp-min { order: 2; }
+    #vpad.small .vp-x { order: 3; }
+    #vpad.small .vp-grid { display: none; }
+    #stage { position: relative; width: 250px; perspective: 900px; }
+    #stage .stage-card, #stage .stage-list, #stage .sadd, #stage .stage-pv { transform: rotateY(32deg); transform-origin: left center; }
+    #stage .stage-card { position: relative; width: 180px; height: 130px; box-sizing: border-box; border-radius: 12px; overflow: hidden; background: var(--sbg); border: 1px solid var(--line);
+      box-shadow: 0 0 0 2px var(--acc), 0 14px 30px rgba(0,0,0,.45); }
+    #stage .stage-card.none { box-shadow: 0 10px 24px rgba(0,0,0,.4); }
+    #stage .stage-card img, #stage .stage-card .ph { display: block; width: 100%; height: 96px; object-fit: cover; }
+    #stage .ph { display: block; background: linear-gradient(#5F86B8, #BFD3E6 62%, #9a9a9f 62%); opacity: .7; }
+    #stage .stage-card .nm { display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 10px; font-size: 13px; font-weight: 650; color: var(--tx); }
+    #stage .nm span, #stage .sn span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #stage .stage-card .nm i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--acc); }
+    #stage .stage-card.none .nm i { background: var(--mut); opacity: .6; }
+    #stage .stage-card .nm small { margin-left: auto; font-size: 10.5px; color: var(--mut); font-weight: 500; }
+    #stage .stage-list { width: 180px; box-sizing: border-box; margin-top: 8px; padding: 4px; border-radius: 12px; background: var(--sbg); border: 1px solid var(--line);
+      box-shadow: 0 10px 24px rgba(0,0,0,.4); overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
     #stage .stage-list::-webkit-scrollbar { display: none; }
-    #stage .sc { position: relative; width: 180px; height: 116px; border-radius: 12px; overflow: hidden; background: var(--sbg); border: 1px solid var(--line); box-shadow: 0 10px 24px rgba(0,0,0,.4);
-      margin-top: calc(var(--step) - 116px); transform: rotateY(32deg); transform-origin: left center; cursor: pointer;
-      transition: transform .25s cubic-bezier(.2,.8,.2,1), margin .25s cubic-bezier(.2,.8,.2,1), box-shadow .2s; }
-    #stage .sc:first-child { margin-top: 0; }
-    #stage .sc .nm { position: absolute; left: 0; right: 0; bottom: 0; height: 30px; display: flex; align-items: center; gap: 7px; padding: 0 10px;
-      font-size: 12.5px; font-weight: 600; color: var(--tx); background: var(--sbg); border-top: 1px solid var(--line); z-index: 2; }
-    #stage .sc .nm span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    #stage .sc .nm i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--mut); opacity: .6; }
-    #stage .sc img, #stage .sc .ph { position: absolute; left: 0; right: 0; top: 0; width: 100%; height: 86px; object-fit: cover; display: block; }
-    #stage .sc .ph { background: linear-gradient(#5F86B8, #BFD3E6 62%, #9a9a9f 62%); opacity: .7; }
-    #stage .sc.on, #stage .sc.hov { margin-top: 6px; margin-bottom: 4px; }
-    #stage .sc.hov { margin-bottom: 12px; }
-    #stage .sc.on { box-shadow: 0 0 0 2px var(--acc), 0 14px 30px rgba(0,0,0,.45); }
-    #stage .sc.on .nm i { background: var(--acc); opacity: 1; }
-    #stage .sc.hov { transform: rotateY(16deg) translateX(12px) scale(1.12); box-shadow: 0 22px 44px rgba(0,0,0,.55); }
-    #stage .sc.on.hov { box-shadow: 0 0 0 2px var(--acc), 0 22px 44px rgba(0,0,0,.55); }
-    #stage .sc.hov .nm { color: #FF8A5F; }
-    #stage .sadd { position: relative; z-index: 0; display: block; width: 180px; height: 30px; margin-top: 14px; border-radius: 10px; border: 1.5px dashed var(--mut);
-      background: var(--sbg); color: var(--tx); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; transform: rotateY(32deg); transform-origin: left center;
-      box-shadow: 0 8px 20px rgba(0,0,0,.3); }
+    #stage .stage-list:empty { display: none; }
+    #stage .sn { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 9px; border-radius: 8px; font-size: 12.5px; color: var(--tx); cursor: pointer; }
+    #stage .sn i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--mut); opacity: .6; }
+    #stage .sn.hov { background: var(--hov); color: #FF8A5F; }
+    #stage .sn.hov i { background: #FF8A5F; opacity: 1; }
+    #stage .stage-pv { position: absolute; left: 198px; width: 150px; margin-top: -55px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); background: var(--sbg);
+      box-shadow: 0 14px 30px rgba(0,0,0,.45); pointer-events: none; opacity: 0; transition: opacity .12s; }
+    #stage .stage-pv.show { opacity: 1; }
+    #stage .stage-pv img, #stage .stage-pv .ph { display: block; width: 100%; height: 84px; object-fit: cover; }
+    #stage .stage-pv span { display: block; font-size: 11px; color: var(--mut); padding: 4px 8px; }
+    #stage .sadd { position: relative; display: block; width: 180px; height: 30px; margin-top: 10px; border-radius: 10px; border: 1.5px dashed var(--mut);
+      background: var(--sbg); color: var(--tx); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; box-shadow: 0 8px 20px rgba(0,0,0,.3); }
     #stage .sadd:hover { color: var(--acc); border-color: var(--acc); }
-    #stage.empty .sadd { margin-top: 0; }
     #flash { position: fixed; z-index: 11; bottom: 18px; left: 50%; transform: translateX(-50%); opacity: 0; transition: opacity .25s;
       pointer-events: none; background: var(--bg); backdrop-filter: blur(18px); border: 1px solid var(--line); border-radius: 14px;
       box-shadow: var(--sh); padding: 8px 14px; color: var(--tx); max-width: calc(100vw - 32px); }
@@ -315,7 +355,6 @@
     <div class="brand" title="Lens canlı render"><img src="lens.svg" alt="Lens"></div>
     <nav id="modules">
       <button class="tb" data-mod="ortam" data-tip="Ortam" aria-label="Ortam"><svg class="i"><use href="#i-ortam"/></svg></button>
-      <button class="tb" data-mod="sahne" data-tip="Sahne" aria-label="Sahne"><svg class="i"><use href="#i-sahne"/></svg></button>
       <button class="tb" data-mod="gruplar" data-tip="Lens grupları" aria-label="Lens grupları"><svg class="i"><use href="#i-grup"/></svg></button>
       <button class="tb" disabled data-tip="Malzeme (yakında)" aria-label="Malzeme"><svg class="i"><use href="#i-malz"/></svg></button>
       <button class="tb" disabled data-tip="Kütüphane (yakında)" aria-label="Kütüphane"><svg class="i"><use href="#i-kut"/></svg></button>
@@ -368,8 +407,6 @@
   <section id="mod-sahne" class="mod hidden">
     <div class="ph"><span class="pic"><svg class="i"><use href="#i-sahne"/></svg></span><b>Sahne</b><button class="x" data-close title="Kapat"><svg class="i"><use href="#i-x"/></svg></button></div>
     <div class="pb">
-      <div class="lbl">Hazır görünümler</div>
-      <div id="sc-views" class="views"></div>
       <div class="lbl">Sahneler</div>
       <div id="sc-list" class="scene-list"></div>
       <div class="sc-add"><input type="text" id="sc-name" maxlength="64" placeholder="Yeni sahne adı"><button id="sc-add" class="btn">Sahne ekle</button></div>
@@ -452,7 +489,8 @@
   </div>
 
   <!-- Sahne yelpazesi: sol altta sahne yığını -->
-  <div id="stage"></div>
+  <div id="dock"><div id="dock-body"><div id="vpad"></div><div id="stage"></div></div>
+    <button id="b-sahne" class="on" type="button" title="Görünüm paneli ve sahneleri aç/kapat"><svg class="i"><use href="#i-sahne"/></svg><span>Sahne</span><em id="b-sahne-n">0</em><svg class="chev" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button></div>
 
   <div id="flash"></div>
 

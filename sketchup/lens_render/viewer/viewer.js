@@ -12,6 +12,7 @@ import { initScenes, initGroups } from './modules.js';
 import { initNavigation, MOUSE_DEFAULTS } from './navigation.js';
 import { VIEWS, placeView, makeAxes, scaleDashes } from './views.js';
 import { initSceneStage } from './scene_stage.js';
+import { initViewPad } from './view_pad.js';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 
@@ -490,6 +491,7 @@ setTheme(document.documentElement.dataset.t === 'acik' ? 'acik' : 'koyu');
 // Üst çubuk: düğmeye basılan modülün paneli sağ altta açılır; aynı anda bir panel.
 const MOD_KEY = 'lens.modul';
 function openModule(name) {
+  if (name === 'sahne') name = ''; // sahneler artık yalnız sol altta
   for (const sec of document.querySelectorAll('section.mod')) sec.classList.toggle('hidden', sec.id !== `mod-${name}`);
   for (const b of document.querySelectorAll('#bar button[data-mod]')) b.classList.toggle('on', b.dataset.mod === name);
   try { localStorage.setItem(MOD_KEY, name || ''); } catch (e) { /* tarayıcı belleği kapalı olabilir */ }
@@ -603,7 +605,23 @@ function renderThumb(job) {
   ground.position.x = gx;
   ground.position.y = gy;
 }
-const stage = initSceneStage($('stage'), { scenes, getThumb: (n) => thumbs.get(n)?.url, requestThumbs });
+const stage = initSceneStage($('stage'), { scenes, getThumb: (n) => thumbs.get(n)?.url, requestThumbs,
+  reserve: () => { const v = $('vpad'); return (v.classList.contains('hidden') ? 0 : v.offsetHeight + 18) + $('b-sahne').offsetHeight + 14; } });
+
+// Sol alttaki Sahne düğmesi: üstünde görünüm paneli, sahne kartları ve "Sahne ekle" açılır/kapanır.
+const DOCK_KEY = 'lens.sahneSol';
+function setDock(on) {
+  $('dock-body').classList.toggle('hidden', !on);
+  $('b-sahne').classList.toggle('on', on);
+  try { localStorage.setItem(DOCK_KEY, on ? '1' : '0'); } catch (e) { /* yok say */ }
+}
+$('b-sahne').addEventListener('click', () => {
+  const open = $('dock-body').classList.contains('hidden');
+  setDock(open);
+  if (open && viewPad.state === 'kapali') viewPad.set('acik'); // kapatılan görünüm paneli de geri gelir
+});
+scenes.onChange(() => { $('b-sahne-n').textContent = scenes.list.length; });
+try { setDock(localStorage.getItem(DOCK_KEY) !== '0'); } catch (e) { setDock(true); }
 
 // Lens grupları: Lens'in sahneye kattığı öğeler, türlerine göre.
 const groups = initGroups();
@@ -618,24 +636,23 @@ groups.register('yardimci', { label: 'Pusula', get: () => panel.compass, set: (v
 groups.register('yardimci', { label: 'Gölgeler', ...checkbox('c-shadows') });
 groups.register('yardimci', { label: 'Eksenler', get: () => axes.visible, set: (v) => { axes.visible = v; try { localStorage.setItem('lens.eksen', v ? '1' : '0'); } catch (e) { /* yok say */ } } });
 
-// Hazır görünümler (Sahne panelinde): Üst (plan), Ön, Sağ, Arka, Sol, İzometrik.
-let izoCorner = -1; // İzo düğmesine art arda basınca sıradaki köşe
-function setView(key) {
+// Hazır görünümler (sol alttaki görünüm paneli): Üst (plan), Ön, Sağ, Arka, Sol,
+// dört köşeden izometrik. corner verilmeden 'izo' her çağrıda sıradaki köşeye geçer.
+let izoCorner = -1;
+function setView(key, corner) {
   if (follow) $('c-follow').click(); // SketchUp kamerasını izlemeyi bırak
-  const izoOn = $('sc-views').querySelector('button[data-view="izo"].on');
-  izoCorner = key === 'izo' ? (izoOn ? (izoCorner + 1) % 4 : 0) : -1;
+  if (key === 'izo') izoCorner = Number.isInteger(corner) ? corner : (izoCorner + 1) % 4;
+  else izoCorner = -1;
   useCamera(perspCamera);
   nav.stopInertia();
   if (!placeView(key, { camera, target: controls.target, box: worldBounds(), aspect: viewport.w / Math.max(1, viewport.h), corner: Math.max(0, izoCorner) })) return;
   camera.updateProjectionMatrix();
   controls.update();
-  for (const b of $('sc-views').children) b.classList.toggle('on', b.dataset.view === key);
-  const izoB = $('sc-views').querySelector('button[data-view="izo"]');
-  izoB.innerHTML = izoCorner >= 0 ? `İzo <sup>${izoCorner + 1}</sup>` : 'İzo';
+  viewPad.mark(key, key === 'izo' ? izoCorner : undefined);
 }
-$('sc-views').innerHTML = Object.entries(VIEWS).map(([k, v]) => `<button class="vw" data-view="${k}" title="${v.tip}">${v.label}</button>`).join('');
-for (const b of $('sc-views').children) b.addEventListener('click', () => setView(b.dataset.view));
-controls.addEventListener('start', () => { for (const b of $('sc-views').children) b.classList.remove('on'); });
+const viewPad = initViewPad($('vpad'), { setView: (k, c) => setView(k, c), onLayout: () => { stage.fit(); groups.refresh(); } });
+controls.addEventListener('start', () => viewPad.mark(null));
+groups.register('yardimci', { label: 'Görünüm paneli', get: () => viewPad.state !== 'kapali', set: (v) => viewPad.set(v ? 'acik' : 'kapali') });
 groups.register('hava', { label: 'Yağmur damlaları', get: () => !env.hidden.rain, set: (v) => { env.hidden.rain = !v; env.set({}, { silent: true }); } });
 groups.register('hava', { label: 'Kar taneleri', get: () => !env.hidden.snow, set: (v) => { env.hidden.snow = !v; env.set({}, { silent: true }); } });
 env.onChange(() => groups.refresh());
@@ -826,4 +843,4 @@ function adaptResolution(fps) {
 requestAnimationFrame(frame);
 
 // Test ve hata ayıklama için.
-window.lens = { panel, nav, axes, setView, stage, thumbs, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, openModule, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get pixelRatio() { return pixelRatio; } };
+window.lens = { panel, nav, axes, setView, viewPad, stage, thumbs, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, openModule, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get pixelRatio() { return pixelRatio; } };
