@@ -486,7 +486,7 @@ export class Environment {
     this.groundStd = ground.material;
     this.groundFlat = new THREE.MeshBasicMaterial({ toneMapped: false, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 });
     this.groundShadow = new THREE.Mesh(ground.geometry, new THREE.ShadowMaterial({
-      opacity: 0.32, depthWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2,
+      opacity: 0.4, depthWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2,
     }));
     this.groundShadow.receiveShadow = true;
     this.groundShadow.visible = false;
@@ -519,7 +519,10 @@ export class Environment {
     scene.add(this.skyMesh);
 
     // Ortam ışığı için ayrı gökyüzü: güneş diski ve sis olmadan.
-    this.envUniforms = { ...this.uniforms, uSunDisc: { value: 0 }, uMoonDisc: { value: 0 }, uStars: { value: 0 }, uFogMix: { value: 0 } };
+    // SketchUp gökyüzünde de ışık gerçek gökyüzünden gelir (uFlat: 0): arka plan
+    // stilin renginde kalır ama model stüdyo ışığıyla değil gün ışığıyla aydınlanır.
+    this.envUniforms = { ...this.uniforms, uSunDisc: { value: 0 }, uMoonDisc: { value: 0 }, uStars: { value: 0 }, uFogMix: { value: 0 }, uFlat: { value: 0 },
+      uZenith: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() } };
     this.envScene = new THREE.Scene();
     const envSky = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), skyMaterial(this.envUniforms));
     envSky.scale.setScalar(10);
@@ -756,6 +759,10 @@ export class Environment {
     u.uMoonDir.value.copy(moonDir);
     u.uZenith.value.copy(zenith);
     u.uHorizon.value.copy(horizon);
+    // Işık veren gökyüzü biraz soluk: gölgeler aşırı mavi olmasın (gerçekte gri-mavi).
+    const desat = (c, k) => { const l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; return new THREE.Color(c.r + (l - c.r) * k, c.g + (l - c.g) * k, c.b + (l - c.b) * k); };
+    this.envUniforms.uZenith.value.copy(desat(zenith, 0.55));
+    this.envUniforms.uHorizon.value.copy(desat(horizon, 0.4));
     u.uGround.value.copy(groundBase);
     u.uSunColor.value.copy(k.sunColor).multiplyScalar(smoothstep(-3, 1, el));
     const cloudLit = new THREE.Color(1, 1, 1).multiplyScalar(0.95 * light + 0.02)
@@ -841,7 +848,7 @@ export class Environment {
     this.sun.castShadow = this.shadowsOn && keyI > 0.02;
     this.hemi.color.copy(zenith).lerp(new THREE.Color(1, 1, 1), 0.3);
     this.hemi.groundColor.copy(groundBase).multiplyScalar(2);
-    this.hemi.intensity = (s.sky === 'fiziksel' ? 0.3 * light : 0.25) * s.skyPower;
+    this.hemi.intensity = (s.sky === 'fiziksel' || s.sky === 'sketchup' ? 0.3 * light : 0.25) * s.skyPower;
     this.renderer.toneMappingExposure = exp;
     this.placeLight();
 
@@ -868,7 +875,7 @@ export class Environment {
   rebuildEnvMap() {
     const s = this.settings;
     let target = null;
-    if (s.sky === 'fiziksel') {
+    if (s.sky === 'fiziksel' || s.sky === 'sketchup') {
       const rt = this.pmrem.fromScene(this.envScene, 0, 0.1, 100);
       this.envRT?.dispose();
       this.envRT = rt;
