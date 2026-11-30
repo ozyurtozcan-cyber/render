@@ -40,7 +40,9 @@ let pixelRatio = MAX_PIXEL_RATIO;
 renderer.setPixelRatio(pixelRatio);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
+// Varsayılan (0.4.33): Khronos PBR Neutral, renkleri SketchUp'taki gibi doygun bırakır.
+// ACES (Sinematik) sarıyı/kırmızıyı belirgin soldurur; Ayarlar'dan seçilebilir.
+renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -565,6 +567,22 @@ $('c-follow').addEventListener('change', (e) => showLive(e.target.checked));
   if (!['isik', 'kanat', 'parilti'].includes(v)) v = 'isik';
   for (const b of seg.children) b.addEventListener('click', () => setAnim(b.dataset.v));
   setAnim(v);
+}
+
+// Ayarlar > Görüntü kalitesi > Renkler: SketchUp gibi (Neutral) ya da Sinematik (ACES).
+{
+  const TONE_KEY = 'lens.renk';
+  const seg = $('tone');
+  const setTone = (v) => {
+    renderer.toneMapping = v === 'sinema' ? THREE.ACESFilmicToneMapping : THREE.NeutralToneMapping;
+    for (const b of seg.children) b.classList.toggle('on', b.dataset.v === v);
+    try { localStorage.setItem(TONE_KEY, v); } catch (e) { /* yok say */ }
+  };
+  let v = 'sketchup';
+  try { v = localStorage.getItem(TONE_KEY) || v; } catch (e) { /* yok say */ }
+  if (v !== 'sinema') v = 'sketchup';
+  for (const b of seg.children) b.addEventListener('click', () => setTone(b.dataset.v));
+  setTone(v);
 }
 
 // Koyu / açık tema (varsayılan koyu); tercih tarayıcıda saklanır.

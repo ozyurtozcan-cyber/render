@@ -847,6 +847,8 @@ export class Environment {
 
     // Işıklar
     this.lightDir = keyDir.clone();
+    // SketchUp gökyüzünde ışık SketchUp'taki gibi beyaza yakın: beyaz duvar krem görünmesin.
+    if (s.sky === 'sketchup' && !useMoon) keyColor.lerp(new THREE.Color(0xffffff), 0.75);
     this.sun.color.copy(keyColor);
     this.sun.intensity = keyI;
     this.sun.castShadow = this.shadowsOn && keyI > 0.02;
