@@ -41,12 +41,12 @@ export function initViewPad(root, { setView, onAdd, onLayout, onClose }) {
   let state = 'acik';
   try { if (localStorage.getItem(KEY) === 'kapali') state = 'kapali'; } catch (e) { /* yok say */ }
 
-  root.innerHTML = '<div class="vp-head"><button class="vp-add" type="button" title="Sahne ekle: bu bakışı SketchUp\'a sahne olarak ekler" aria-label="Sahne ekle">'
+  root.innerHTML = '<div class="vp-head"><button class="vp-add" type="button" aria-label="Sahne ekle">'
     + '<svg viewBox="0 0 24 24" class="vp-i"><path d="M6 12h12M12 6v12" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>'
     + '<span class="vp-t">Sahne</span>'
-    + '<button class="vp-x" type="button" title="Kapat (Sahne düğmesi geri gelir)" aria-label="Kapat">'
+    + '<button class="vp-x" type="button" aria-label="Kapat">'
     + '<svg viewBox="0 0 24 24" class="vp-i"><path d="M7 7l10 10M17 7L7 17" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>'
-    + `<div class="vp-grid">${PAD.map((p) => `<button type="button" class="vp-b" data-id="${p.id}" title="${esc(p.tip)}" aria-label="${esc(p.tip)}">${p.icon}</button>`).join('')}</div>`;
+    + `<div class="vp-grid">${PAD.map((p) => `<button type="button" class="vp-b" data-id="${p.id}" aria-label="${esc(p.tip)}">${p.icon}</button>`).join('')}</div>`;
 
   function apply() {
     root.classList.toggle('hidden', state === 'kapali');
