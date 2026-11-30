@@ -24,11 +24,12 @@ const { chromium } = require('playwright');
   // Her modül sağ altta açılır, öbürleri kapanır.
   r.paneller = {};
   for (const m of ['ortam', 'gruplar', 'ayarlar']) {
-    await page.click(`#bar button[data-mod="${m}"]`);
+    await page.click(`button[data-mod="${m}"]`);
     const b = await box(`#mod-${m}`);
-    r.paneller[m] = { acik: await visible(), sagAlt: b[2] === 1264 && b[3] === 704 };
+    const k = await box('#corner');
+    r.paneller[m] = { acik: await visible(), sagAlt: b[2] === 1264 && b[3] <= k[1] - 8 && k[2] === 1264 && k[3] === 704 };
   }
-  await page.click('#bar button[data-mod="ayarlar"]');
+  await page.click('#corner button[data-mod="ayarlar"]');
   r.ikinciBasinKapanir = (await visible()).length === 0;
   // Sol alt: Sahne düğmesi çubukta değil; sağda panel açılmaz. Üstten aşağı görünüm paneli,
   // etkin sahne kartı, ad listesi, Sahne düğmesi. Alttaki "Sahne ekle" yok; yerine panelde yeşil +.
@@ -120,7 +121,7 @@ const { chromium } = require('playwright');
   await page.click('#gr-list input[data-g="1"][data-i="0"]');
   r.yagmurGizli = await page.evaluate(() => !window.lens.env.rain.visible && window.lens.env.settings.rain === 0.7);
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}_gruplar.png` });
-  await page.click('#bar button[data-mod="ayarlar"]');
+  await page.click('#corner button[data-mod="ayarlar"]');
   await page.click('#theme button[data-v="acik"]');
   r.temaAcik = await page.evaluate(() => ({ t: document.documentElement.dataset.t, bg: getComputedStyle(document.getElementById('bar')).backgroundColor }));
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}_acik.png` });

@@ -22,9 +22,17 @@ THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 
 const canvas = document.getElementById('view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-// Çözünürlük çarpanı: ekranın piksel oranı (en çok 2). Kare hızı düşerse
-// aşağıdaki uyarlamalı çözünürlük bunu geçici olarak azaltır.
-const MAX_PIXEL_RATIO = Math.min(window.devicePixelRatio || 1, 2);
+// Çözünürlük çarpanı: ekranın piksel oranı (en çok 2) = %100. Ayarlardan
+// %50-%200 seçilebilir (%100 üstü: büyük çizip küçültür, daha keskin). Otomatik
+// açıksa kare hızı düşünce aşağıdaki uyarlamalı çözünürlük bunu geçici azaltır.
+const BASE_PIXEL_RATIO = Math.min(window.devicePixelRatio || 1, 2);
+const RES_KEY = 'lens.cozunurluk';
+const resPref = { pct: 100, auto: true };
+try { Object.assign(resPref, JSON.parse(localStorage.getItem(RES_KEY) || '{}')); } catch (e) { /* yok say */ }
+resPref.pct = Math.min(200, Math.max(50, Math.round(Number(resPref.pct) / 10) * 10 || 100));
+resPref.auto = resPref.auto !== false;
+// En çok 3 kat: dev tampon ekran kartını boğmasın.
+let MAX_PIXEL_RATIO = Math.min(3, BASE_PIXEL_RATIO * resPref.pct / 100);
 let pixelRatio = MAX_PIXEL_RATIO;
 renderer.setPixelRatio(pixelRatio);
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -518,10 +526,10 @@ const MOD_KEY = 'lens.modul';
 function openModule(name) {
   if (name === 'sahne') name = ''; // sahneler artık yalnız sol altta
   for (const sec of document.querySelectorAll('section.mod')) sec.classList.toggle('hidden', sec.id !== `mod-${name}`);
-  for (const b of document.querySelectorAll('#bar button[data-mod]')) b.classList.toggle('on', b.dataset.mod === name);
+  for (const b of document.querySelectorAll('#bar button[data-mod], #corner button[data-mod]')) b.classList.toggle('on', b.dataset.mod === name);
   try { localStorage.setItem(MOD_KEY, name || ''); } catch (e) { /* tarayıcı belleği kapalı olabilir */ }
 }
-for (const b of document.querySelectorAll('#bar button[data-mod]')) {
+for (const b of document.querySelectorAll('#bar button[data-mod], #corner button[data-mod]')) {
   b.addEventListener('click', () => openModule(b.classList.contains('on') ? '' : b.dataset.mod));
 }
 for (const x of document.querySelectorAll('section.mod [data-close]')) x.addEventListener('click', () => openModule(''));
@@ -868,8 +876,8 @@ function frame(now) {
   if (now - fpsAt > 1000) {
     const fps = (frames * 1000) / (now - fpsAt);
     adaptResolution(fps);
-    const pct = Math.round((pixelRatio / MAX_PIXEL_RATIO) * 100);
-    $('s-fps').textContent = `${Math.round(fps)} fps${pct < 100 ? ` · çözünürlük %${pct}` : ''}`;
+    lastFps = fps;
+    showFps();
     frames = 0;
     fpsAt = now;
     updateStats();
@@ -881,7 +889,7 @@ function frame(now) {
 let slowSeconds = 0;
 let fastSeconds = 0;
 function adaptResolution(fps) {
-  if (document.hidden) return;
+  if (document.hidden || !resPref.auto) return;
   slowSeconds = fps < 24 ? slowSeconds + 1 : 0;
   fastSeconds = fps > 50 ? fastSeconds + 1 : 0;
   let next = pixelRatio;
@@ -894,7 +902,37 @@ function adaptResolution(fps) {
   renderer.setPixelRatio(pixelRatio);
   renderer.setSize(viewport.w, viewport.h, false);
 }
+
+// FPS'in yanında o anki çözünürlük hep görünür (ör. "95 fps · %100").
+let lastFps = null;
+function showFps() {
+  const pct = Math.round((pixelRatio / BASE_PIXEL_RATIO) * 100);
+  $('s-fps').innerHTML = `<span class="n">${lastFps == null ? '-' : Math.round(lastFps)}</span> fps · %${pct}`;
+}
+
+// Ayarlar > Görüntü kalitesi: çözünürlük kaydırıcısı ve otomatik düşürme.
+function setResolution(pct, auto) {
+  resPref.pct = pct;
+  resPref.auto = auto;
+  try { localStorage.setItem(RES_KEY, JSON.stringify(resPref)); } catch (e) { /* yok say */ }
+  MAX_PIXEL_RATIO = Math.min(3, BASE_PIXEL_RATIO * pct / 100);
+  pixelRatio = MAX_PIXEL_RATIO;
+  slowSeconds = 0;
+  fastSeconds = 0;
+  renderer.setPixelRatio(pixelRatio);
+  renderer.setSize(viewport.w, viewport.h, false);
+  showFps();
+}
+{
+  const r = $('c-res'), v = $('c-res-v'), a = $('c-res-auto');
+  const paint = () => { v.textContent = `%${r.value}`; r.style.setProperty('--v', `${((r.value - 50) / 150) * 100}%`); };
+  r.value = resPref.pct; a.checked = resPref.auto; paint();
+  r.addEventListener('input', paint);
+  r.addEventListener('change', () => setResolution(Number(r.value), a.checked));
+  a.addEventListener('change', () => setResolution(Number(r.value), a.checked));
+}
+showFps();
 requestAnimationFrame(frame);
 
 // Test ve hata ayıklama için.
-window.lens = { defaultMaterial, panel, nav, axes, setView, viewPad, stage, thumbs, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, openModule, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get pixelRatio() { return pixelRatio; } };
+window.lens = { defaultMaterial, panel, nav, axes, setView, viewPad, stage, thumbs, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, openModule, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get pixelRatio() { return pixelRatio; }, setResolution };

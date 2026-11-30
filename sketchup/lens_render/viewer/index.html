@@ -50,13 +50,17 @@
     #status.ok i { background: var(--ok); box-shadow: 0 0 0 3px rgba(62,207,142,.18); }
     #status.bad i { background: var(--bad); box-shadow: 0 0 0 3px rgba(239,93,93,.18); }
     #status.ok #status-text { display: none; }
-    /* fps yazısı uzayıp kısalınca ("· çözünürlük %50" gelip gidince) çubuk genişleyip daralmasın: sabit yer. */
-    #s-fps { display: inline-block; min-width: 158px; }
+    /* FPS ve Ayarlar sağ altta, üst çubuk tarzında küçük hap. Sağa yaslı: yazı uzarsa hap sola doğru büyür, başka bir şey kaymaz. */
+    #corner { position: fixed; z-index: 10; right: 16px; bottom: 16px; display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px;
+      background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--sh); color: var(--tx); }
+    /* 99 ile 100 fps arasında gidip gelirken yazı oynamasın: sayıya 3 basamak yer. */
+    #s-fps .n { display: inline-block; min-width: 3ch; text-align: right; }
+    #corner .tb[data-tip]:hover::after { top: auto; bottom: calc(100% + 10px); left: auto; right: 0; transform: none; }
     #progress { position: absolute; left: 18px; right: 18px; bottom: 2px; height: 2px; border-radius: 2px; overflow: hidden; pointer-events: none; }
     #progress div { height: 100%; width: 0; background: var(--fill); transition: width .2s; }
 
     /* Panel */
-    .mod { position: fixed; z-index: 9; right: 16px; bottom: 16px; width: 356px; max-height: calc(100% - 100px); display: flex; flex-direction: column;
+    .mod { position: fixed; z-index: 9; right: 16px; bottom: 74px; width: 356px; max-height: calc(100% - 158px); display: flex; flex-direction: column;
       background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--sh);
       padding: 6px; color: var(--tx); }
     .ph { display: flex; align-items: center; gap: 8px; padding: 10px 8px 8px 10px; flex: none; }
@@ -331,6 +335,7 @@
     <symbol id="i-foto" viewBox="0 0 24 24"><path d="M4 8h3l1.5-2.5h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></symbol>
     <symbol id="i-kam" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/></symbol>
     <symbol id="i-ayar" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></symbol>
+    <symbol id="i-ekran" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12.5" rx="2"/><path d="M9 20.5h6M12 16.5v4"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
     <symbol id="i-gunes" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
     <symbol id="i-gok" viewBox="0 0 24 24"><path d="M3 15c3-4 6-6 9-6s6 2 9 6"/><path d="M3 19h18"/></symbol>
@@ -356,11 +361,14 @@
       <button class="tb" disabled data-tip="Görsel / Video (yakında)" aria-label="Görsel / Video"><svg class="i"><use href="#i-foto"/></svg></button>
     </nav>
     <span class="sep"></span>
-    <span id="status"><i></i><span id="status-text">Bağlanıyor…</span><b id="s-fps">-</b></span>
     <button class="tb ib on" id="b-follow" data-tip="SketchUp kamerasını izle" aria-label="SketchUp kamerasını izle"><svg class="i"><use href="#i-kam"/></svg></button>
-    <button class="tb ib" data-mod="ayarlar" data-tip="Ayarlar" aria-label="Ayarlar"><svg class="i"><use href="#i-ayar"/></svg></button>
     <div id="progress"><div></div></div>
   </header>
+
+  <div id="corner">
+    <span id="status"><i></i><span id="status-text">Bağlanıyor…</span><b id="s-fps">-</b></span>
+    <button class="tb ib" data-mod="ayarlar" data-tip="Ayarlar" aria-label="Ayarlar"><svg class="i"><use href="#i-ayar"/></svg></button>
+  </div>
 
   <section id="mod-ayarlar" class="mod hidden">
     <div class="ph"><span class="pic"><svg class="i"><use href="#i-ayar"/></svg></span><b>Ayarlar</b><button class="x" data-close title="Kapat"><svg class="i"><use href="#i-x"/></svg></button></div>
@@ -368,6 +376,12 @@
       <div class="sec">
         <h4><svg class="i s"><use href="#i-tema"/></svg>Görünüm teması</h4>
         <div class="seg two" id="theme"><button data-v="koyu">Koyu</button><button data-v="acik">Açık</button></div>
+      </div>
+      <div class="sec">
+        <h4><svg class="i s"><use href="#i-ekran"/></svg>Görüntü kalitesi</h4>
+        <div class="ctl"><span>Çözünürlük</span><input type="range" id="c-res" min="50" max="200" step="10" value="100"><b id="c-res-v">%100</b></div>
+        <label class="chk"><input type="checkbox" id="c-res-auto" checked> FPS düşünce otomatik azalt</label>
+        <div class="hint">%100 ekranın kendi çözünürlüğü. Üstü daha keskin görüntü verir ama FPS düşer; altı FPS'i artırır.</div>
       </div>
       <div class="sec">
         <h4><svg class="i s"><use href="#i-kam"/></svg>Kamera ve görünüm</h4>
