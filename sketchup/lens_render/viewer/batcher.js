@@ -79,6 +79,9 @@ export function createBatcher({ scene, world }) {
   let buildMs = 0;
   let builds = 0;
   let culling = true; // kopya başına görüş alanı ayıklaması (yalnız BatchedMesh)
+  let showTransparent = true;
+  // Hız testi için: BatchedMesh'lerin kare başına JS süresi (ms) ve kopya sayısı.
+  const stats = { topluMs: 0, saydamKopya: 0 };
   // Mesh -> { b: BatchedMesh, id } ya da { c: parça Mesh, v0, vc, det }
   const slot = new Map();
 
@@ -107,6 +110,14 @@ export function createBatcher({ scene, world }) {
     bm.sortObjects = !!mat.transparent;
     bm.matrixAutoUpdate = false;
     bm.perObjectFrustumCulled = culling;
+    bm.visible = showTransparent || !mat.transparent;
+    const obr = bm.onBeforeRender;
+    bm.onBeforeRender = function (...a) {
+      const t = performance.now();
+      obr.apply(this, a);
+      stats.topluMs += performance.now() - t;
+    };
+    if (mat.transparent) stats.saydamKopya += list.length;
     for (const g of geos.keys()) geos.set(g, bm.addGeometry(g));
     for (const m of list) {
       const id = bm.addInstance(geos.get(m.geometry));
@@ -230,6 +241,7 @@ export function createBatcher({ scene, world }) {
     group = new THREE.Group();
     group.name = 'lens-hizli-cizim';
     group.matrixAutoUpdate = false;
+    stats.saydamKopya = 0;
     for (const [mat, list] of byMat) {
       if (mode === 'birlesik' && !mat.transparent) addMerged(mat, list);
       else addBatched(mat, list);
@@ -313,10 +325,19 @@ export function createBatcher({ scene, world }) {
       if (!group) return false; // ilk kurulumu bekliyor: eski yoldan çiz
       group.visible = true;
       world.visible = false;
+      // Topluluk güncelken gizli ağacın (on binlerce düğüm) matrisleri her karede
+      // gezilmesin; taşınan kopyalar moved() içinde zaten güncelleniyor.
+      if (!dirty) world.matrixWorldAutoUpdate = false;
       return true;
     },
     after(hid) {
-      if (hid) world.visible = true;
+      if (hid) { world.visible = true; world.matrixWorldAutoUpdate = true; }
     },
+    /** Hız testi: saydam (cam) toplulukları gizle/göster. */
+    setTransparentVisible(v) {
+      showTransparent = !!v;
+      if (group) for (const b of group.children) if (b.isBatchedMesh && b.material.transparent) b.visible = showTransparent;
+    },
+    stats,
   };
 }

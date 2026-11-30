@@ -44,6 +44,13 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+// Hız testi için gölge haritası süresi (ms, kare başına toplanır).
+const shadowStat = { ms: 0 };
+{
+  const sm = renderer.shadowMap;
+  const orig = sm.render.bind(sm);
+  sm.render = (...a) => { const t = performance.now(); orig(...a); shadowStat.ms += performance.now() - t; };
+}
 
 const scene = new THREE.Scene();
 
@@ -975,13 +982,27 @@ function frame(now) {
   const hid = batch.before();
   const gl = perf.on ? renderer.getContext() : null;
   const timing = gl && gpuTimer.begin(gl);
+  // Hız testinde çizimin parçaları ayrı ölçülür: sahne ağacı, gölge, toplu çizim hazırlığı.
+  let tree = 0;
+  if (perf.on) {
+    shadowStat.ms = 0;
+    batch.stats.topluMs = 0;
+    const a = performance.now();
+    scene.updateMatrixWorld();
+    tree = performance.now() - a;
+    scene.matrixWorldAutoUpdate = false;
+  }
   const r0 = performance.now();
   renderer.render(scene, camera);
   const r1 = performance.now();
+  if (perf.on) scene.matrixWorldAutoUpdate = true;
   if (timing) gpuTimer.end(gl);
+  // Her 10 karede bir: ekran kartı sürecinin işi bitirmesini bekleme süresi.
+  let wait = -1;
+  if (gl && perf.n % 10 === 5) { const a = performance.now(); gl.getError(); wait = performance.now() - a; }
   batch.after(hid);
   const js = performance.now() - t0;
-  if (perf.on) perf.cpu(js, r1 - r0);
+  if (perf.on) perf.cpu(js, r1 - r0, tree, shadowStat.ms, batch.stats.topluMs, wait);
   if (perf.on) hitch.prev = 0; else hitch.note(now, js, r1 - r0, batch.builds !== builds, thumb);
   frames++;
   if (now - fpsAt > 1000) {
@@ -1057,6 +1078,7 @@ const PERF_PHASES = [
   { id: 'yarim', ad: 'Çözünürlük %50 iken' },
   { id: 'hizliKapali', ad: 'Hızlı çizim kapalıyken' },
   { id: 'hizli', ad: 'Hızlı çizim açıkken (birleşik)' },
+  { id: 'camsiz', ad: 'Birleşik, saydam (cam) kopyalar gizli' },
   { id: 'hizliEski', ad: 'Hızlı çizim, eski yol (0.4.29)' },
   { id: 'normal2', ad: 'Normal (tekrar)' },
 ];
@@ -1074,7 +1096,8 @@ const perf = {
     document.body.classList.toggle('perf-nocam', id === 'cam');
     renderer.setPixelRatio(id === 'yarim' ? pixelRatio * 0.5 : pixelRatio);
     // Hızlı çizim: kapalı aşamada kapalı, hizli/hizliEski'de açık, öbürlerinde kullanıcının ayarı.
-    const want = id === 'hizliKapali' ? false : (id === 'hizli' || id === 'hizliEski') ? true : this.fastWas;
+    const want = id === 'hizliKapali' ? false : (id === 'hizli' || id === 'hizliEski' || id === 'camsiz') ? true : this.fastWas;
+    batch.setTransparentVisible(id !== 'camsiz');
     batch.setMode(id === 'hizliEski' ? 'toplu' : 'birlesik');
     if (batch.enabled !== want) batch.setEnabled(want);
     renderer.setSize(viewport.w, viewport.h, false);
@@ -1084,20 +1107,22 @@ const perf = {
     this.i++;
     if (this.i >= PERF_PHASES.length) return this.finish();
     this.apply(PERF_PHASES[this.i].id);
-    Object.assign(this, { start: now, n: 0, sum: 0, worst: 0, last: 0, js: 0, rend: 0, cn: 0 });
+    Object.assign(this, { start: now, n: 0, sum: 0, worst: 0, last: 0, js: 0, rend: 0, cn: 0, tree: 0, shadow: 0, toplu: 0, wait: 0, wn: 0 });
     gpuTimer.reset();
     $('perf-run').textContent = `Ölçülüyor… ${(PERF_PHASES.length - this.i) * 3} sn`;
   },
-  cpu(js, rend) {
+  cpu(js, rend, tree, shadow, toplu, wait) {
     if (!this.last) return;
     this.js += js; this.rend += rend; this.cn++;
+    this.tree += tree; this.shadow += shadow; this.toplu += toplu;
+    if (wait >= 0) { this.wait += wait; this.wn++; }
   },
   tick(now) {
     // Hızlı çizim kurulurken geçen süre ölçüme girmesin.
-    if (batch.enabled && !batch.active) { this.start = now; this.last = 0; this.js = this.rend = this.cn = 0; gpuTimer.reset(); return; }
+    if (batch.enabled && !batch.active) { this.start = now; this.last = 0; this.js = this.rend = this.cn = this.tree = this.shadow = this.toplu = this.wait = this.wn = 0; gpuTimer.reset(); return; }
     // Pencere arkada kalıp çizim durduysa (kare gelmedi) bu aşamayı baştan say; en çok 3 kez.
     if (this.last && now - this.last > 1500 && (this.restarts = (this.restarts || 0) + 1) <= 3) {
-      Object.assign(this, { start: now, n: 0, sum: 0, worst: 0, last: 0, js: 0, rend: 0, cn: 0 });
+      Object.assign(this, { start: now, n: 0, sum: 0, worst: 0, last: 0, js: 0, rend: 0, cn: 0, tree: 0, shadow: 0, toplu: 0, wait: 0, wn: 0 });
       gpuTimer.reset();
       return;
     }
@@ -1114,6 +1139,11 @@ const perf = {
         jsMs: this.cn ? Math.round((this.js / this.cn) * 10) / 10 : null,
         cizimJsMs: this.cn ? Math.round((this.rend / this.cn) * 10) / 10 : null,
         ekranKartiMs: gpuTimer.avg,
+        // cizimJsMs'in parçaları: gölge haritası, toplu (BatchedMesh) hazırlığı; ağaç ayrıca.
+        agacMs: this.cn ? Math.round((this.tree / this.cn) * 10) / 10 : null,
+        golgeMs: this.cn ? Math.round((this.shadow / this.cn) * 10) / 10 : null,
+        topluMs: this.cn ? Math.round((this.toplu / this.cn) * 10) / 10 : null,
+        beklemeMs: this.wn ? Math.round((this.wait / this.wn) * 10) / 10 : null,
         ...(batch.enabled ? { yol: batch.mode, parca: batch.drawables, kurulumMs: batch.buildMs } : {}) });
       this.next(now);
     }
@@ -1135,7 +1165,8 @@ const perf = {
       tampon: [buf.x, buf.y], pencere: [viewport.w, viewport.h], dpr: window.devicePixelRatio, cozunurlukYuzde: Math.round((pixelRatio / BASE_PIXEL_RATIO) * 100),
       cizimCagrisi: info.calls, ucgen: info.triangles, golgeHaritasi: sun.shadow.mapSize.x,
       multiDraw: !!gl.getExtension('WEBGL_multi_draw'), hizliCizimAyari: batch.enabled, hizliYol: batch.mode,
-      zamanOlcer: !!gpuTimer.ext,
+      zamanOlcer: !!gpuTimer.ext, saydamKopya: batch.stats.saydamKopya,
+      bellekMb: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null,
       takilmalar: { sayi: hitch.count, sureSn: Math.round((performance.now() - hitch.since) / 1000), son: hitch.list.slice() },
       pencereGorunur: document.visibilityState, yenidenBaslama: this.restarts || 0,
       tarayici: navigator.userAgent, asamalar: this.res,

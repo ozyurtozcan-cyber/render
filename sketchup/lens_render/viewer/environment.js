@@ -695,8 +695,14 @@ export class Environment {
     this.sun.target.position.copy(this.center);
     this.sun.position.copy(this.center).addScaledVector(this.lightDir || new THREE.Vector3(0.5, -0.4, 0.75).normalize(), r * 3);
     cam.left = -r; cam.right = r; cam.top = r; cam.bottom = -r;
-    cam.near = r * 0.5; cam.far = r * 6;
+    // Model, ışıktan 2r-4r uzaklıkta: derinlik aralığı dar tutulursa gölge sapması
+    // (kayık sınırlar) küçülür. Yüzey çizgilenmesine karşı normal yönünde ~1 doku
+    // pikseli kaydırma; büyük modelde de oranı aynı kalır.
+    cam.near = r * 1.9; cam.far = r * 4.1;
     cam.updateProjectionMatrix();
+    const texel = (2 * r) / this.sun.shadow.mapSize.x;
+    this.sun.shadow.normalBias = texel * 1.2;
+    this.sun.shadow.bias = -0.00005;
   }
 
   setShadows(on) {
