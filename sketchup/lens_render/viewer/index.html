@@ -30,7 +30,7 @@
     /* Çubuk */
     #bar { position: fixed; z-index: 10; left: 50%; transform: translateX(-50%); top: 14px; display: flex; align-items: center;
       gap: 8px; padding: 6px 8px 6px 12px; max-width: calc(100vw - 24px); background: var(--bg); backdrop-filter: blur(22px) saturate(1.5);
-      border: 1px solid var(--line); border-radius: 22px; box-shadow: var(--sh); color: var(--tx); }
+      border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--sh); color: var(--tx); }
     #bar .brand img { width: 24px; height: 24px; display: block; }
     #modules { display: flex; align-items: center; gap: 2px; min-width: 0; }
     .tb { position: relative; display: grid; place-items: center; width: 42px; height: 40px; border: 0; border-radius: 14px;
@@ -55,7 +55,7 @@
 
     /* Panel */
     .mod { position: fixed; z-index: 9; right: 16px; bottom: 16px; width: 356px; max-height: calc(100% - 100px); display: flex; flex-direction: column;
-      background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: 22px; box-shadow: var(--sh);
+      background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--sh);
       padding: 6px; color: var(--tx); }
     .ph { display: flex; align-items: center; gap: 8px; padding: 10px 8px 8px 10px; flex: none; }
     .ph .pic { width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; background: var(--grad); color: #2A1408; flex: none; }
@@ -250,7 +250,7 @@
     #dock-body { display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap); }
     #dock-body.hidden { display: none; }
     /* Sahne düğmesi: üst çubuktaki gibi tek ikonlu hap, yazı ve sayı yok. */
-    #b-sahne { display: flex; padding: 6px; border-radius: 22px; border: 1px solid var(--line); background: var(--sbg); color: var(--mut);
+    #b-sahne { display: flex; padding: 6px; border-radius: 18px; border: 1px solid var(--line); background: var(--sbg); color: var(--mut);
       font: inherit; cursor: pointer; box-shadow: var(--sh); }
     #b-sahne .tbi { display: grid; place-items: center; width: 42px; height: 40px; border-radius: 14px; }
     #b-sahne:hover .tbi { background: var(--hov); color: var(--tx); }
