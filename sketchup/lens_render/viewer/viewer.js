@@ -339,7 +339,11 @@ function layoutView() {
   setOrthoFrustum();
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(applyBufferSize, bufferSized ? 180 : 0);
+  // Pencere boyutlanırken 3B çizim kısa süre bekler: ağır modelde her kare uzun sürünce tarayıcı eski
+  // görüntüyü gerdirip gösteriyor, üst çubuk ve panel zıplıyormuş gibi görünüyordu (Özcan).
+  if (bufferSized) resizingUntil = performance.now() + 160;
 }
+let resizingUntil = 0;
 
 let resizeTimer = 0;
 let bufferSized = false;
@@ -842,6 +846,7 @@ let lastFrame = performance.now();
 
 function frame(now) {
   requestAnimationFrame(frame);
+  if (now < resizingUntil) { fpsAt = now; frames = 0; lastFrame = now; return; }
   controls.update();
   if (axes.visible) scaleDashes(axes, camera.position.length());
   env.update(Math.min(0.1, (now - lastFrame) / 1000), camera, viewport.h);

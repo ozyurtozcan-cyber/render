@@ -50,6 +50,8 @@
     #status.ok i { background: var(--ok); box-shadow: 0 0 0 3px rgba(62,207,142,.18); }
     #status.bad i { background: var(--bad); box-shadow: 0 0 0 3px rgba(239,93,93,.18); }
     #status.ok #status-text { display: none; }
+    /* fps yazısı uzayıp kısalınca ("· çözünürlük %50" gelip gidince) çubuk genişleyip daralmasın: sabit yer. */
+    #s-fps { display: inline-block; min-width: 158px; }
     #progress { position: absolute; left: 18px; right: 18px; bottom: 2px; height: 2px; border-radius: 2px; overflow: hidden; pointer-events: none; }
     #progress div { height: 100%; width: 0; background: var(--fill); transition: width .2s; }
 
@@ -307,12 +309,8 @@
       pointer-events: none; background: var(--bg); backdrop-filter: blur(18px); border: 1px solid var(--line); border-radius: 14px;
       box-shadow: var(--sh); padding: 8px 14px; color: var(--tx); max-width: calc(100vw - 32px); }
     #flash.on { opacity: 1; }
-    @media (max-width: 760px) {
-      #bar { left: 12px; right: 12px; transform: none; overflow-x: auto; scrollbar-width: none; }
-      .tb { width: 38px; }
-      #status-text { display: none; }
-      .mod { left: 10px; right: 10px; bottom: 10px; width: auto; max-height: 60%; }
-    }
+    /* Dar pencere için ayrı yerleşim yok: çubuk ve panel boyutlandırırken zıplamasın (Özcan). */
+    .mod { max-width: calc(100vw - 20px); }
   </style>
   <script type="importmap">
     { "imports": { "three": "./vendor/three.module.min.js" } }
