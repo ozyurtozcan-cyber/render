@@ -29,9 +29,8 @@ export function initSceneStage(root, { scenes, getThumb, requestThumbs, reserve 
     const known = sel && scenes.list.some((s) => s.name === sel);
     card.classList.toggle('none', !known);
     card.dataset.name = known ? sel : '';
-    card.title = known ? `${sel} (etkin sahne)` : '';
     card.innerHTML = known
-      ? `${imgHtml(sel)}<div class="nm"><i></i><span>${esc(sel)}</span><small>etkin</small></div>`
+      ? `${imgHtml(sel)}<div class="nm"><i></i><span>${esc(sel)}</span></div>`
       : '<i class="ph"></i><div class="nm"><i></i><span>Etkin sahne yok</span></div>';
   }
 
@@ -40,7 +39,7 @@ export function initSceneStage(root, { scenes, getThumb, requestThumbs, reserve 
     const el = hovered && [...list.querySelectorAll('.sn')].find((x) => x.dataset.name === hovered);
     pv.classList.toggle('show', !!el);
     if (!el) return;
-    pv.innerHTML = `${imgHtml(hovered)}<span>Tıkla: bu sahneye geç</span>`;
+    pv.innerHTML = imgHtml(hovered);
     // Yerel (döndürülmemiş) konum: önizleme sütunla aynı düzlemde, satırın hizasında.
     pv.style.top = `${list.offsetTop + list.clientTop + el.offsetTop - list.scrollTop + el.offsetHeight / 2}px`;
   }
@@ -50,7 +49,7 @@ export function initSceneStage(root, { scenes, getThumb, requestThumbs, reserve 
     const sel = scenes.selected;
     if (hovered && !items.some((s) => s.name === hovered)) hovered = null;
     root.classList.toggle('empty', !items.length);
-    list.innerHTML = items.filter((s) => s.name !== sel).map((s) => `<div class="sn${s.name === hovered ? ' hov' : ''}" data-name="${esc(s.name)}" title="${esc(s.name)}: SketchUp'ta bu sahneye geç"><i></i><span>${esc(s.name)}</span></div>`).join('');
+    list.innerHTML = items.filter((s) => s.name !== sel).map((s) => `<div class="sn${s.name === hovered ? ' hov' : ''}" data-name="${esc(s.name)}"><i></i><span>${esc(s.name)}</span></div>`).join('');
     renderCard();
     fit();
     renderPreview();

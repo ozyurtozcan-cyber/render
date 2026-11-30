@@ -283,7 +283,6 @@
     #stage .nm span, #stage .sn span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #stage .stage-card .nm i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--acc); }
     #stage .stage-card.none .nm i { background: var(--mut); opacity: .6; }
-    #stage .stage-card .nm small { margin-left: auto; font-size: 10.5px; color: var(--mut); font-weight: 500; }
     /* Ad listesi: iç boşluk saydam 4px kenarlıkla verilir, böylece kayan satırlar tam o çizgide kesilir; yükseklik tam satır
        sayısıdır (scene_stage.js fit), tekerlekle kayınca satır başına oturur: hiçbir ad yarım görünmez. */
     #stage .stage-list { --row-h: 28px; width: 180px; box-sizing: border-box; margin-top: calc(var(--gap) + 2px); /* +2px: kartın turuncu halkası */
@@ -295,11 +294,10 @@
     #stage .sn i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--mut); opacity: .6; }
     #stage .sn.hov { background: var(--hov); color: #FF8A5F; }
     #stage .sn.hov i { background: #FF8A5F; opacity: 1; }
-    #stage .stage-pv { position: absolute; left: 198px; width: 150px; margin-top: -55px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); background: var(--sbg);
+    #stage .stage-pv { position: absolute; left: 198px; width: 150px; margin-top: -43px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); background: var(--sbg);
       box-shadow: 0 14px 30px rgba(0,0,0,.45); pointer-events: none; opacity: 0; transition: opacity .12s; }
     #stage .stage-pv.show { opacity: 1; }
     #stage .stage-pv img, #stage .stage-pv .ph { display: block; width: 100%; height: 84px; object-fit: cover; }
-    #stage .stage-pv span { display: block; font-size: 11px; color: var(--mut); padding: 4px 8px; }
     #flash { position: fixed; z-index: 11; bottom: 18px; left: 50%; transform: translateX(-50%); opacity: 0; transition: opacity .25s;
       pointer-events: none; background: var(--bg); backdrop-filter: blur(18px); border: 1px solid var(--line); border-radius: 14px;
       box-shadow: var(--sh); padding: 8px 14px; color: var(--tx); max-width: calc(100vw - 32px); }
