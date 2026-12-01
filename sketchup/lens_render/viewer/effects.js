@@ -202,11 +202,11 @@ void main() {
   }
   vec3 rgb = col.rgb * k;
   if (uDepthTone != 0.0 && d < 1.0) {
-    // Mesafe tonu: yarım çözünürlükte hesaplanan girinti değeri, derinliğe duyarlı 3x3 yumuşatma.
+    // Mesafe tonu: yarım çözünürlükte hesaplanan girinti değeri, derinliğe duyarlı 5x5 yumuşatma.
     float z = -viewPos(vUv, d).z;
     float sum = 0.0, wsum = 0.0;
-    for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) {
-      vec2 uv = vUv + vec2(float(i), float(j)) * uTexel * 2.0;
+    for (int i = -2; i <= 2; i++) for (int j = -2; j <= 2; j++) {
+      vec2 uv = vUv + vec2(float(i), float(j)) * uTexel * 2.5;
       float zs = viewDist(uv);
       float wt = 1.0 / (1.0 + 400.0 * abs(zs - z) / z);
       sum += texture2D(tRec, uv).r * wt; wsum += wt;
