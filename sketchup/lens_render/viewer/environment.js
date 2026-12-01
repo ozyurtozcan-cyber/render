@@ -453,6 +453,8 @@ export const surfaceUniforms = {
   // Eğime göre gölge sapması (gölge derinliği biriminde, 1 doku pikseli x tan(açı)).
   // Gölge kamerası derinliği 2,2r, genişliği 2r/4096: 1 piksel = 2/4096/2,2 = 2,2e-4.
   uLensSlopeBias: { value: 2.2e-4 },
+  // Uzak gölge haritasının eğim sapması (keskin gölgelerde ikinci harita, 0.4.51).
+  uLensSlopeBiasFar: { value: 4.4e-4 },
   // Güneş yönü (dünya, yüzeyden güneşe): gölge normal kaydırması ışık tarafına yapılsın.
   uLensSunDir: { value: new THREE.Vector3(0, 0, 1) },
 };
@@ -460,13 +462,51 @@ export const surfaceUniforms = {
 // Alçak güneşte yüzeylerdeki ince çapraz çizgiler (gölge çizgilenmesi, Özcan 01.12):
 // sabit sapma eğik gelen ışıkta yetmiyor. Sapma, ışığın yüzeye geliş açısının tanjantıyla büyür.
 const lensShadowPars = THREE.ShaderChunk.shadowmap_pars_fragment
-  .replace('shadowCoord.z += shadowBias;', 'shadowCoord.z += shadowBias - uLensSlopeBias * lensSlope;');
+  .replace('shadowCoord.z += shadowBias;', 'shadowCoord.z += shadowBias - lensSlopeB * lensSlope;');
+
+// Keskin gölgeler, iki katman (0.4.51): 0. harita kameranın yakınını keskin kapsar, 1. harita
+// (ışığı 0 olan ikinci güneş) tüm modeli. Nokta 0. haritanın içindeyse o, değilse 1. kullanılır.
+const lensInNear = `vec3 lensPc = vDirectionalShadowCoord[ 0 ].xyz / vDirectionalShadowCoord[ 0 ].w;
+  bool lensIn = all(greaterThan(lensPc.xy, vec2(0.004))) && all(lessThan(lensPc.xy, vec2(0.996))) && lensPc.z <= 1.0;`;
+const lensShadowArgs = (k) => `directionalShadowMap[ ${k} ], directionalLightShadows[ ${k} ].shadowMapSize, directionalLightShadows[ ${k} ].shadowIntensity, directionalLightShadows[ ${k} ].shadowBias, directionalLightShadows[ ${k} ].shadowRadius, vDirectionalShadowCoord[ ${k} ]`;
+const lensCascadeFn = `
+#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 1
+float lensCascadeShadow() {
+  ${lensInNear}
+  if (lensIn) { lensSlopeB = uLensSlopeBias; return getShadow( ${lensShadowArgs(0)} ); }
+  lensSlopeB = uLensSlopeBiasFar;
+  return getShadow( ${lensShadowArgs(1)} );
+}
+#endif
+`;
+const DIR_SHADOW_LINE = 'directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;';
+if (!THREE.ShaderChunk.lights_fragment_begin.includes(DIR_SHADOW_LINE)) console.warn('Lens: gölge satırı bulunamadı (three sürümü?)');
+const lensLightsBegin = THREE.ShaderChunk.lights_fragment_begin.replace(DIR_SHADOW_LINE, `
+    #if NUM_DIR_LIGHT_SHADOWS > 1 && UNROLLED_LOOP_INDEX == 1
+    #elif NUM_DIR_LIGHT_SHADOWS > 1 && UNROLLED_LOOP_INDEX == 0
+    directLight.color *= ( directLight.visible && receiveShadow ) ? lensCascadeShadow() : 1.0;
+    #else
+    lensSlopeB = uLensSlopeBias;
+    ${DIR_SHADOW_LINE}
+    #endif`);
+// Zemin gölge katmanı (ShadowMaterial) da iki haritayı çarpmasın, aynı seçimi yapsın.
+const lensShadowMask = `float getShadowMask() {
+  float shadow = 1.0;
+  #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+  #if NUM_DIR_LIGHT_SHADOWS > 1
+  ${lensInNear}
+  if (!lensIn) shadow = getShadow( ${lensShadowArgs(1)} ); else
+  #endif
+  shadow = getShadow( ${lensShadowArgs(0)} );
+  #endif
+  return shadow;
+}`;
 
 function patchShader(shader) {
   shader.uniforms.uLensWet = surfaceUniforms.uLensWet;
   shader.uniforms.uLensSnow = surfaceUniforms.uLensSnow;
   shader.uniforms.uLensSpec = surfaceUniforms.uLensSpec;
-  for (const k of ['uLensSU', 'uLensSUDark', 'uLensSULight', 'uLensSUKey', 'uLensSUSide', 'uLensSlopeBias', 'uLensSUVert', 'uLensSUBack', 'uLensSunDir', 'uLensSUGraded', 'uLensSUKnee']) shader.uniforms[k] = surfaceUniforms[k];
+  for (const k of ['uLensSU', 'uLensSUDark', 'uLensSULight', 'uLensSUKey', 'uLensSUSide', 'uLensSlopeBias', 'uLensSlopeBiasFar', 'uLensSUVert', 'uLensSUBack', 'uLensSunDir', 'uLensSUGraded', 'uLensSUKnee']) shader.uniforms[k] = surfaceUniforms[k];
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', '#include <common>\nvarying vec3 vLensN;\nuniform vec3 uLensSunDir;')
     // Gölge normal kaydırması yüzün ön normali yönündeydi. Güneş yüzün arkasından gelince
@@ -482,15 +522,15 @@ vLensN = normalize(mat3(modelMatrix) * mat3(batchingMatrix) * objectNormal);
 vLensN = normalize(mat3(modelMatrix) * objectNormal);
 #endif`);
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', '#include <common>\nvarying vec3 vLensN;\nuniform float uLensWet, uLensSnow, uLensSpec, uLensSU, uLensSUDark, uLensSULight, uLensSUKey, uLensSUSide, uLensSlopeBias, uLensSUVert, uLensSUBack, uLensSUGraded, uLensSUKnee;\nfloat lensSlope = 0.0;\nvec3 lensToSRGB(vec3 c) { c = max(c, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }\nvec3 lensToLin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }')
-    .replace('#include <shadowmap_pars_fragment>', lensShadowPars)
+    .replace('#include <common>', '#include <common>\nvarying vec3 vLensN;\nuniform float uLensWet, uLensSnow, uLensSpec, uLensSU, uLensSUDark, uLensSULight, uLensSUKey, uLensSUSide, uLensSlopeBias, uLensSlopeBiasFar, uLensSUVert, uLensSUBack, uLensSUGraded, uLensSUKnee;\nfloat lensSlope = 0.0;\nfloat lensSlopeB = 0.0;\nvec3 lensToSRGB(vec3 c) { c = max(c, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }\nvec3 lensToLin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }')
+    .replace('#include <shadowmap_pars_fragment>', lensShadowPars + lensCascadeFn)
     .replace('#include <lights_fragment_begin>', `#if NUM_DIR_LIGHTS > 0
       {
         float lensNL = clamp(dot(normal, directionalLights[0].direction), 0.0, 1.0);
         lensSlope = min(sqrt(max(0.0, 1.0 - lensNL * lensNL)) / max(lensNL, 0.2), 5.0);
       }
       #endif
-      #include <lights_fragment_begin>`)
+      ${lensLightsBegin}`)
     // 'SketchUp gibi' renklerde parlama yok (SketchUp da göstermez); ıslak yüzey yine parlar.
     .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       {
@@ -545,7 +585,7 @@ vLensN = normalize(mat3(modelMatrix) * objectNormal);
 /** Bir MeshStandardMaterial'ı ıslaklık/kar için hazırlar. */
 export function patchMaterial(m) {
   m.onBeforeCompile = patchShader;
-  m.customProgramCacheKey = () => 'lens-yuzey-11';
+  m.customProgramCacheKey = () => 'lens-yuzey-12';
   return m;
 }
 
@@ -570,6 +610,17 @@ export class Environment {
       opacity: 0.32, depthWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2,
     }));
     this.groundShadow.receiveShadow = true;
+    this.groundShadow.material.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <shadowmask_pars_fragment>', lensShadowMask); };
+    this.groundShadow.material.customProgramCacheKey = () => 'lens-zemin-golge-1';
+    // Keskin gölgelerin uzak haritası: ışığı yok, yalnız gölge haritası. Güneş ya da model
+    // değişince (en çok saniyede bir) yenilenir; her karede çizilen yalnız yakın harita.
+    this.sunFar = new THREE.DirectionalLight(0xffffff, 0);
+    this.sunFar.castShadow = false;
+    this.sunFar.shadow.mapSize.set(2048, 2048);
+    this.sunFar.shadow.autoUpdate = false;
+    this.farAt = 0;
+    scene.add(this.sunFar);
+    scene.add(this.sunFar.target);
     this.groundShadow.visible = false;
     this.groundShadow.renderOrder = 1;
     ground.add(this.groundShadow);
@@ -777,6 +828,17 @@ export class Environment {
     surfaceUniforms.uLensSunDir.value.copy(this.sun.position).sub(this.sun.target.position).normalize();
     this.shadowKey = '';
     this.setShadowRect(-r, r, -r, r);
+    const f = this.sunFar;
+    f.target.position.copy(this.sun.target.position);
+    f.position.copy(this.sun.position);
+    const fc = f.shadow.camera;
+    fc.left = -r; fc.right = r; fc.bottom = -r; fc.top = r; fc.near = r * 1.9; fc.far = r * 4.1;
+    fc.updateProjectionMatrix();
+    const ft = (2 * r) / f.shadow.mapSize.x;
+    f.shadow.normalBias = ft * 1.2;
+    f.shadow.bias = -0.00005;
+    surfaceUniforms.uLensSlopeBiasFar.value = ft / (2.2 * r);
+    f.shadow.needsUpdate = true;
   }
 
   /**
@@ -810,11 +872,18 @@ export class Environment {
   fitShadow(camera) {
     const box = this.box;
     const r = this.radius;
+    const far = this.sunFar;
+    // İkinci (uzak) harita yalnız keskin gölgeler açıkken.
+    const cascade = this.sun.castShadow && this.shadowFit !== false && !!camera && !!box && r > 0;
+    if (far.castShadow !== cascade) { far.castShadow = cascade; far.shadow.needsUpdate = true; }
     if (!this.sun.castShadow || !box || !(r > 0)) return;
-    if (!camera || this.shadowFit === false) {
+    if (!cascade) {
       if (this.shadowKey !== 'tum') { this.shadowKey = 'tum'; this.setShadowRect(-r, r, -r, r); }
       return;
     }
+    // Model düzenlenirken uzak harita da güncel kalsın (saniyede bir, yakın harita küçükken).
+    const now = performance.now();
+    if (this.nearSmall && now - this.farAt > 1000) { far.shadow.needsUpdate = true; this.farAt = now; }
     camera.updateMatrixWorld();
     const e = camera.matrixWorld.elements;
     const key = `${e.map((v) => v.toFixed(3)).join(',')}|${camera.projectionMatrix.elements[0].toFixed(4)},${camera.projectionMatrix.elements[5].toFixed(4)}|${this.sun.position.x.toFixed(3)},${this.sun.position.y.toFixed(3)},${this.sun.position.z.toFixed(3)}|${r}`;
@@ -825,15 +894,18 @@ export class Environment {
     lc.lookAt(this.sun.target.position);
     lc.updateMatrixWorld();
     const inv = lc.matrixWorldInverse;
-    const ray = this._fitRay || (this._fitRay = new THREE.Ray());
-    const p = this._fitP || (this._fitP = new THREE.Vector3());
-    const ndc = this._fitN || (this._fitN = new THREE.Vector3());
+    const p = new THREE.Vector3();
+    const ndc = new THREE.Vector3();
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, hits = 0;
     const add = (v) => { p.copy(v).applyMatrix4(inv); minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y); hits++; };
+    // Görüş piramidinden 9x9 ışın: model kutusuna giriş (t0) ve çıkış (t1) uzaklıkları.
     const N = 8;
     const big = box.clone().expandByScalar(r * 0.02);
-    const exit = this._fitE || (this._fitE = new THREE.Vector3());
+    const rays = [];
+    let tNear = Infinity;
+    const hit = new THREE.Vector3();
     for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) {
+      const ray = new THREE.Ray();
       ndc.set((i / N) * 2 - 1, (j / N) * 2 - 1, -1).unproject(camera);
       if (camera.isOrthographicCamera) {
         ray.origin.copy(ndc);
@@ -842,25 +914,30 @@ export class Environment {
         ray.origin.copy(camera.position);
         ray.direction.copy(ndc).sub(camera.position).normalize();
       }
-      // Kutu içinden geçen parça: giriş ve çıkış noktaları (kamera kutunun içindeyse giriş = kamera).
       const inside = big.containsPoint(ray.origin);
-      const enter = inside ? ray.origin : ray.intersectBox(big, exit) && exit.clone();
-      if (!enter) continue;
-      add(enter);
-      // Çıkış: ışını kutunun öbür ucundan geri at.
-      const far = ray.at(r * 8, p.clone());
-      const back = new THREE.Ray(far, ray.direction.clone().negate());
-      const out = back.intersectBox(big, new THREE.Vector3());
-      if (out) add(out);
+      if (!inside && !ray.intersectBox(big, hit)) continue;
+      const t0 = inside ? 0 : hit.distanceTo(ray.origin);
+      const back = new THREE.Ray(ray.at(r * 8 + t0, new THREE.Vector3()), ray.direction.clone().negate());
+      const t1 = back.intersectBox(big, hit) ? hit.distanceTo(ray.origin) : t0;
+      rays.push([ray, t0, t1]);
+      tNear = Math.min(tNear, t0);
     }
-    // Görüş içindeki kutu köşeleri.
-    const corners = [box.min, box.max];
+    if (!rays.length) { this.nearSmall = false; this.setShadowRect(-r, r, -r, r); return; }
+    // Yakın bölge: en yakın model noktasından sonra 12 m ya da o uzaklığın %60'ı kadar.
+    // Ötesi uzak haritadan gelir. Dik (ortografik) görünümde bölünme yok.
+    const split = camera.isOrthographicCamera ? Infinity : tNear + Math.max(12, tNear * 0.6);
+    for (const [ray, t0, t1] of rays) {
+      if (t0 > split) continue;
+      add(ray.at(t0, new THREE.Vector3()));
+      add(ray.at(Math.min(t1, split), new THREE.Vector3()));
+    }
+    // Görüş içindeki (ve yakın bölgedeki) kutu köşeleri.
     for (let k = 0; k < 8; k++) {
-      p.set(corners[k & 1].x, corners[(k >> 1) & 1].y, corners[(k >> 2) & 1].z);
-      ndc.copy(p).project(camera);
-      if (Math.abs(ndc.x) <= 1 && Math.abs(ndc.y) <= 1 && ndc.z >= -1 && ndc.z <= 1) add(p.clone());
+      const c = new THREE.Vector3(k & 1 ? box.max.x : box.min.x, k & 2 ? box.max.y : box.min.y, k & 4 ? box.max.z : box.min.z);
+      ndc.copy(c).project(camera);
+      if (Math.abs(ndc.x) <= 1 && Math.abs(ndc.y) <= 1 && ndc.z >= -1 && ndc.z <= 1 && c.distanceTo(camera.position) <= split) add(c);
     }
-    if (!hits) { this.setShadowRect(-r, r, -r, r); return; }
+    if (!hits) { this.nearSmall = false; this.setShadowRect(-r, r, -r, r); return; }
     // Gölge düşürenlerin ışık uzayındaki izi: bunun dışına gölge düşmez (harita dışı = aydınlık).
     if (this.casterBox) {
       const cb = this.casterBox;
@@ -873,15 +950,17 @@ export class Environment {
       // Görünen bölgede gölge düşüren yok: küçük bir harita yeter.
       if (minX > maxX || minY > maxY) { minX = maxX = (a0 + a1) / 2; minY = maxY = (b0 + b1) / 2; }
     }
-    // Kenarda kalan ışın aralıkları için %8 pay; en az 1,5 m, en çok tüm model.
+    // Kenar payı %8; en az 1,5 m, en çok tüm model; boyut çeyrek oktav adımlarla.
     let half = Math.max(maxX - minX, maxY - minY) / 2 * 1.08;
     half = Math.min(r, Math.max(1.5, half));
     half = Math.min(r, r * Math.pow(2, Math.ceil(Math.log2(half / r) * 4) / 4));
     const texel = (2 * half) / this.sun.shadow.mapSize.x;
     let cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
     cx = Math.round(cx / texel) * texel; cy = Math.round(cy / texel) * texel;
-    // Tüm modelden taşmasın.
     cx = Math.max(-r + half, Math.min(r - half, cx)); cy = Math.max(-r + half, Math.min(r - half, cy));
+    const wasSmall = this.nearSmall;
+    this.nearSmall = half < r * 0.99;
+    if (this.nearSmall && !wasSmall) { far.shadow.needsUpdate = true; this.farAt = now; }
     this.setShadowRect(cx - half, cx + half, cy - half, cy + half);
   }
 
