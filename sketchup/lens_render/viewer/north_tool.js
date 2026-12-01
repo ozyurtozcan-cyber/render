@@ -60,22 +60,23 @@ function badgeTexture() {
   const g = c.getContext('2d');
   const m = s / 2;
   g.translate(m, m);
+  // "Zeminsiz 1" (Özcan 01.12): saydam iç, turuncu halka, kırmızı/mavi ibre, K harfi yok.
+  // Gölge çimende de okunsun diye.
+  g.shadowColor = 'rgba(0,0,0,.45)';
+  g.shadowBlur = m * 0.04;
   const grad = g.createLinearGradient(0, -m, 0, m);
   grad.addColorStop(0, '#FFC857');
   grad.addColorStop(1, '#FF5E3A');
-  g.fillStyle = 'rgba(20,26,43,0.92)';
-  g.beginPath(); g.arc(0, 0, m * 0.96, 0, Math.PI * 2); g.fill();
   g.strokeStyle = grad;
   g.lineWidth = m * 0.07;
   g.beginPath(); g.arc(0, 0, m * 0.86, 0, Math.PI * 2); g.stroke();
-  // Ok: kuzeye bakan yarı dolu, güney yarısı çizgi
-  g.fillStyle = grad;
-  g.beginPath(); g.moveTo(0, -m * 0.62); g.lineTo(m * 0.2, m * 0.22); g.lineTo(0, m * 0.08); g.lineTo(-m * 0.2, m * 0.22); g.closePath(); g.fill();
+  g.fillStyle = '#E5484D';
+  g.beginPath(); g.moveTo(0, -m * 0.62); g.lineTo(m * 0.15, 0); g.lineTo(-m * 0.15, 0); g.closePath(); g.fill();
+  g.fillStyle = '#2F7BEF';
+  g.beginPath(); g.moveTo(0, m * 0.62); g.lineTo(m * 0.15, 0); g.lineTo(-m * 0.15, 0); g.closePath(); g.fill();
   g.fillStyle = '#ffffff';
-  g.font = `bold ${Math.round(m * 0.3)}px "Segoe UI", sans-serif`;
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.fillText('K', 0, m * 0.52);
+  g.beginPath(); g.arc(0, 0, m * 0.045, 0, Math.PI * 2); g.fill();
+  g.shadowBlur = 0;
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
