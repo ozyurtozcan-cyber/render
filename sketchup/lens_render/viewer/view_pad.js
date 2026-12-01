@@ -36,14 +36,13 @@ export const PAD = [
 ];
 
 const KEY = 'lens.gorunumPaneli'; // 'acik' | 'kapali'
-// Özcan (01.12): "görünüm paneli gereksiz". 3x3 görünüm düğmeleri gizli; başlık (+ Sahne ×) kalır,
-// sahne ekleme ve bölümü kapatma onunla. Düğmeleri geri getirmek için true yap
-// (viewer.js RAIL'deki 'Görünüm paneli' satırını da geri aç).
-export const IZGARA = false;
+// 3x3 görünüm düğmeleri (Özcan 01.12 23:00: "soldaki dursun"; gereksiz olan sağ sütundaki
+// açma/kapama düğmesiydi, o kalktı). Gizlemek için false yap.
+export const IZGARA = true;
 
 export function initViewPad(root, { setView, onAdd, onLayout, onClose }) {
   let state = 'acik';
-  try { if (IZGARA && localStorage.getItem(KEY) === 'kapali') state = 'kapali'; } catch (e) { /* yok say */ }
+  // Sağ sütunda açma/kapama düğmesi olmadığı için eski 'kapali' kaydı okunmaz; panel hep açık gelir.
 
   root.innerHTML = '<div class="vp-head"><button class="vp-add" type="button" aria-label="Sahne ekle">'
     + '<svg viewBox="0 0 24 24" class="vp-i"><path d="M6 12h12M12 6v12" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>'

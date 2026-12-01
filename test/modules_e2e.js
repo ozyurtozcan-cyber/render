@@ -49,7 +49,7 @@ const { chromium } = require('playwright');
       sira: y('#vpad') < y('#stage .stage-list'), sahneEkleYok: !document.querySelector('.sadd'),
       baslikSahne: document.querySelector('#vpad .vp-t').textContent === 'Sahne',
       acikkenDugmeYok: getComputedStyle(document.getElementById('b-sahne')).display === 'none', ucgenYok: !document.querySelector('#b-sahne .chev'),
-      gorunumDugmeleriYok: getComputedStyle(document.querySelector('#vpad .vp-grid')).display === 'none',
+      gorunumDugmeleriVar: getComputedStyle(document.querySelector('#vpad .vp-grid')).display !== 'none',
       raydaGorunumYok: ![...document.querySelectorAll('#rail button')].some((b) => b.getAttribute('aria-label') === 'Görünüm paneli'),
       yesilArti: getComputedStyle(document.querySelector('#vpad .vp-add')).backgroundColor === 'rgb(62, 207, 142)' };
   });
