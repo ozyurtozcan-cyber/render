@@ -449,6 +449,8 @@ export const surfaceUniforms = {
   // Eğime göre gölge sapması (gölge derinliği biriminde, 1 doku pikseli x tan(açı)).
   // Gölge kamerası derinliği 2,2r, genişliği 2r/4096: 1 piksel = 2/4096/2,2 = 2,2e-4.
   uLensSlopeBias: { value: 2.2e-4 },
+  // Güneş yönü (dünya, yüzeyden güneşe): gölge normal kaydırması ışık tarafına yapılsın.
+  uLensSunDir: { value: new THREE.Vector3(0, 0, 1) },
 };
 
 // Alçak güneşte yüzeylerdeki ince çapraz çizgiler (gölge çizgilenmesi, Özcan 01.12):
@@ -460,9 +462,15 @@ function patchShader(shader) {
   shader.uniforms.uLensWet = surfaceUniforms.uLensWet;
   shader.uniforms.uLensSnow = surfaceUniforms.uLensSnow;
   shader.uniforms.uLensSpec = surfaceUniforms.uLensSpec;
-  for (const k of ['uLensSU', 'uLensSUDark', 'uLensSULight', 'uLensSUKey', 'uLensSUSide', 'uLensSlopeBias', 'uLensSUVert', 'uLensSUBack']) shader.uniforms[k] = surfaceUniforms[k];
+  for (const k of ['uLensSU', 'uLensSUDark', 'uLensSULight', 'uLensSUKey', 'uLensSUSide', 'uLensSlopeBias', 'uLensSUVert', 'uLensSUBack', 'uLensSunDir']) shader.uniforms[k] = surfaceUniforms[k];
   shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', '#include <common>\nvarying vec3 vLensN;')
+    .replace('#include <common>', '#include <common>\nvarying vec3 vLensN;\nuniform vec3 uLensSunDir;')
+    // Gölge normal kaydırması yüzün ön normali yönündeydi. Güneş yüzün arkasından gelince
+    // (ör. ters dönmüş yüzler) nokta ışıktan uzağa kayıp yüz kendi gölgesinde kalıyordu:
+    // Hürriyet'teki ters yüzler hep koyu ve düz (Testçi 0.4.43). Kaydırma artık güneş tarafına.
+    .replace('#include <shadowmap_vertex>', THREE.ShaderChunk.shadowmap_vertex.replace(
+      'shadowWorldPosition = worldPosition + vec4( shadowWorldNormal * directionalLightShadows[ i ].shadowNormalBias, 0 );',
+      'shadowWorldPosition = worldPosition + vec4( shadowWorldNormal * (dot(shadowWorldNormal, uLensSunDir) < 0.0 ? -1.0 : 1.0) * directionalLightShadows[ i ].shadowNormalBias, 0 );'))
     .replace('#include <defaultnormal_vertex>', `#include <defaultnormal_vertex>
 #ifdef USE_BATCHING
 vLensN = normalize(mat3(modelMatrix) * mat3(batchingMatrix) * objectNormal);
@@ -528,7 +536,7 @@ vLensN = normalize(mat3(modelMatrix) * objectNormal);
 /** Bir MeshStandardMaterial'ı ıslaklık/kar için hazırlar. */
 export function patchMaterial(m) {
   m.onBeforeCompile = patchShader;
-  m.customProgramCacheKey = () => 'lens-yuzey-8';
+  m.customProgramCacheKey = () => 'lens-yuzey-9';
   return m;
 }
 
@@ -764,6 +772,7 @@ export class Environment {
     const texel = (2 * r) / this.sun.shadow.mapSize.x;
     this.sun.shadow.normalBias = texel * 1.2;
     this.sun.shadow.bias = -0.00005;
+    surfaceUniforms.uLensSunDir.value.copy(this.sun.position).sub(this.sun.target.position).normalize();
   }
 
   setShadows(on) {
