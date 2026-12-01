@@ -812,12 +812,13 @@ groups.register('yardimci', { label: 'Kuzey rozeti', get: () => !!env.settings.n
 groups.register('yardimci', { label: 'Pusula', get: () => panel.compass, set: (v) => panel.setCompass(v) });
 groups.register('yardimci', { label: 'Gölgeler', ...checkbox('c-shadows') });
 // Renkler SketchUp formülüyle birebir (Özcan 01.12, 'tam SketchUp gibi'). Güneş tonları düğmesi
-// isteğe bağlı ek: duvar/gölge tarafı farkı ve beyazlarda yumuşak tavan. Varsayılan kapalı.
+// ek: duvar/gölge tarafı farkı ve beyazlarda yumuşak tavan. Özcan 01.12 'köşeler yine belli olmuyor':
+// varsayılan açık; kapatınca tam SketchUp.
 {
-  let on = false;
-  try { on = localStorage.getItem('lens.tonlar2') === '1'; } catch (e) { /* yok say */ }
+  let on = true;
+  try { on = localStorage.getItem('lens.tonlar3') !== '0'; } catch (e) { /* yok say */ }
   surfaceUniforms.uLensSUGraded.value = on ? 1 : 0;
-  groups.register('yardimci', { label: 'Güneş tonları', get: () => surfaceUniforms.uLensSUGraded.value > 0.5, set: (v) => { surfaceUniforms.uLensSUGraded.value = v ? 1 : 0; try { localStorage.setItem('lens.tonlar2', v ? '1' : '0'); } catch (e) { /* yok say */ } } });
+  groups.register('yardimci', { label: 'Güneş tonları', get: () => surfaceUniforms.uLensSUGraded.value > 0.5, set: (v) => { surfaceUniforms.uLensSUGraded.value = v ? 1 : 0; try { localStorage.setItem('lens.tonlar3', v ? '1' : '0'); } catch (e) { /* yok say */ } } });
 }
 groups.register('yardimci', { label: 'Çizgiler', get: () => lineMaterial.visible, set: (v) => { lineMaterial.visible = v; try { localStorage.setItem('lens.cizgi', v ? '1' : '0'); } catch (e) { /* yok say */ } } });
 groups.register('yardimci', { label: 'Eksenler', get: () => axes.visible, set: (v) => { axes.visible = v; try { localStorage.setItem('lens.eksen', v ? '1' : '0'); } catch (e) { /* yok say */ } } });

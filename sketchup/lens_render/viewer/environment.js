@@ -447,7 +447,7 @@ export const surfaceUniforms = {
   // Ters yüzler de güneşe göre tonlansın mı (1) yoksa SketchUp gibi düz mü (0).
   uLensSUBack: { value: 1 },
   // Güneş tonları (0.4.41-0.4.45 Özcan kararları) açık = 1; kapalı = SketchUp formülü birebir.
-  uLensSUGraded: { value: 0 },
+  uLensSUGraded: { value: 1 },
   // Güneş tonları açıkken sRGB'de bu değerden sonra yumuşak tavan (beyaz 255'e yapışmasın).
   uLensSUKnee: { value: 0.7 },
   // Eğime göre gölge sapması (gölge derinliği biriminde, 1 doku pikseli x tan(açı)).
