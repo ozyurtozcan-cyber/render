@@ -928,13 +928,35 @@ const railBtns = [];
 function railRefresh() { for (const [b, it] of railBtns) { const on = !!it.get(); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); } }
 { const r0 = groups.refresh; groups.refresh = () => { r0(); railRefresh(); }; }
 railRefresh();
+// Ortam ayarı nereye kaydedilir: false = yalnız Lens'te (bu bilgisayarda, model adına
+// göre), .skp dosyasına hiç yazılmaz. true = eskisi gibi model özniteliğine yazılır.
+const ENV_TO_SKP = false;
+const envKey = () => `lens.ortam:${modelName}`;
+let envLocal = false; // bu model için Lens'te kayıtlı ortam var mı
+function loadLocalEnv() {
+  envLocal = false;
+  if (ENV_TO_SKP) return;
+  try {
+    const v = localStorage.getItem(envKey());
+    if (!v) return;
+    env.replace(cleanSettings(JSON.parse(v)));
+    envLocal = true;
+    panel.refresh();
+    $('e-saved').textContent = 'Lens\'ten yüklendi'; $('e-saved').title = 'Ortam ayarı Lens\'te kayıtlı (.skp dosyasına yazılmaz)';
+  } catch (e) { /* yok say */ }
+}
 let saveTimer = 0;
 env.onChange((settings, meta) => {
   if (meta?.fromSketchUp) return;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    send({ t: 'env', env: settings });
-    $('e-saved').textContent = 'kaydedildi'; $('e-saved').title = 'Ortam ayarı .skp dosyasına kaydedildi';
+    if (ENV_TO_SKP) {
+      send({ t: 'env', env: settings });
+      $('e-saved').textContent = 'kaydedildi'; $('e-saved').title = 'Ortam ayarı .skp dosyasına kaydedildi';
+      return;
+    }
+    try { localStorage.setItem(envKey(), JSON.stringify(settings)); envLocal = true; } catch (e) { /* yok say */ }
+    $('e-saved').textContent = 'Lens\'te kaydedildi'; $('e-saved').title = 'Ortam ayarı Lens\'te kaydedildi (.skp dosyasına yazılmaz)';
   }, 800);
 });
 
@@ -952,6 +974,7 @@ function handle(msg) {
   switch (msg.t) {
     case 'hello':
       modelName = msg.model || '-';
+      loadLocalEnv();
       break;
     case 'reset':
       resetScene();
@@ -1010,6 +1033,7 @@ function handle(msg) {
       setTimeout(() => location.reload(), 600);
       break;
     case 'env':
+      if (envLocal) break; // Lens'te kayıtlı ayar modeldekinden önce gelir
       env.replace(cleanSettings(msg.env));
       panel.refresh();
       $('e-saved').textContent = 'modelden yüklendi'; $('e-saved').title = 'Ortam ayarı modelden yüklendi';
