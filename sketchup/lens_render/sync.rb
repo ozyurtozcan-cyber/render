@@ -1026,25 +1026,18 @@ module LensRender
     end
   end
 
-  # Kapanış sırası (Testçi, 0.4.36: birden çok SketchUp açıkken Lens penceresi açık
-  # olan SketchUp kapanırken kddockwidgets içinde çöküyor; önce pencereyi kapatıp
-  # sonra Lens'i durdurunca çökme yok): 1) pencere, 2) zamanlayıcı, 3) gözlemciler,
-  # 4) sunucu. Her adım veri/kapanis.log'a yazılır (onQuit gerçekten çağrılıyor mu).
+  # Kapanış (Testçi, 0.4.37 kapanis.log + elle denemeler): onQuit içinde pencereyi
+  # kapatmak çökmeye yol açıyor (log 'onQuit'te kalıyor). Belirleyici olan Lens'in
+  # durması: zamanlayıcı, gözlemcilerin modelden ayrılması ve sunucu; pencereye
+  # dokunulmaz, SketchUp kendisi kapatır. AppObserver listesi değiştirilmez.
   def self.quit_cleanup
     kapanis_log('onQuit')
-    dialog = instance_variable_get(:@dialog)
-    begin
-      dialog.close if dialog.respond_to?(:close)
-    rescue StandardError
-      nil
-    end
-    instance_variable_set(:@dialog, nil)
     timer = instance_variable_get(:@timer)
     UI.stop_timer(timer) if timer
     instance_variable_set(:@timer, nil)
     sync = instance_variable_get(:@sync)
     begin
-      sync&.detach(release_only: true)
+      sync&.detach
     rescue StandardError
       nil
     end
