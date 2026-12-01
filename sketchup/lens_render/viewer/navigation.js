@@ -210,6 +210,9 @@ export function initNavigation({ canvas, controls, getCamera, pickables, onFit }
     ev.preventDefault();
     ev.stopImmediatePropagation();
     const dy = ev.deltaMode === 1 ? ev.deltaY * 33 : ev.deltaMode === 2 ? ev.deltaY * 400 : ev.deltaY;
+    // Sıfır adımlı tekerlek olayı (yatay kaydırma, dokunmatik yüzey artığı) kamerayı
+    // oynatmaz; 'start' gönderip SketchUp izlemeyi kapatmasın (Testçi 01.12: izleme kendiliğinden kapandı).
+    if (!dy) return;
     const k = Math.exp(THREE.MathUtils.clamp(dy, -300, 300) * 0.0018); // <1 yaklaş, >1 uzaklaş
     const p = pivotAt(ev);
     stopInertia();

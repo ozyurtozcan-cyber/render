@@ -444,6 +444,8 @@ export const surfaceUniforms = {
   uLensSU: { value: 0 }, uLensSUDark: { value: 0.45 }, uLensSULight: { value: 0.8 }, uLensSUKey: { value: 1 }, uLensSUSide: { value: 0.85 },
   // Dikey yüz çarpanı (doğrusal): yatay yüzle köşe her güneş açısında ayrılsın (Özcan 01.12).
   uLensSUVert: { value: 0.793 },
+  // Ters yüzler de güneşe göre tonlansın mı (1) yoksa SketchUp gibi düz mü (0).
+  uLensSUBack: { value: 1 },
   // Eğime göre gölge sapması (gölge derinliği biriminde, 1 doku pikseli x tan(açı)).
   // Gölge kamerası derinliği 2,2r, genişliği 2r/4096: 1 piksel = 2/4096/2,2 = 2,2e-4.
   uLensSlopeBias: { value: 2.2e-4 },
@@ -458,7 +460,7 @@ function patchShader(shader) {
   shader.uniforms.uLensWet = surfaceUniforms.uLensWet;
   shader.uniforms.uLensSnow = surfaceUniforms.uLensSnow;
   shader.uniforms.uLensSpec = surfaceUniforms.uLensSpec;
-  for (const k of ['uLensSU', 'uLensSUDark', 'uLensSULight', 'uLensSUKey', 'uLensSUSide', 'uLensSlopeBias', 'uLensSUVert']) shader.uniforms[k] = surfaceUniforms[k];
+  for (const k of ['uLensSU', 'uLensSUDark', 'uLensSULight', 'uLensSUKey', 'uLensSUSide', 'uLensSlopeBias', 'uLensSUVert', 'uLensSUBack']) shader.uniforms[k] = surfaceUniforms[k];
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', '#include <common>\nvarying vec3 vLensN;')
     .replace('#include <defaultnormal_vertex>', `#include <defaultnormal_vertex>
@@ -468,7 +470,7 @@ vLensN = normalize(mat3(modelMatrix) * mat3(batchingMatrix) * objectNormal);
 vLensN = normalize(mat3(modelMatrix) * objectNormal);
 #endif`);
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', '#include <common>\nvarying vec3 vLensN;\nuniform float uLensWet, uLensSnow, uLensSpec, uLensSU, uLensSUDark, uLensSULight, uLensSUKey, uLensSUSide, uLensSlopeBias, uLensSUVert;\nfloat lensSlope = 0.0;')
+    .replace('#include <common>', '#include <common>\nvarying vec3 vLensN;\nuniform float uLensWet, uLensSnow, uLensSpec, uLensSU, uLensSUDark, uLensSULight, uLensSUKey, uLensSUSide, uLensSlopeBias, uLensSUVert, uLensSUBack;\nfloat lensSlope = 0.0;')
     .replace('#include <shadowmap_pars_fragment>', lensShadowPars)
     .replace('#include <lights_fragment_begin>', `#if NUM_DIR_LIGHTS > 0
       {
@@ -489,18 +491,21 @@ vLensN = normalize(mat3(modelMatrix) * objectNormal);
           float m = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));
           float dd = diffuseColor.r == m ? reflectedLight.directDiffuse.r : (diffuseColor.g == m ? reflectedLight.directDiffuse.g : reflectedLight.directDiffuse.b);
           float x = m > 1e-5 ? clamp(dd / (m * RECIPROCAL_PI * uLensSUKey), 0.0, 1.0) : 0.0;
-          float sh = min(1.0, uLensSUDark + uLensSULight * x);
+          // Kademeli ton (Özcan 01.12, 0.4.43): SketchUp formülü min(1, Koyu + Açık x pay)
+          // güneşi yeterince alan her yüzü en parlak hâle sabitliyordu, az ve çok ışık alan
+          // yüzler aynı tona düşüyordu. Şimdi en parlak hâl yalnız güneşi tam karşıdan alan yüzde.
+          // Duvar farkı (%10, Özcan 0.4.42) yalnız gök ışığı payına: alçak güneş duvara dik
+          // vurduğunda duvar yine açık kalır (Testçi 0.4.42: tüm ışığa uygulanınca güneşin
+          // getirdiği farkı siliyordu). Güneş iki yüze eşit açıyla gelse de köşe ayrılır.
+          float sh = uLensSUDark * mix(uLensSUVert, 1.0, abs(normalize(vLensN).z)) + (1.0 - uLensSUDark) * x;
+          // Ters dönmüş yüz: SketchUp'ta ışıktan bağımsız, tam parlak. uLensSUBack = 1 iken
+          // o da güneşe göre tonlanır (Hürriyet'teki açık grilerin bir kısmı ters yüz).
+          if (!gl_FrontFacing && uLensSUBack < 0.5) sh = 1.0;
           // Güneşe sırtını dönen yan yüz biraz koyu (Özcan 01.12: gölge taraftaki gri yan
           // yüz zeminle aynı tona geliyor, kenar kayboluyordu). Atılan gölgedeki zemin değişmez.
           #if NUM_DIR_LIGHTS > 0
           if (dot(normal, directionalLights[0].direction) <= 0.0) sh *= uLensSUSide;
           #endif
-          // Duvarlar yatay yüzlerden biraz koyu: güneş ikisini de en parlak hâle getirdiğinde
-          // (ör. sarı duvar ve pencere altı) köşe kayboluyordu. Eğik yüzler arada kalır.
-          sh *= mix(uLensSUVert, 1.0, abs(normalize(vLensN).z));
-          // Ters dönmüş (arka yüzü görünen) yüz SketchUp'ta ışıktan bağımsız, tam parlak
-          // görünür (Testçi, Hürriyet podyum arka yüzü: SketchUp 162,183,198, Lens %45 koyu).
-          if (!gl_FrontFacing) sh = 1.0;
           // Çarpım doğrusal ışıkta (Testçi, SketchUp gölgeler açık: gölgedeki yüz rengin
           // %67'si, %45'i değil; 0,45 doğrusal = sRGB'de ~0,70). Lens 0.4.35-0.4.36 sRGB'de çarpıyordu.
           reflectedLight.directDiffuse = diffuseColor.rgb * sh;
@@ -523,7 +528,7 @@ vLensN = normalize(mat3(modelMatrix) * objectNormal);
 /** Bir MeshStandardMaterial'ı ıslaklık/kar için hazırlar. */
 export function patchMaterial(m) {
   m.onBeforeCompile = patchShader;
-  m.customProgramCacheKey = () => 'lens-yuzey-6';
+  m.customProgramCacheKey = () => 'lens-yuzey-8';
   return m;
 }
 
