@@ -447,7 +447,9 @@ export const surfaceUniforms = {
   // Ters yüzler de güneşe göre tonlansın mı (1) yoksa SketchUp gibi düz mü (0).
   uLensSUBack: { value: 1 },
   // Güneş tonları (0.4.41-0.4.45 Özcan kararları) açık = 1; kapalı = SketchUp formülü birebir.
-  uLensSUGraded: { value: 1 },
+  uLensSUGraded: { value: 0 },
+  // Güneş tonları açıkken sRGB'de bu değerden sonra yumuşak tavan (beyaz 255'e yapışmasın).
+  uLensSUKnee: { value: 0.7 },
   // Eğime göre gölge sapması (gölge derinliği biriminde, 1 doku pikseli x tan(açı)).
   // Gölge kamerası derinliği 2,2r, genişliği 2r/4096: 1 piksel = 2/4096/2,2 = 2,2e-4.
   uLensSlopeBias: { value: 2.2e-4 },
@@ -464,7 +466,7 @@ function patchShader(shader) {
   shader.uniforms.uLensWet = surfaceUniforms.uLensWet;
   shader.uniforms.uLensSnow = surfaceUniforms.uLensSnow;
   shader.uniforms.uLensSpec = surfaceUniforms.uLensSpec;
-  for (const k of ['uLensSU', 'uLensSUDark', 'uLensSULight', 'uLensSUKey', 'uLensSUSide', 'uLensSlopeBias', 'uLensSUVert', 'uLensSUBack', 'uLensSunDir', 'uLensSUGraded']) shader.uniforms[k] = surfaceUniforms[k];
+  for (const k of ['uLensSU', 'uLensSUDark', 'uLensSULight', 'uLensSUKey', 'uLensSUSide', 'uLensSlopeBias', 'uLensSUVert', 'uLensSUBack', 'uLensSunDir', 'uLensSUGraded', 'uLensSUKnee']) shader.uniforms[k] = surfaceUniforms[k];
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', '#include <common>\nvarying vec3 vLensN;\nuniform vec3 uLensSunDir;')
     // Gölge normal kaydırması yüzün ön normali yönündeydi. Güneş yüzün arkasından gelince
@@ -480,7 +482,7 @@ vLensN = normalize(mat3(modelMatrix) * mat3(batchingMatrix) * objectNormal);
 vLensN = normalize(mat3(modelMatrix) * objectNormal);
 #endif`);
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', '#include <common>\nvarying vec3 vLensN;\nuniform float uLensWet, uLensSnow, uLensSpec, uLensSU, uLensSUDark, uLensSULight, uLensSUKey, uLensSUSide, uLensSlopeBias, uLensSUVert, uLensSUBack, uLensSUGraded;\nfloat lensSlope = 0.0;')
+    .replace('#include <common>', '#include <common>\nvarying vec3 vLensN;\nuniform float uLensWet, uLensSnow, uLensSpec, uLensSU, uLensSUDark, uLensSULight, uLensSUKey, uLensSUSide, uLensSlopeBias, uLensSUVert, uLensSUBack, uLensSUGraded, uLensSUKnee;\nfloat lensSlope = 0.0;\nvec3 lensToSRGB(vec3 c) { c = max(c, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }\nvec3 lensToLin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }')
     .replace('#include <shadowmap_pars_fragment>', lensShadowPars)
     .replace('#include <lights_fragment_begin>', `#if NUM_DIR_LIGHTS > 0
       {
@@ -495,32 +497,35 @@ vLensN = normalize(mat3(modelMatrix) * objectNormal);
         float lensSpec = max(uLensSpec, uLensWet);
         reflectedLight.directSpecular *= lensSpec;
         reflectedLight.indirectSpecular *= lensSpec;
-        // SketchUp formülü: doğrusal ışık = Koyu + Açık x güneş payı (N·L x gölge), en çok 1.
-        // Güneş payı, güneşten gelen yayılan ışığın malzeme rengine oranından çıkar.
+        // Güneş payı (N·L x gölge), güneşten gelen yayılan ışığın malzeme rengine oranından çıkar.
         if (uLensSU > 0.5) {
           float m = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));
           float dd = diffuseColor.r == m ? reflectedLight.directDiffuse.r : (diffuseColor.g == m ? reflectedLight.directDiffuse.g : reflectedLight.directDiffuse.b);
           float x = m > 1e-5 ? clamp(dd / (m * RECIPROCAL_PI * uLensSUKey), 0.0, 1.0) : 0.0;
-          // Kademeli ton (Özcan 01.12, 0.4.43): SketchUp formülü min(1, Koyu + Açık x pay)
-          // güneşi yeterince alan her yüzü en parlak hâle sabitliyordu, az ve çok ışık alan
-          // yüzler aynı tona düşüyordu. Şimdi en parlak hâl yalnız güneşi tam karşıdan alan yüzde.
-          // Duvar farkı (%10, Özcan 0.4.42) yalnız gök ışığı payına: alçak güneş duvara dik
-          // vurduğunda duvar yine açık kalır (Testçi 0.4.42: tüm ışığa uygulanınca güneşin
-          // getirdiği farkı siliyordu). Güneş iki yüze eşit açıyla gelse de köşe ayrılır.
-          float sh = uLensSUGraded > 0.5
-            ? uLensSUDark * mix(uLensSUVert, 1.0, abs(normalize(vLensN).z)) + (1.0 - uLensSUDark) * x
-            : min(1.0, uLensSUDark + uLensSULight * x);
-          // Ters dönmüş yüz: SketchUp'ta ışıktan bağımsız, tam parlak. uLensSUBack = 1 iken
-          // o da güneşe göre tonlanır (Hürriyet'teki açık grilerin bir kısmı ters yüz).
-          if (!gl_FrontFacing && (uLensSUBack < 0.5 || uLensSUGraded < 0.5)) sh = 1.0;
-          // Güneşe sırtını dönen yan yüz biraz koyu (Özcan 01.12: gölge taraftaki gri yan
-          // yüz zeminle aynı tona geliyor, kenar kayboluyordu). Atılan gölgedeki zemin değişmez.
-          #if NUM_DIR_LIGHTS > 0
-          if (uLensSUGraded > 0.5 && dot(normal, directionalLights[0].direction) <= 0.0) sh *= uLensSUSide;
-          #endif
-          // Çarpım doğrusal ışıkta (Testçi, SketchUp gölgeler açık: gölgedeki yüz rengin
-          // %67'si, %45'i değil; 0,45 doğrusal = sRGB'de ~0,70). Lens 0.4.35-0.4.36 sRGB'de çarpıyordu.
-          reflectedLight.directDiffuse = diffuseColor.rgb * sh;
+          // SketchUp'ın ölçülen formülü (Testçi 01.12, açı panelleri, Simple Style 80/45):
+          // sRGB renk x f, f = 1,431 x Koyu + 1,016 x Açık x güneş payı, kanal kanal 255'te kesilir.
+          // Ön ve ters yüze aynı f (ters yüz de güneşe göre tonlanır). f 1'i geçer: güneşli gri
+          // ve renkli yüzler taban renginden parlaktır (gri 162 -> 224); beyaz hemen 255'e yapışır.
+          float fd = 1.431 * uLensSUDark;
+          float f;
+          if (uLensSUGraded > 0.5) {
+            // Güneş tonları (Özcan 01.12): duvarlar gök payında %10 koyu (0.4.42-0.4.43),
+            // güneşe sırtını dönen yüz %15 koyu (0.4.41); değerler doğrusal, sRGB'ye çevrilir.
+            f = fd * pow(mix(uLensSUVert, 1.0, abs(normalize(vLensN).z)), 0.4545) + 1.016 * uLensSULight * x;
+            #if NUM_DIR_LIGHTS > 0
+            if (dot(normal, directionalLights[0].direction) <= 0.0) f *= pow(uLensSUSide, 0.4545);
+            #endif
+          } else {
+            f = fd + 1.016 * uLensSULight * x;
+          }
+          vec3 lensV = lensToSRGB(diffuseColor.rgb) * f;
+          if (uLensSUGraded > 0.5) {
+            // Beyaz ve çok açık renkler 255'e yapışmasın (köşe kaybolmasın): eşikten sonra yumuşak tavan.
+            float k = uLensSUKnee;
+            vec3 over = max(lensV - k, 0.0);
+            lensV = min(lensV, vec3(k)) + (1.0 - k) * (1.0 - exp(-over / (1.0 - k)));
+          }
+          reflectedLight.directDiffuse = lensToLin(min(lensV, vec3(1.0)));
           reflectedLight.indirectDiffuse = vec3(0.0);
         }
       }`)
@@ -540,7 +545,7 @@ vLensN = normalize(mat3(modelMatrix) * objectNormal);
 /** Bir MeshStandardMaterial'ı ıslaklık/kar için hazırlar. */
 export function patchMaterial(m) {
   m.onBeforeCompile = patchShader;
-  m.customProgramCacheKey = () => 'lens-yuzey-10';
+  m.customProgramCacheKey = () => 'lens-yuzey-11';
   return m;
 }
 
