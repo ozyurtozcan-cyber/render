@@ -70,8 +70,86 @@ void main() {
   gl_FragColor = vec4(vec3(clamp(1.0 - occ / float(S) * 3.0, 0.0, 1.0)), 1.0);
 }`;
 
+const REC_FS = /* glsl */`
+uniform sampler2D tDepth;
+uniform vec2 uTexel;       // tam çözünürlük doku pikseli
+uniform float uOrtho;
+uniform float uOrthoSpan;
+uniform mat4 uViewInv;     // kameranın dünya matrisi
+uniform float uGroundZ;    // zemin düzlemi yüksekliği (dünya)
+uniform float uRecessH;    // ekran yüksekliği (piksel): arama yarıçapları bunun oranı
+// Yakınlık: perspektifte 1/uzaklık, izometride -uzaklık; ikisi de derinliğe doğrusal (uNearAB).
+uniform vec2 uNearAB;
+float lensNearD(float d) { return uNearAB.x * d + uNearAB.y; }
+bool lensIsGround(vec3 vp) { return (uViewInv * vec4(vp, 1.0)).z < uGroundZ + 0.03; }
+varying vec2 vUv;
+${VIEW_POS}
+vec2 snapUv(vec2 uv) { return (floor(uv / uTexel) + 0.5) * uTexel; }
+void main() {
+  vec2 vUv = snapUv(vUv);
+  float d = texture2D(tDepth, vUv).x;
+  if (d >= 1.0) { gl_FragColor = vec4(0.0); return; }
+  // Mesafe tonu (Özcan 01.12): bir cephenin gerisinde kalan yüz (pencereden görünen duvar)
+  // koyulaşır. Düz döşeme, duvar, zemin, gökyüzü değişmez. 0.4.54 ekran ortasına göre
+  // tonluyordu (ufukta koyu bant); 0.4.55 kolon, kiriş, koltuk kenarlarında leke yapıyordu.
+  vec3 vp = viewPos(vUv, d);
+  float rec = 0.0;
+  if (!lensIsGround(vp)) {
+    // Yakınlık n (perspektifte 1/uzaklık, izometride -uzaklık) düz yüz üzerinde ekranda doğrusal.
+    // 1 piksellik derinlik delikleri (üçgen dikişleri) çizgi yapmasın: komşuların en önü.
+    float nC = lensNearD(d);
+    for (int k = 0; k < 4; k++) {
+      vec2 e = k == 0 ? vec2(uTexel.x, 0.0) : (k == 1 ? vec2(-uTexel.x, 0.0) : (k == 2 ? vec2(0.0, uTexel.y) : vec2(0.0, -uTexel.y)));
+      float de = texture2D(tDepth, vUv + e).x;
+      if (de < 1.0) nC = max(nC, lensNearD(de));
+    }
+    float den = uOrtho > 0.5 ? uOrthoSpan : nC;
+    // Her doğrultuda iki yana 10 adım: öndeki noktaların yakınlığı (n) ve kendi eğimi (g, +yön).
+    // Bir yandan i, öbür yandan j noktası aynı düz cepheyse (eğimler birbirini tutar), cephenin
+    // merkezdeki değeri ikisi arasında doğrusal: f. Hangi adımın cepheye denk geldiği sonucu
+    // değiştirmez (cephe düz), bu yüzden ton kademesiz çıkar. Pencere boşluğu her yandan
+    // cepheyle çevrili: 4 doğrultunun en az 3'ünde bulunmalı (sıra kolon, kiriş sayılmaz).
+    float lo1 = 1e9, lo2 = 1e9;
+    float front = uOrtho > 0.5 ? 0.01 * uOrthoSpan : 0.02 * nC;
+    for (int q = 0; q < 4; q++) {
+      float ang = float(q) * 0.7854;
+      vec2 dirPx = vec2(cos(ang), sin(ang));
+      float An[10], Ag[10], Bn[10], Bg[10], Rr[10];
+      for (int r = 0; r < 10; r++) {
+        // 1,45 katı adımlar: ince cephe şeritleri (pencere üstü) atlanmasın.
+        float R = uRecessH * 0.012 * pow(1.46, float(r));
+        Rr[r] = R;
+        float S = max(2.0, R * 0.15);
+        vec2 o = dirPx * R * uTexel, so = dirPx * S * uTexel;
+        float da = texture2D(tDepth, vUv + o).x, dab = texture2D(tDepth, vUv + o + so).x;
+        float db = texture2D(tDepth, vUv - o).x, dbb = texture2D(tDepth, vUv - o - so).x;
+        An[r] = -1e9; Bn[r] = -1e9;
+        if (da < 1.0 && dab < 1.0) { float n = lensNearD(da); if (n > nC + front) { An[r] = n; Ag[r] = (lensNearD(dab) - n) / S; } }
+        if (db < 1.0 && dbb < 1.0) { float n = lensNearD(db); if (n > nC + front) { Bn[r] = n; Bg[r] = (n - lensNearD(dbb)) / S; } }
+      }
+      float rq = 0.0;
+      for (int i = 0; i < 10; i++) {
+        if (An[i] < -1e8) continue;
+        for (int j = 0; j < 10; j++) {
+          if (Bn[j] < -1e8) continue;
+          float L = Rr[i] + Rr[j];
+          float f = An[i] + (Bn[j] - An[i]) * Rr[i] / L;
+          float tol = uOrtho > 0.5 ? 0.01 * uOrthoSpan : 0.02 * f;
+          if (abs(An[i] - Ag[i] * L - Bn[j]) > tol || abs(Bn[j] + Bg[j] * L - An[i]) > tol) continue;
+          rq = max(rq, (f - nC) / den);
+        }
+      }
+      if (rq < lo1) { lo2 = lo1; lo1 = rq; } else if (rq < lo2) lo2 = rq;
+    }
+    rec = lo2;
+  }
+  // Cephenin %25 gerisi (8 m.deki cephenin 2 m arkası) tam ton; %4 altı hiç.
+  gl_FragColor = vec4(vec3(smoothstep(0.04, 0.25, rec)), 1.0);
+}`;
+
 const COMP_FS = /* glsl */`
 uniform sampler2D tColor;
+uniform sampler2D tRec;    // mesafe tonu (yarım çözünürlük)
 uniform sampler2D tDepth;
 uniform sampler2D tAO;
 uniform vec2 uTexel;
@@ -81,21 +159,8 @@ uniform float uOrtho;
 uniform float uOrthoSpan;
 uniform float uDepthTone;  // 0 kapalı; >0 uzak yüz açılır (pus), <0 uzak yüz koyulaşır
 uniform vec3 uHaze;        // pus rengi (sRGB)
-uniform mat4 uViewInv;     // kameranın dünya matrisi
-uniform float uGroundZ;    // zemin düzlemi yüksekliği (dünya)
-uniform float uFarDist;    // modelin kameradan en uzak noktası
-uniform float uModelDist;  // (kullanılmıyor)
-uniform float uRecessH;    // ekran yüksekliği (piksel): arama yarıçapları bunun oranı
-bool lensIsGround(vec3 vp) { return (uViewInv * vec4(vp, 1.0)).z < uGroundZ + 0.03; }
 varying vec2 vUv;
 ${VIEW_POS}
-// Yakınlık: perspektifte 1/uzaklık, izometride -uzaklık; gökyüzü -1e9.
-float lensNear(vec2 uv) {
-  float d = texture2D(tDepth, uv).x;
-  if (d >= 1.0) return -1e9;
-  float z = -viewPos(uv, d).z;
-  return uOrtho > 0.5 ? -z : 1.0 / z;
-}
 float viewDist(vec2 uv) {
   float d = texture2D(tDepth, uv).x;
   return d >= 1.0 ? 1e9 : -viewPos(uv, d).z;
@@ -137,44 +202,16 @@ void main() {
   }
   vec3 rgb = col.rgb * k;
   if (uDepthTone != 0.0 && d < 1.0) {
-    // Mesafe tonu (Özcan 01.12, 0.4.55): çevresindeki yüzlerden daha geride kalan yüz koyulaşır.
-    // Pencereden görünen arka duvar, etrafındaki pencere kenarından uzak: koyu. Düz döşeme ya da
-    // duvar (uzaklığı kademeli artsa da) çevresinden geride değil: değişmez. 0.4.54'te ekran
-    // ortasına göre tonlanıyordu; ön plandaki döşeme ve ufuktaki zemin de kararıyordu.
-    // Karşılıklı iki komşunun ikisi de merkezden öndeyse yüz çukurda (geride) kalıyor demektir.
-    vec3 vp = viewPos(vUv, d);
-    float rec = 0.0;
-    if (!lensIsGround(vp)) {
-      // Yakınlık n: perspektifte 1/uzaklık, izometride -uzaklık. İkisi de düz yüz üzerinde
-      // ekranda doğrusal; yüzün kendi düzlemini komşulara uzatıp (eğim) beklenen n bulunur.
-      // Bir komşu bu düzlemden öndeyse yüzün önünde bir şey var demektir. Eğik duvarın kendi
-      // yakın ucu (0.4.55 ilk deneme: duvar dibi kararıyordu) böylece sayılmaz.
-      float nC = lensNear(vUv);
-      vec2 tx = vec2(uTexel.x * 2.0, 0.0), ty = vec2(0.0, uTexel.y * 2.0);
-      float a1 = nC - lensNear(vUv - tx), a2 = lensNear(vUv + tx) - nC;
-      float b1 = nC - lensNear(vUv - ty), b2 = lensNear(vUv + ty) - nC;
-      // Kenarda iki yandan küçük olan (aynı yüzde kalan) fark alınır; 2 piksel adım.
-      vec2 g = vec2(abs(a1) < abs(a2) ? a1 : a2, abs(b1) < abs(b2) ? b1 : b2) * 0.5;
-      float den = uOrtho > 0.5 ? uOrthoSpan : nC;
-      // 6 doğrultu (30° adım); her doğrultuda iki yöne 5 adım yürünür, her yönde düzlemin en
-      // önünde kalan nokta alınır. İki yönde de öndeyse (pencere çerçevesi) yüz çukurdadır.
-      for (int q = 0; q < 6; q++) {
-        float ang = float(q) * 0.5236;
-        vec2 dirPx = vec2(cos(ang), sin(ang)) * uRecessH;
-        float m1 = -1e9, m2 = -1e9;
-        for (int r = 0; r < 5; r++) {
-          float R = r == 0 ? 0.015 : (r == 1 ? 0.04 : (r == 2 ? 0.08 : (r == 3 ? 0.14 : 0.22)));
-          vec2 op = dirPx * R, o = op * uTexel;
-          float pr = dot(g, op);
-          float n1 = lensNear(vUv + o), n2 = lensNear(vUv - o);
-          if (n1 > -1e8) m1 = max(m1, n1 - (nC + pr));
-          if (n2 > -1e8) m2 = max(m2, n2 - (nC - pr));
-        }
-        rec = max(rec, min(m1, m2) / den);
-      }
+    // Mesafe tonu: yarım çözünürlükte hesaplanan girinti değeri, derinliğe duyarlı 3x3 yumuşatma.
+    float z = -viewPos(vUv, d).z;
+    float sum = 0.0, wsum = 0.0;
+    for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) {
+      vec2 uv = vUv + vec2(float(i), float(j)) * uTexel * 2.0;
+      float zs = viewDist(uv);
+      float wt = 1.0 / (1.0 + 400.0 * abs(zs - z) / z);
+      sum += texture2D(tRec, uv).r * wt; wsum += wt;
     }
-    // %30 geride (8 m.deki kenarın 2,4 m arkası) tam ton; %8 altı (eğik duvar, iç köşe) hiç.
-    float a = smoothstep(0.08, 0.3, rec);
+    float a = sum / wsum;
     if (uDepthTone > 0.0) rgb = mix(rgb, uHaze, a * uDepthTone);
     else rgb *= 1.0 + a * uDepthTone;
   }
@@ -204,10 +241,15 @@ export class Effects {
     this.compMat = new THREE.ShaderMaterial({
       vertexShader: QUAD_VS, fragmentShader: COMP_FS, depthTest: false, depthWrite: false, toneMapped: false,
       uniforms: {
-        tColor: { value: null }, tDepth: { value: null }, tAO: { value: null }, uTexel: { value: new THREE.Vector2() },
-        uEdge: { value: 0 }, uAO: { value: 0 }, uOrtho: { value: 0 }, uOrthoSpan: { value: 1 }, uDepthTone: { value: 0 }, uHaze: { value: new THREE.Color(0.86, 0.9, 0.95) }, uViewInv: { value: new THREE.Matrix4() }, uGroundZ: { value: -1e9 }, uFarDist: { value: 1e9 }, uModelDist: { value: 10 }, uRecessH: { value: 900 }, uProjInv: { value: new THREE.Matrix4() },
+        tColor: { value: null }, tDepth: { value: null }, tAO: { value: null }, tRec: { value: null }, uTexel: { value: new THREE.Vector2() },
+        uEdge: { value: 0 }, uAO: { value: 0 }, uOrtho: { value: 0 }, uOrthoSpan: { value: 1 }, uDepthTone: { value: 0 }, uHaze: { value: new THREE.Color(0.86, 0.9, 0.95) }, uProjInv: { value: new THREE.Matrix4() },
       },
     });
+    this.recMat = new THREE.ShaderMaterial({
+      vertexShader: QUAD_VS, fragmentShader: REC_FS, depthTest: false, depthWrite: false,
+      uniforms: { tDepth: { value: null }, uTexel: { value: new THREE.Vector2() }, uOrtho: { value: 0 }, uOrthoSpan: { value: 1 }, uViewInv: { value: new THREE.Matrix4() }, uGroundZ: { value: -1e9 }, uRecessH: { value: 900 }, uNearAB: { value: new THREE.Vector2(1, 0) }, uProjInv: { value: new THREE.Matrix4() } },
+    });
+    this.recScene = new THREE.Scene(); this.recScene.add(new THREE.Mesh(geo, this.recMat));
     this.aoScene = new THREE.Scene(); this.aoScene.add(new THREE.Mesh(geo, this.aoMat));
     this.compScene = new THREE.Scene(); this.compScene.add(new THREE.Mesh(geo, this.compMat));
     this.size = new THREE.Vector2();
@@ -232,6 +274,10 @@ export class Effects {
       if (!this.aoRT) this.aoRT = new THREE.WebGLRenderTarget(aw, ah, { depthBuffer: false });
       else if (this.aoRT.width !== aw || this.aoRT.height !== ah) this.aoRT.setSize(aw, ah);
     }
+    if (this.depthTone !== 0) {
+      if (!this.recRT) this.recRT = new THREE.WebGLRenderTarget(aw, ah, { depthBuffer: false });
+      else if (this.recRT.width !== aw || this.recRT.height !== ah) this.recRT.setSize(aw, ah);
+    }
     return [w, h];
   }
 
@@ -241,11 +287,11 @@ export class Effects {
     if (!this.active) { r.render(scene, camera); return; }
     const [w, h] = this.ensureTargets();
     // Hız testi sayaçları sahne çizimini göstersin (ekrana aktarma geçişi sıfırlamasın).
+    // Doğrudan çizimdeki gibi: three sayaçları gölge haritasından sonra sıfırlar (autoReset).
     const autoReset = r.info.autoReset;
-    r.info.reset();
-    r.info.autoReset = false;
     r.setRenderTarget(this.rt);
     r.render(scene, camera);
+    r.info.autoReset = false;
     const ri = r.info.render;
     const counts = [ri.calls, ri.triangles, ri.points, ri.lines];
     const ortho = camera.isOrthographicCamera ? 1 : 0;
@@ -273,19 +319,27 @@ export class Effects {
     c.uOrtho.value = ortho;
     c.uOrthoSpan.value = ortho ? (camera.top - camera.bottom) / camera.zoom : 1;
     c.uDepthTone.value = this.depthTone;
-    c.uRecessH.value = h;
+    c.tRec.value = null;
     if (this.depthTone !== 0) {
-      c.uViewInv.value.copy(camera.matrixWorld);
-      c.uGroundZ.value = this.getGroundZ();
-      const box = this.getBox();
-      if (box && !box.isEmpty()) {
-        const p = camera.position;
-        const dx = Math.max(Math.abs(p.x - box.min.x), Math.abs(p.x - box.max.x));
-        const dy = Math.max(Math.abs(p.y - box.min.y), Math.abs(p.y - box.max.y));
-        const dz = Math.max(Math.abs(p.z - box.min.z), Math.abs(p.z - box.max.z));
-        c.uFarDist.value = Math.hypot(dx, dy, dz);
-        c.uModelDist.value = Math.max(0.5, box.getCenter(this._v || (this._v = new THREE.Vector3())).distanceTo(p));
-      } else { c.uFarDist.value = 1e9; c.uModelDist.value = 10; }
+      // Mesafe tonu yarım çözünürlükte (ayrı geçiş, sahne yeniden çizilmez; yalnız derinlik okunur).
+      const u = this.recMat.uniforms;
+      u.tDepth.value = this.rt.depthTexture;
+      u.uTexel.value.set(1 / w, 1 / h);
+      u.uOrtho.value = ortho;
+      u.uOrthoSpan.value = c.uOrthoSpan.value;
+      u.uRecessH.value = h;
+      u.uViewInv.value.copy(camera.matrixWorld);
+      u.uGroundZ.value = this.getGroundZ();
+      u.uProjInv.value.copy(projInv);
+      // n = A·derinlik + B (derinlik 0..1). Perspektif: 1/uzaklık = (ndc + P10) / P14.
+      // İzometri: -uzaklık = görüş z = (ndc - P14) / P10. ndc = 2·derinlik - 1.
+      const pe = camera.projectionMatrix.elements;
+      if (ortho) u.uNearAB.value.set(2 / pe[10], (-1 - pe[14]) / pe[10]);
+      else u.uNearAB.value.set(2 / pe[14], (pe[10] - 1) / pe[14]);
+      r.setRenderTarget(this.recRT);
+      r.render(this.recScene, this.quadCam);
+      r.setRenderTarget(null);
+      c.tRec.value = this.recRT.texture;
     }
     c.uProjInv.value.copy(projInv);
     r.render(this.compScene, this.quadCam);
@@ -294,7 +348,7 @@ export class Effects {
   }
 
   dispose() {
-    this.rt?.dispose(); this.rt?.depthTexture?.dispose(); this.aoRT?.dispose();
-    this.rt = null; this.aoRT = null;
+    this.rt?.dispose(); this.rt?.depthTexture?.dispose(); this.aoRT?.dispose(); this.recRT?.dispose();
+    this.rt = null; this.aoRT = null; this.recRT = null;
   }
 }
