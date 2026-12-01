@@ -124,7 +124,7 @@ export class NorthTool {
     this.onMove = this.onMove.bind(this);
     this.onKey = this.onKey.bind(this);
 
-    // Rozet ya da pusula görünürken harflerden tutup sürükleyerek kuzeyi döndürme (Özcan 01.12).
+    // Pusula görünürken çarkından tutup sürükleyerek kuzeyi döndürme (Özcan 01.12).
     // Pencere düzeyinde, yakalama evresinde dinlenir: tutulunca kamera gezinmesi o sürükleme boyunca çalışmaz.
     this.drag = null;
     this.onGrabDown = this.onGrabDown.bind(this);
@@ -145,9 +145,9 @@ export class NorthTool {
       const dx = p.x - c.x, dy = p.y - c.y, d = Math.hypot(dx, dy);
       return d >= rIn && d <= rOut ? { c: c.clone(), a: Math.atan2(dx, dy) / D2R } : null;
     };
-    // Rozet: tüm daire (K harfi içinde). Pusula: harflerin olduğu dış halka.
-    if (this.badge.visible) { const h = hit(this.badge.position, 0, this.badge.scale.x); if (h) return h; }
-    if (this.compass.visible) { const r = this.compass.scale.x; const h = hit(this.compass.position, r * 0.72, r * 1.02); if (h) return h; }
+    // Yalnız pusula çarkı döner (Özcan 01.12 22:31: "rozet değil diğerindeki çarkı"):
+    // çentikler, iki halka ve harfler bandı; içi boş bırakılır ki model gezinmesi bozulmasın.
+    if (this.compass.visible) { const r = this.compass.scale.x; const h = hit(this.compass.position, r * 0.66, r * 1.06); if (h) return h; }
     return null;
   }
 
@@ -166,7 +166,7 @@ export class NorthTool {
   onGrabMove(ev) {
     if (!this.drag) {
       // Üzerine gelince el imleci: tutulabileceği belli olsun.
-      if (!this.placing && ev.target === this.canvas && ev.buttons === 0 && (this.badge.visible || this.compass.visible)) {
+      if (!this.placing && ev.target === this.canvas && ev.buttons === 0 && this.compass.visible) {
         const over = !!this.grabAt(ev);
         if (over !== !!this.over) { this.over = over; this.canvas.style.cursor = over ? 'grab' : ''; }
       }

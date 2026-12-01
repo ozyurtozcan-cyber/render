@@ -401,15 +401,31 @@ class SyncTest < Minitest::Test
     env = { 'v' => 1, 'preset' => 'gece', 'hour' => 22.5, 'cloud' => 0.3 }
     @server.receive(a, t: 'env', env: env)
     saved = JSON.parse(@model.get_attribute('LensRender', 'env'))
-    assert_equal env, saved
+    assert_equal env, saved, 'model değişmemişken ilk ayar hemen yazılır (kaydetmeyi sorsun)'
     assert_equal ['Lens ortam ayarı'], @model.operations
+    assert_equal [true, false, true], @model.op_flags.last, 'saydam işlem: Geri Al listesinde ayrı adım yok'
     to_b = @server.sent_to.select { |c, m| c.equal?(b) && m['t'] == 'env' }
     to_a = @server.sent_to.select { |c, m| c.equal?(a) && m['t'] == 'env' }
     assert_equal 1, to_b.size
     assert_equal env, to_b[0][1]['env']
     assert_empty to_a, 'gönderen pencereye geri yollanmamalı'
-    # Aynı ayar tekrar gelirse yeni geri-al adımı açılmaz.
+    # Aynı ayar tekrar gelirse hiçbir şey yazılmaz.
     @server.receive(a, t: 'env', env: env)
+    assert_equal 1, @model.operations.size
+  end
+
+  def test_env_changes_wait_for_save
+    a = @server.websocket_clients.first
+    @model.modified = true # kullanıcı zaten çizim yapmış
+    10.times { |i| @server.receive(a, t: 'env', env: { 'v' => 1, 'hour' => 8 + i }) }
+    assert_empty @model.operations, 'kaydırırken modele yazılmaz'
+    assert_nil @model.get_attribute('LensRender', 'env')
+    @model.notify(:onPreSaveModel, @model)
+    assert_equal 17, JSON.parse(@model.get_attribute('LensRender', 'env'))['hour']
+    assert_equal ['Lens ortam ayarı'], @model.operations
+    assert_equal [true, false, true], @model.op_flags.last
+    # Değişiklik yoksa ikinci kayıtta yazılmaz.
+    @model.notify(:onPreSaveModel, @model)
     assert_equal 1, @model.operations.size
   end
 
@@ -425,14 +441,16 @@ class SyncTest < Minitest::Test
     assert out.index(env) < out.index { |m| m['t'] == 'ready' }
   end
 
-  def test_undo_of_env_is_sent_back
+  def test_undo_does_not_revert_lens_env
     a = @server.websocket_clients.first
     @server.receive(a, t: 'env', env: { 'v' => 1, 'hour' => 9 })
     @server.take
+    # Saydam yazım katıldığı işlem geri alınınca modelde eski değer kalabilir.
     @model.set_attribute('LensRender', 'env', JSON.generate('v' => 1, 'hour' => 15))
     @model.notify(:onTransactionUndo, @model)
-    out = @server.take.select { |m| m['t'] == 'env' }
-    assert_equal 15, out.last['env']['hour']
+    assert_empty @server.take.select { |m| m['t'] == 'env' }, 'Lens bellekteki ayarı kullanır'
+    @model.notify(:onPreSaveModel, @model)
+    assert_equal 9, JSON.parse(@model.get_attribute('LensRender', 'env'))['hour'], 'kayıtta yeniden yazılır'
   end
 
   def test_oversized_or_bad_env_is_ignored

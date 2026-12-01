@@ -477,7 +477,12 @@ module Sketchup
   class Model
     include Observable
     attr_reader :entities, :definitions, :materials, :layers, :active_view, :title, :shadow_info, :operations, :pages, :rendering_options
-    attr_accessor :active_path
+    attr_accessor :active_path, :modified
+    attr_reader :op_flags
+
+    def modified?
+      !!@modified
+    end
 
     # Kullanıcı bir grubun içine girdiğinde SketchUp'ın yaptığı gibi.
     def active_entities
@@ -507,6 +512,8 @@ module Sketchup
       }
       @attrs = {}
       @operations = []
+      @op_flags = []
+      @modified = false
     end
 
     def get_attribute(dict, key, default = nil)
@@ -517,12 +524,14 @@ module Sketchup
       (@attrs[dict] ||= {})[key] = value
     end
 
-    def start_operation(name, *_flags)
+    def start_operation(name, *flags)
       @operations << name
+      @op_flags << flags
       true
     end
 
     def commit_operation
+      @modified = true
       true
     end
   end

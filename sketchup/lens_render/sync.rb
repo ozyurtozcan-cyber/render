@@ -279,7 +279,6 @@ module LensRender
 
     # Geri al / yinele sonrası: bilinen tüm örnekleri tarayıp değişeni bul.
     def rescan_instances
-      check_env
       refresh_context
       @xf_cache.each do |id, entry|
         inst = entry[2]
@@ -365,16 +364,38 @@ module LensRender
     # model başka bilgisayarda açılınca da aynı ortamla gelir.
     # ------------------------------------------------------------------
 
+    # Lens'teki ortam ayarı bellekte tutulur; her kaydırmada modele yazılmaz ve
+    # Geri Al listesine kendi adımını eklemez (Özcan 01.12: ayar .skp'de kalsın,
+    # model yük almasın). Model kaydedilirken (onPreSaveModel) son hâli yazılır.
+    # Model henüz "değişmedi" durumundaysa ilk değişiklikte bir kez yazılır ki
+    # SketchUp kapanırken kaydetmeyi sorsun.
     def save_env(client, env)
       return unless @model && env.is_a?(Hash)
       json = JSON.generate(env)
       return if json.bytesize > MAX_ENV_BYTES || json == @env_json
       @env_json = json
-      @model.start_operation('Lens ortam ayarı', true)
-      @model.set_attribute(ENV_DICT, ENV_KEY, json)
-      @model.commit_operation
+      write_env unless model_modified?
       # Diğer açık görüntüleyiciler de aynı ortama geçsin.
       @server.websocket_clients.each { |c| send_env(c) unless c.equal?(client) }
+    end
+
+    # Kaydetmeden hemen önce: bellekteki ayar modeldekinden farklıysa yaz.
+    def flush_env(model = @model)
+      return unless @model && model.equal?(@model) && @env_json
+      write_env unless read_env == @env_json
+    end
+
+    def model_modified?
+      @model.respond_to?(:modified?) ? @model.modified? : true
+    end
+
+    # Saydam işlem: önceki SketchUp işlemine katılır, Geri Al'da ayrı adım olmaz.
+    # O işlem geri alınırsa modeldeki eski değer kalır ama Lens bellekteki ayarı
+    # kullanmaya devam eder ve bir sonraki kayıtta yeniden yazar.
+    def write_env
+      @model.start_operation('Lens ortam ayarı', true, false, true)
+      @model.set_attribute(ENV_DICT, ENV_KEY, @env_json)
+      @model.commit_operation
     end
 
     def read_env
@@ -383,15 +404,6 @@ module LensRender
       JSON.parse(v).is_a?(Hash) ? v : nil
     rescue JSON::ParserError
       nil
-    end
-
-    # Geri Al / Yinele ortam ayarını da geri alabilir.
-    def check_env
-      return unless @model
-      v = read_env
-      return if v == @env_json
-      @env_json = v
-      @server.websocket_clients.each { |c| send_env(c) } if v
     end
 
     # ------------------------------------------------------------------
@@ -957,6 +969,10 @@ module LensRender
 
     def onTransactionRedo(_model)
       guard { @sync.rescan_instances }
+    end
+
+    def onPreSaveModel(model)
+      guard { @sync.flush_env(model) }
     end
 
     def onActivePathChanged(_model)
