@@ -14,6 +14,7 @@ import { VIEWS, placeView, makeAxes, scaleDashes } from './views.js';
 import { initSceneStage } from './scene_stage.js';
 import { initViewPad } from './view_pad.js';
 import { createBatcher } from './batcher.js';
+import { Effects } from './effects.js';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 
@@ -99,6 +100,8 @@ ground.scale.set(20000, 20000, 1);
 scene.add(ground);
 
 const env = new Environment({ renderer, scene, sun, hemi, ground });
+// Kenar çizgisi ve girinti gölgesi (0.4.54 denemesi): ikisi kapalıyken sahne doğrudan çizilir.
+const effects = new Effects(renderer);
 
 // SketchUp eksenleri (Lens grupları > Yardımcılar > Eksenler ile aç/kapa).
 const axes = makeAxes();
@@ -840,6 +843,10 @@ groups.register('yardimci', { label: 'Keskin gölgeler', get: () => env.shadowFi
   surfaceUniforms.uLensSUGraded.value = on ? 1 : 0;
   groups.register('yardimci', { label: 'Güneş tonları', get: () => surfaceUniforms.uLensSUGraded.value > 0.5, set: (v) => { surfaceUniforms.uLensSUGraded.value = v ? 1 : 0; try { localStorage.setItem('lens.tonlar3', v ? '1' : '0'); } catch (e) { /* yok say */ } } });
 }
+for (const [key, label, prop] of [['lens.kenar', 'Kenar çizgisi', 'edges'], ['lens.girinti', 'Girinti gölgesi', 'ao']]) {
+  try { effects[prop] = localStorage.getItem(key) === '1'; } catch (e) { effects[prop] = false; }
+  groups.register('yardimci', { label, get: () => effects[prop], set: (v) => { effects[prop] = v; if (!effects.active) effects.dispose(); try { localStorage.setItem(key, v ? '1' : '0'); } catch (e) { /* yok say */ } } });
+}
 groups.register('yardimci', { label: 'Çizgiler', get: () => lineMaterial.visible, set: (v) => { lineMaterial.visible = v; try { localStorage.setItem('lens.cizgi', v ? '1' : '0'); } catch (e) { /* yok say */ } } });
 groups.register('yardimci', { label: 'Eksenler', get: () => axes.visible, set: (v) => { axes.visible = v; try { localStorage.setItem('lens.eksen', v ? '1' : '0'); } catch (e) { /* yok say */ } } });
 
@@ -1128,7 +1135,7 @@ function frame(now) {
     scene.matrixWorldAutoUpdate = false;
   }
   const r0 = performance.now();
-  if (!batch.waiting) renderer.render(scene, camera); // ilk hızlı çizim kurulumu sürüyor: görüntü bekler
+  if (!batch.waiting) effects.render(scene, camera); // ilk hızlı çizim kurulumu sürüyor: görüntü bekler
   const r1 = performance.now();
   // Boşta seyrek çizilen kareler ortalamaya girmez (boyutlanma başlayınca yanlış "ağır" sanılmasın).
   if (!idle && !wasIdle && lastDrawnAt) frameGapAvg += (Math.min(500, now - lastDrawnAt) - frameGapAvg) * 0.1;
@@ -1321,4 +1328,4 @@ $('perf-run').addEventListener('click', () => perf.run());
 requestAnimationFrame(frame);
 
 // Test ve hata ayıklama için.
-window.lens = { defaultMaterial, panel, nav, axes, setView, viewPad, stage, thumbs, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, openModule, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get pixelRatio() { return pixelRatio; }, setResolution, batch, get suCam() { return lastCamMsg; }, get viewport() { return { ...viewport, suAspect, suFov, suScale2d, fov: perspCamera.fov }; } };
+window.lens = { effects, defaultMaterial, panel, nav, axes, setView, viewPad, stage, thumbs, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, openModule, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get pixelRatio() { return pixelRatio; }, setResolution, batch, get suCam() { return lastCamMsg; }, get viewport() { return { ...viewport, suAspect, suFov, suScale2d, fov: perspCamera.fov }; } };
