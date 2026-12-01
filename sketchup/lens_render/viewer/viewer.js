@@ -455,6 +455,7 @@ function applyCamera(msg) {
   } else {
     useCamera(perspCamera);
   }
+  nav.stopInertia(); // SketchUp kamerasına eski bir Lens hareketi eklenmesin
   camera.position.fromArray(msg.eye);
   controls.target.fromArray(msg.target);
   // Normalde dünya Z'si yukarı; yalnızca tam tepeden bakışta SketchUp'ın
@@ -582,6 +583,8 @@ function showLatency(ts) {
 
 $('c-follow').addEventListener('change', (e) => {
   follow = e.target.checked;
+  // İzleme değişirken yarım kalmış dönüş/kaydırma birikimi kamerayı uzağa atmasın.
+  nav.stopInertia();
   if (follow) send({ t: 'camera' });
 });
 $('c-frame').addEventListener('change', (e) => { matchFrame = e.target.checked; layoutView(); });
