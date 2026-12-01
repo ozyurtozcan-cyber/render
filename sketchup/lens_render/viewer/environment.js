@@ -450,6 +450,9 @@ export const surfaceUniforms = {
   uLensSUGraded: { value: 1 },
   // Güneş tonları açıkken sRGB'de bu değerden sonra yumuşak tavan (beyaz 255'e yapışmasın).
   uLensSUKnee: { value: 0.7 },
+  // Gölgede yön tonu (Özcan 01.12): yeşil eksene bakan duvar kırmızıya bakandan bu oranda koyu,
+  // güneşin tam arkasındaki duvar da yarısı kadar; yalnız gölge payında (Güneş tonları açıkken).
+  uLensSUAxis: { value: 0.1 },
   // Eğime göre gölge sapması (gölge derinliği biriminde, 1 doku pikseli x tan(açı)).
   // Gölge kamerası derinliği 2,2r, genişliği 2r/4096: 1 piksel = 2/4096/2,2 = 2,2e-4.
   uLensSlopeBias: { value: 2.2e-4 },
@@ -506,7 +509,7 @@ function patchShader(shader) {
   shader.uniforms.uLensWet = surfaceUniforms.uLensWet;
   shader.uniforms.uLensSnow = surfaceUniforms.uLensSnow;
   shader.uniforms.uLensSpec = surfaceUniforms.uLensSpec;
-  for (const k of ['uLensSU', 'uLensSUDark', 'uLensSULight', 'uLensSUKey', 'uLensSUSide', 'uLensSlopeBias', 'uLensSlopeBiasFar', 'uLensSUVert', 'uLensSUBack', 'uLensSunDir', 'uLensSUGraded', 'uLensSUKnee']) shader.uniforms[k] = surfaceUniforms[k];
+  for (const k of ['uLensSU', 'uLensSUDark', 'uLensSULight', 'uLensSUKey', 'uLensSUSide', 'uLensSlopeBias', 'uLensSlopeBiasFar', 'uLensSUVert', 'uLensSUBack', 'uLensSunDir', 'uLensSUGraded', 'uLensSUKnee', 'uLensSUAxis']) shader.uniforms[k] = surfaceUniforms[k];
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', '#include <common>\nvarying vec3 vLensN;\nuniform vec3 uLensSunDir;')
     // Gölge normal kaydırması yüzün ön normali yönündeydi. Güneş yüzün arkasından gelince
@@ -522,7 +525,7 @@ vLensN = normalize(mat3(modelMatrix) * mat3(batchingMatrix) * objectNormal);
 vLensN = normalize(mat3(modelMatrix) * objectNormal);
 #endif`);
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', '#include <common>\nvarying vec3 vLensN;\nuniform float uLensWet, uLensSnow, uLensSpec, uLensSU, uLensSUDark, uLensSULight, uLensSUKey, uLensSUSide, uLensSlopeBias, uLensSlopeBiasFar, uLensSUVert, uLensSUBack, uLensSUGraded, uLensSUKnee;\nfloat lensSlope = 0.0;\nfloat lensSlopeB = 0.0;\nvec3 lensToSRGB(vec3 c) { c = max(c, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }\nvec3 lensToLin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }')
+    .replace('#include <common>', '#include <common>\nvarying vec3 vLensN;\nuniform float uLensWet, uLensSnow, uLensSpec, uLensSU, uLensSUDark, uLensSULight, uLensSUKey, uLensSUSide, uLensSlopeBias, uLensSlopeBiasFar, uLensSUVert, uLensSUBack, uLensSUGraded, uLensSUKnee, uLensSUAxis;\nuniform vec3 uLensSunDir;\nfloat lensSlope = 0.0;\nfloat lensSlopeB = 0.0;\nvec3 lensToSRGB(vec3 c) { c = max(c, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }\nvec3 lensToLin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }')
     .replace('#include <shadowmap_pars_fragment>', lensShadowPars + lensCascadeFn)
     .replace('#include <lights_fragment_begin>', `#if NUM_DIR_LIGHTS > 0
       {
@@ -551,7 +554,14 @@ vLensN = normalize(mat3(modelMatrix) * objectNormal);
           if (uLensSUGraded > 0.5) {
             // Güneş tonları (Özcan 01.12): duvarlar gök payında %10 koyu (0.4.42-0.4.43),
             // güneşe sırtını dönen yüz %15 koyu (0.4.41); değerler doğrusal, sRGB'ye çevrilir.
-            f = fd * pow(mix(uLensSUVert, 1.0, abs(normalize(vLensN).z)), 0.4545) + 1.016 * uLensSULight * x;
+            vec3 lensWN = normalize(vLensN) * (gl_FrontFacing ? 1.0 : -1.0);
+            float lensSky = mix(uLensSUVert, 1.0, abs(lensWN.z));
+            // Gölgede yön tonu (0.4.52): duvarlar baktığı yöne göre ayrışsın, köşe gölgede de belli olsun.
+            vec2 lensH = lensWN.xy / max(length(lensWN.xy), 1e-4);
+            vec2 lensSH = uLensSunDir.xy / max(length(uLensSunDir.xy), 1e-4);
+            float lensDir = (1.0 - uLensSUAxis * lensH.y * lensH.y) * (1.0 - 0.5 * uLensSUAxis * max(0.0, -dot(lensH, lensSH)));
+            // Oran ekranda (sRGB) görünen fark: %10 seçildi = görünen ton %10 koyu.
+            f = fd * pow(lensSky, 0.4545) * mix(1.0, lensDir, (1.0 - abs(lensWN.z)) * (1.0 - x)) + 1.016 * uLensSULight * x;
             #if NUM_DIR_LIGHTS > 0
             if (dot(normal, directionalLights[0].direction) <= 0.0) f *= pow(uLensSUSide, 0.4545);
             #endif
@@ -585,7 +595,7 @@ vLensN = normalize(mat3(modelMatrix) * objectNormal);
 /** Bir MeshStandardMaterial'ı ıslaklık/kar için hazırlar. */
 export function patchMaterial(m) {
   m.onBeforeCompile = patchShader;
-  m.customProgramCacheKey = () => 'lens-yuzey-12';
+  m.customProgramCacheKey = () => 'lens-yuzey-13';
   return m;
 }
 
