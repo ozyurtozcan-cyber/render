@@ -400,9 +400,10 @@ class SyncTest < Minitest::Test
     @server.sent_to.clear
     env = { 'v' => 1, 'preset' => 'gece', 'hour' => 22.5, 'cloud' => 0.3 }
     @server.receive(a, t: 'env', env: env)
-    saved = JSON.parse(@model.get_attribute('LensRender', 'env'))
-    assert_equal env, saved, 'model değişmemişken ilk ayar hemen yazılır (kaydetmeyi sorsun)'
-    assert_equal ['Lens ortam ayarı'], @model.operations
+    assert_nil @model.get_attribute('LensRender', 'env'), 'düğmeye basınca modele yazılmaz'
+    assert_empty @model.operations
+    @model.notify(:onPreSaveModel, @model)
+    assert_equal env, JSON.parse(@model.get_attribute('LensRender', 'env'))
     assert_equal [true, false, true], @model.op_flags.last, 'saydam işlem: Geri Al listesinde ayrı adım yok'
     to_b = @server.sent_to.select { |c, m| c.equal?(b) && m['t'] == 'env' }
     to_a = @server.sent_to.select { |c, m| c.equal?(a) && m['t'] == 'env' }

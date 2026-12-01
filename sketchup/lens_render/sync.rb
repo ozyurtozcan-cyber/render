@@ -364,17 +364,16 @@ module LensRender
     # model başka bilgisayarda açılınca da aynı ortamla gelir.
     # ------------------------------------------------------------------
 
-    # Lens'teki ortam ayarı bellekte tutulur; her kaydırmada modele yazılmaz ve
-    # Geri Al listesine kendi adımını eklemez (Özcan 01.12: ayar .skp'de kalsın,
+    # Lens'teki ortam ayarı bellekte tutulur; düğmeye basınca ya da kaydırınca modele
+    # hiç yazılmaz, Geri Al listesine adım eklemez (Özcan 01.12: ayar .skp'de kalsın,
     # model yük almasın). Model kaydedilirken (onPreSaveModel) son hâli yazılır.
-    # Model henüz "değişmedi" durumundaysa ilk değişiklikte bir kez yazılır ki
-    # SketchUp kapanırken kaydetmeyi sorsun.
+    # 0.4.65: "model değişmemişse hemen yaz" kaldırıldı (Testçi 01.12 22:55: düğmeye
+    # basılır basılmaz SketchUp kapandı; ilişkisi kesin değil, risk alınmadı).
     def save_env(client, env)
       return unless @model && env.is_a?(Hash)
       json = JSON.generate(env)
       return if json.bytesize > MAX_ENV_BYTES || json == @env_json
       @env_json = json
-      write_env unless model_modified?
       # Diğer açık görüntüleyiciler de aynı ortama geçsin.
       @server.websocket_clients.each { |c| send_env(c) unless c.equal?(client) }
     end
@@ -383,10 +382,6 @@ module LensRender
     def flush_env(model = @model)
       return unless @model && model.equal?(@model) && @env_json
       write_env unless read_env == @env_json
-    end
-
-    def model_modified?
-      @model.respond_to?(:modified?) ? @model.modified? : true
     end
 
     # Saydam işlem: önceki SketchUp işlemine katılır, Geri Al'da ayrı adım olmaz.
