@@ -441,7 +441,7 @@ function makeSnow() {
 export const surfaceUniforms = {
   uLensWet: { value: 0 }, uLensSnow: { value: 0 }, uLensSpec: { value: 1 },
   // 'SketchUp gibi' gölgelendirme (applySketchUpShading): açık/kapalı, Koyu, Açık, güneş şiddeti.
-  uLensSU: { value: 0 }, uLensSUDark: { value: 0.45 }, uLensSULight: { value: 0.8 }, uLensSUKey: { value: 1 }, uLensSUSide: { value: 0.85 },
+  uLensSU: { value: 0 }, uLensSUDark: { value: 0.45 }, uLensSULight: { value: 0.8 }, uLensSUKey: { value: 1 }, uLensSUSide: { value: 1.0 },
   // Dikey yüz çarpanı (doğrusal): yatay yüzle köşe her güneş açısında ayrılsın (Özcan 01.12).
   uLensSUVert: { value: 0.793 },
   // Ters yüzler de güneşe göre tonlansın mı (1) yoksa SketchUp gibi düz mü (0).
@@ -595,7 +595,7 @@ vLensN = normalize(mat3(modelMatrix) * objectNormal);
 /** Bir MeshStandardMaterial'ı ıslaklık/kar için hazırlar. */
 export function patchMaterial(m) {
   m.onBeforeCompile = patchShader;
-  m.customProgramCacheKey = () => 'lens-yuzey-13';
+  m.customProgramCacheKey = () => 'lens-yuzey-14';
   return m;
 }
 
