@@ -1028,7 +1028,7 @@ module LensRender
 
   # Kapanış (Testçi, 0.4.37 kapanis.log + elle denemeler): onQuit içinde pencereyi
   # kapatmak çökmeye yol açıyor (log 'onQuit'te kalıyor). Belirleyici olan Lens'in
-  # durması: zamanlayıcı, gözlemcilerin modelden ayrılması ve sunucu; pencereye
+  # durması: zamanlayıcı ve gözlemcilerin modelden ayrılması; pencereye ve sunucuya
   # dokunulmaz, SketchUp kendisi kapatır. AppObserver listesi değiştirilmez.
   def self.quit_cleanup
     kapanis_log('onQuit')
@@ -1041,12 +1041,8 @@ module LensRender
     rescue StandardError
       nil
     end
-    server = instance_variable_get(:@server)
-    begin
-      server&.stop
-    rescue StandardError
-      nil
-    end
+    # Sunucu durdurulmaz: açık WebSocket soketini kapatmak kapanmakta olan pencereyi
+    # tetikleyip çöktürüyor (Testçi 0.4.38, adım adım log). Süreç bitince soketler kapanır.
     kapanis_log('Lens durdu')
   end
 
