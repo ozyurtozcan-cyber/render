@@ -446,6 +446,8 @@ export const surfaceUniforms = {
   uLensSUVert: { value: 0.793 },
   // Ters yüzler de güneşe göre tonlansın mı (1) yoksa SketchUp gibi düz mü (0).
   uLensSUBack: { value: 1 },
+  // Güneş tonları (0.4.41-0.4.45 Özcan kararları) açık = 1; kapalı = SketchUp formülü birebir.
+  uLensSUGraded: { value: 1 },
   // Eğime göre gölge sapması (gölge derinliği biriminde, 1 doku pikseli x tan(açı)).
   // Gölge kamerası derinliği 2,2r, genişliği 2r/4096: 1 piksel = 2/4096/2,2 = 2,2e-4.
   uLensSlopeBias: { value: 2.2e-4 },
@@ -462,7 +464,7 @@ function patchShader(shader) {
   shader.uniforms.uLensWet = surfaceUniforms.uLensWet;
   shader.uniforms.uLensSnow = surfaceUniforms.uLensSnow;
   shader.uniforms.uLensSpec = surfaceUniforms.uLensSpec;
-  for (const k of ['uLensSU', 'uLensSUDark', 'uLensSULight', 'uLensSUKey', 'uLensSUSide', 'uLensSlopeBias', 'uLensSUVert', 'uLensSUBack', 'uLensSunDir']) shader.uniforms[k] = surfaceUniforms[k];
+  for (const k of ['uLensSU', 'uLensSUDark', 'uLensSULight', 'uLensSUKey', 'uLensSUSide', 'uLensSlopeBias', 'uLensSUVert', 'uLensSUBack', 'uLensSunDir', 'uLensSUGraded']) shader.uniforms[k] = surfaceUniforms[k];
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', '#include <common>\nvarying vec3 vLensN;\nuniform vec3 uLensSunDir;')
     // Gölge normal kaydırması yüzün ön normali yönündeydi. Güneş yüzün arkasından gelince
@@ -478,7 +480,7 @@ vLensN = normalize(mat3(modelMatrix) * mat3(batchingMatrix) * objectNormal);
 vLensN = normalize(mat3(modelMatrix) * objectNormal);
 #endif`);
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', '#include <common>\nvarying vec3 vLensN;\nuniform float uLensWet, uLensSnow, uLensSpec, uLensSU, uLensSUDark, uLensSULight, uLensSUKey, uLensSUSide, uLensSlopeBias, uLensSUVert, uLensSUBack;\nfloat lensSlope = 0.0;')
+    .replace('#include <common>', '#include <common>\nvarying vec3 vLensN;\nuniform float uLensWet, uLensSnow, uLensSpec, uLensSU, uLensSUDark, uLensSULight, uLensSUKey, uLensSUSide, uLensSlopeBias, uLensSUVert, uLensSUBack, uLensSUGraded;\nfloat lensSlope = 0.0;')
     .replace('#include <shadowmap_pars_fragment>', lensShadowPars)
     .replace('#include <lights_fragment_begin>', `#if NUM_DIR_LIGHTS > 0
       {
@@ -505,14 +507,16 @@ vLensN = normalize(mat3(modelMatrix) * objectNormal);
           // Duvar farkı (%10, Özcan 0.4.42) yalnız gök ışığı payına: alçak güneş duvara dik
           // vurduğunda duvar yine açık kalır (Testçi 0.4.42: tüm ışığa uygulanınca güneşin
           // getirdiği farkı siliyordu). Güneş iki yüze eşit açıyla gelse de köşe ayrılır.
-          float sh = uLensSUDark * mix(uLensSUVert, 1.0, abs(normalize(vLensN).z)) + (1.0 - uLensSUDark) * x;
+          float sh = uLensSUGraded > 0.5
+            ? uLensSUDark * mix(uLensSUVert, 1.0, abs(normalize(vLensN).z)) + (1.0 - uLensSUDark) * x
+            : min(1.0, uLensSUDark + uLensSULight * x);
           // Ters dönmüş yüz: SketchUp'ta ışıktan bağımsız, tam parlak. uLensSUBack = 1 iken
           // o da güneşe göre tonlanır (Hürriyet'teki açık grilerin bir kısmı ters yüz).
-          if (!gl_FrontFacing && uLensSUBack < 0.5) sh = 1.0;
+          if (!gl_FrontFacing && (uLensSUBack < 0.5 || uLensSUGraded < 0.5)) sh = 1.0;
           // Güneşe sırtını dönen yan yüz biraz koyu (Özcan 01.12: gölge taraftaki gri yan
           // yüz zeminle aynı tona geliyor, kenar kayboluyordu). Atılan gölgedeki zemin değişmez.
           #if NUM_DIR_LIGHTS > 0
-          if (dot(normal, directionalLights[0].direction) <= 0.0) sh *= uLensSUSide;
+          if (uLensSUGraded > 0.5 && dot(normal, directionalLights[0].direction) <= 0.0) sh *= uLensSUSide;
           #endif
           // Çarpım doğrusal ışıkta (Testçi, SketchUp gölgeler açık: gölgedeki yüz rengin
           // %67'si, %45'i değil; 0,45 doğrusal = sRGB'de ~0,70). Lens 0.4.35-0.4.36 sRGB'de çarpıyordu.
@@ -536,7 +540,7 @@ vLensN = normalize(mat3(modelMatrix) * objectNormal);
 /** Bir MeshStandardMaterial'ı ıslaklık/kar için hazırlar. */
 export function patchMaterial(m) {
   m.onBeforeCompile = patchShader;
-  m.customProgramCacheKey = () => 'lens-yuzey-9';
+  m.customProgramCacheKey = () => 'lens-yuzey-10';
   return m;
 }
 

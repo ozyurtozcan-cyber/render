@@ -5,7 +5,7 @@
 
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
-import { Environment, patchMaterial, cleanSettings } from './environment.js';
+import { Environment, patchMaterial, cleanSettings, surfaceUniforms } from './environment.js';
 import { initEnvPanel } from './env_panel.js';
 import { NorthTool } from './north_tool.js';
 import { initScenes, initGroups } from './modules.js';
@@ -811,6 +811,14 @@ groups.register('yardimci', { label: 'Zemin', ...checkbox('c-ground') });
 groups.register('yardimci', { label: 'Kuzey rozeti', get: () => !!env.settings.northBadge, set: (v) => env.set({ northBadge: v }) });
 groups.register('yardimci', { label: 'Pusula', get: () => panel.compass, set: (v) => panel.setCompass(v) });
 groups.register('yardimci', { label: 'Gölgeler', ...checkbox('c-shadows') });
+// Güneş tonları (Özcan 01.12): kademeli ton, köşe farkları, ters yüz tonu. Kapatınca SketchUp
+// formülüne birebir döner; görselleri bozarsa tek tıkla geri alınsın diye.
+{
+  let on = true;
+  try { on = localStorage.getItem('lens.tonlar') !== '0'; } catch (e) { /* yok say */ }
+  surfaceUniforms.uLensSUGraded.value = on ? 1 : 0;
+  groups.register('yardimci', { label: 'Güneş tonları', get: () => surfaceUniforms.uLensSUGraded.value > 0.5, set: (v) => { surfaceUniforms.uLensSUGraded.value = v ? 1 : 0; try { localStorage.setItem('lens.tonlar', v ? '1' : '0'); } catch (e) { /* yok say */ } } });
+}
 groups.register('yardimci', { label: 'Çizgiler', get: () => lineMaterial.visible, set: (v) => { lineMaterial.visible = v; try { localStorage.setItem('lens.cizgi', v ? '1' : '0'); } catch (e) { /* yok say */ } } });
 groups.register('yardimci', { label: 'Eksenler', get: () => axes.visible, set: (v) => { axes.visible = v; try { localStorage.setItem('lens.eksen', v ? '1' : '0'); } catch (e) { /* yok say */ } } });
 
