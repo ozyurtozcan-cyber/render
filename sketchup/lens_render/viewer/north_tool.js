@@ -207,26 +207,31 @@ export class NorthTool {
       el = this.degEl = document.createElement('div');
       el.style.cssText = 'position:fixed;z-index:30;pointer-events:none;padding:4px 10px;border-radius:999px;'
         + 'font:600 13px/1.2 Inter,"Segoe UI",sans-serif;color:#fff;background:rgba(20,26,43,.82);'
-        + 'box-shadow:0 2px 10px rgba(0,0,0,.3);transform:translate(16px,-130%);transition:background .12s,transform .12s;white-space:nowrap';
+        + 'box-shadow:0 2px 10px rgba(0,0,0,.3);transform-origin:left bottom;transition:background .12s,transform .12s;white-space:nowrap';
       document.body.appendChild(el);
     }
     const txt = Number.isInteger(north) ? `${north}°` : `${north.toFixed(1).replace('.', ',')}°`;
     el.textContent = txt;
-    el.style.left = `${ev.clientX}px`;
-    el.style.top = `${ev.clientY}px`;
     el.style.display = 'block';
     el.style.background = snapped ? '#FF6A3D' : 'rgba(20,26,43,.82)';
+    // Pencereden taşmasın (Testçi 01.12: üst kenara yakın sürüklerken etiket kayboluyordu).
+    const w = el.offsetWidth || 50, h = el.offsetHeight || 24;
+    el.style.left = `${Math.max(8, Math.min(ev.clientX + 16, innerWidth - w - 8))}px`;
+    el.style.top = `${Math.max(8, Math.min(ev.clientY - h - 12, innerHeight - h - 8))}px`;
+    // Eksene oturunca pusula da turuncuya döner (çizimde de görünsün).
+    this.compass.material.color.set(snapped ? 0xFF9A6A : 0xffffff);
     if (snapped && !this.wasSnapped) {
       // Eksene oturduğu an kısa bir büyüme: "tık".
-      el.style.transform = 'translate(16px,-130%) scale(1.18)';
+      el.style.transform = 'scale(1.18)';
       clearTimeout(this.snapTimer);
-      this.snapTimer = setTimeout(() => { el.style.transform = 'translate(16px,-130%)'; }, 140);
+      this.snapTimer = setTimeout(() => { el.style.transform = 'none'; }, 140);
     }
     this.wasSnapped = snapped;
   }
 
   hideDeg() {
     if (this.degEl) this.degEl.style.display = 'none';
+    this.compass.material.color.set(0xffffff);
     this.wasSnapped = false;
   }
 
