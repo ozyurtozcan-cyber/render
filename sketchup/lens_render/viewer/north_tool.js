@@ -123,6 +123,77 @@ export class NorthTool {
     this.onDown = this.onDown.bind(this);
     this.onMove = this.onMove.bind(this);
     this.onKey = this.onKey.bind(this);
+
+    // Rozet ya da pusula görünürken harflerden tutup sürükleyerek kuzeyi döndürme (Özcan 01.12).
+    // Pencere düzeyinde, yakalama evresinde dinlenir: tutulunca kamera gezinmesi o sürükleme boyunca çalışmaz.
+    this.drag = null;
+    this.onGrabDown = this.onGrabDown.bind(this);
+    this.onGrabMove = this.onGrabMove.bind(this);
+    this.onGrabUp = this.onGrabUp.bind(this);
+    window.addEventListener('pointerdown', this.onGrabDown, true);
+    window.addEventListener('pointermove', this.onGrabMove, true);
+    window.addEventListener('pointerup', this.onGrabUp, true);
+    window.addEventListener('pointercancel', this.onGrabUp, true);
+  }
+
+  /** İmlecin altında tutulabilir rozet/pusula varsa merkezi ve tutulan açı (+Y'den saat yönünde, derece). */
+  grabAt(ev) {
+    if (this.placing || ev.target !== this.canvas) return null;
+    const p = this.groundPoint(ev);
+    if (!p) return null;
+    const hit = (c, rIn, rOut) => {
+      const dx = p.x - c.x, dy = p.y - c.y, d = Math.hypot(dx, dy);
+      return d >= rIn && d <= rOut ? { c: c.clone(), a: Math.atan2(dx, dy) / D2R } : null;
+    };
+    // Rozet: tüm daire (K harfi içinde). Pusula: harflerin olduğu dış halka.
+    if (this.badge.visible) { const h = hit(this.badge.position, 0, this.badge.scale.x); if (h) return h; }
+    if (this.compass.visible) { const r = this.compass.scale.x; const h = hit(this.compass.position, r * 0.72, r * 1.02); if (h) return h; }
+    return null;
+  }
+
+  onGrabDown(ev) {
+    if (ev.button !== 0) return;
+    const h = this.grabAt(ev);
+    if (!h) return;
+    ev.stopPropagation(); ev.preventDefault();
+    this.drag = { ...h, north: this.env.currentSolar().north, id: ev.pointerId, was: this.controls.enabled };
+    this.controls.enabled = false;
+    try { this.canvas.setPointerCapture(ev.pointerId); } catch (e) { /* yok say */ }
+    this.canvas.style.cursor = 'grabbing';
+    this.peek();
+  }
+
+  onGrabMove(ev) {
+    if (!this.drag) {
+      // Üzerine gelince el imleci: tutulabileceği belli olsun.
+      if (!this.placing && ev.target === this.canvas && ev.buttons === 0 && (this.badge.visible || this.compass.visible)) {
+        const over = !!this.grabAt(ev);
+        if (over !== !!this.over) { this.over = over; this.canvas.style.cursor = over ? 'grab' : ''; }
+      }
+      return;
+    }
+    if (ev.pointerId !== this.drag.id) return;
+    ev.stopPropagation(); ev.preventDefault();
+    const p = this.groundPoint(ev);
+    if (!p) return;
+    const dx = p.x - this.drag.c.x, dy = p.y - this.drag.c.y;
+    if (Math.hypot(dx, dy) < 1e-3) return;
+    let north = this.drag.north + (Math.atan2(dx, dy) / D2R - this.drag.a);
+    north = ((north % 360) + 360) % 360;
+    north = ev.shiftKey ? Math.round(north / 15) * 15 % 360 : Math.round(north * 10) / 10; // Shift: 15° adım
+    if (north !== this.env.settings.north) this.env.set({ north, preset: '' });
+    this.peek();
+  }
+
+  onGrabUp(ev) {
+    if (!this.drag || ev.pointerId !== this.drag.id) return;
+    ev.stopPropagation();
+    this.controls.enabled = this.drag.was;
+    try { this.canvas.releasePointerCapture(ev.pointerId); } catch (e) { /* yok say */ }
+    this.drag = null;
+    this.over = false;
+    this.canvas.style.cursor = '';
+    this.flash(`Kuzey: yeşil eksenden ${Math.round(this.env.currentSolar().north)}°`, 1800);
   }
 
   onChange(cb) { this.listeners.push(cb); }
