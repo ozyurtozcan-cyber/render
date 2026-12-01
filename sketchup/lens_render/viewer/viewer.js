@@ -902,11 +902,11 @@ panel.onCompass(() => groups.refresh());
 
 // Sağ kenar düğmeleri (Özcan 01.12, 0.4.59): Lens grupları menüsü şimdilik kalktı; açma/kapamalar
 // sağda yalnız ikon. Kaynak yine groups (get/set aynı); ad ipucu olarak sola açılır.
-// Eksen, yön (kuzey rozeti) ve pusula en üstte (Özcan 01.12 19:01).
+// Eksen, yön (kuzey rozeti) ve pusula en üstte; Zemin en altta (Özcan 01.12 19:01, 19:03).
 const RAIL = [['Eksenler', 'eksen'], ['Kuzey rozeti', 'kuzey'], ['Pusula', 'pusula2'], null,
-  ['Zemin', 'zemin'], ['Çizgiler', 'cizgi'], ['Görünüm paneli', 'gpanel'], null,
+  ['Çizgiler', 'cizgi'], ['Görünüm paneli', 'gpanel'], null,
   ['Gölgeler', 'golge'], ['Keskin gölgeler', 'keskin'], ['Güneş tonları', 'gton'], ['Mesafe tonu', 'mesafe'], null,
-  ['Yağmur damlaları', 'yagmur'], ['Kar taneleri', 'kar']];
+  ['Yağmur damlaları', 'yagmur'], ['Kar taneleri', 'kar'], null, ['Zemin', 'zemin']];
 const railBtns = [];
 {
   const box = $('rail'), tip = $('rail-tip');
