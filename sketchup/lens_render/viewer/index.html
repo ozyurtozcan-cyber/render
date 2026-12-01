@@ -94,6 +94,7 @@
     #rail .rb { position: relative; display: grid; place-items: center; width: 40px; height: 40px; flex: none; border: 0; border-radius: 13px;
       background: none; color: var(--mut); opacity: .6; cursor: pointer; padding: 0; }
     #rail .rb:hover { opacity: 1; background: var(--hov); }
+    #rail .rb.tema { opacity: 1; color: var(--fg, #fff); }
     #rail .rb.on { opacity: 1; background: rgba(255,106,61,.16); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
     #rail .rsep { height: 1px; margin: 3px 7px; background: var(--line); flex: none; }
     #rail-tip { position: fixed; z-index: 21; pointer-events: none; background: var(--tipbg); color: var(--tiptx); font-size: 12px; font-weight: 500;
@@ -122,6 +123,16 @@
     .btn, .mini { border: 0; background: var(--chip); color: var(--tx); border-radius: 10px; padding: 5px 10px; font-size: 12px; cursor: pointer; }
     .btn:hover, .mini:hover { background: var(--hov); }
     .btn.on { box-shadow: 0 0 0 2px var(--acc); }
+    .ph b.fit { flex: none; }
+    .ph .grow { flex: 1; }
+    .ph .ib { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; border: 1px solid rgba(255,106,61,.55); background: rgba(255,106,61,.12); color: #FF8A5F; cursor: pointer; padding: 0; }
+    .ph .ib svg.i { width: 17px; height: 17px; }
+    .ph .ib[aria-pressed="true"] { background: rgba(255,106,61,.28); }
+    #info-card { position: fixed; z-index: 9; right: 444px; bottom: 74px; width: 250px; padding: 0 14px 12px; background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--sh); }
+    #info-card .ph { padding: 10px 0 6px; }
+    #info-card .pic.ic { background: rgba(255,106,61,.12); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
+    #info-card.hidden { display: none; }
+    #info-card .btn { margin-top: 10px; }
     .x { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 10px; border: 0; background: none; color: var(--mut); cursor: pointer; padding: 0; }
     .x:hover { background: var(--hov); color: var(--tx); }
     .x svg.i { width: 18px; height: 18px; }
@@ -446,12 +457,8 @@
   <div id="rail-tip"></div>
 
   <section id="mod-ayarlar" class="mod hidden">
-    <div class="ph"><span class="pic"><svg class="i"><use href="#i-ayar"/></svg></span><b>Ayarlar</b><button class="x" data-close title="Kapat"><svg class="i"><use href="#i-x"/></svg></button></div>
+    <div class="ph"><span class="pic"><svg class="i"><use href="#i-ayar"/></svg></span><b class="fit">Ayarlar</b><button id="b-info" class="ib" aria-label="Bilgi" aria-pressed="false"><svg class="i"><use href="#i-bilgi"/></svg></button><span class="grow"></span><button class="x" data-close title="Kapat"><svg class="i"><use href="#i-x"/></svg></button></div>
     <div class="pb">
-      <div class="sec">
-        <h4><svg class="i s"><use href="#i-tema"/></svg>Görünüm teması</h4>
-        <div class="seg two" id="theme"><button data-v="koyu">Koyu</button><button data-v="acik">Açık</button></div>
-      </div>
       <div class="sec">
         <h4><svg class="i s"><use href="#i-ekran"/></svg>Görüntü kalitesi</h4>
         <div class="ctl"><span>Çözünürlük</span><input type="range" id="c-res" min="50" max="200" step="10" value="100"><b id="c-res-v">%100</b></div>
@@ -463,15 +470,12 @@
         <button id="perf-run" class="btn">Hız testi</button>
         <div id="perf-out"></div>
       </div>
-      <div class="sec">
-        <h4><svg class="i s"><use href="#i-kam"/></svg>Kamera ve görünüm</h4>
-        <div id="controls">
-          <label><input type="checkbox" id="c-follow" checked> SketchUp kamerasını izle</label>
-          <label title="Görüntü tüm pencereyi doldurur; SketchUp'ın gördüğü alan ortada tam sığar, ufuk ve kadraj SketchUp ile aynı yerde kalır."><input type="checkbox" id="c-frame" checked> SketchUp ile aynı kadraj</label>
-          <label><input type="checkbox" id="c-shadows" checked> Gölgeler</label>
-          <label><input type="checkbox" id="c-ground" checked> Zemin</label>
-          <div class="btns"><button id="b-fit" class="btn" title="Shift + Z">Tümünü göster</button><button id="b-resync" class="btn">Sahneyi yeniden al</button></div>
-        </div>
+      <!-- Kamera ve görünüm bölümü kalktı (Özcan 01.12): izleme Live logosunda, gölge ve zemin sağ kenarda,
+           kadraj hep SketchUp ile aynı, Tümünü göster Shift + Z, Sahneyi yeniden al Bilgi kartında. Kutular kod için gizli durur. -->
+      <div id="controls" style="display:none">
+        <input type="checkbox" id="c-follow" checked><input type="checkbox" id="c-frame" checked>
+        <input type="checkbox" id="c-shadows" checked><input type="checkbox" id="c-ground" checked>
+        <button id="b-fit" tabindex="-1"></button>
       </div>
       <div class="sec" id="mouse-sec">
         <h4><svg class="i s"><use href="#i-fare"/></svg>Fare<button id="mouse-reset" class="lnk" title="Orta tuş döndürür, Shift + orta ve sağ tuş kaydırır">Varsayılan</button></h4>
@@ -480,15 +484,17 @@
         <div class="mrow"><span>Sağ tuş</span><div class="seg" data-btn="sag"><button data-v="dondur">Döndür</button><button data-v="kaydir">Kaydır</button><button data-v="yok">Yok</button></div></div>
         <div class="hint">Döndür atanan tuşta Shift basılıysa kaydırır. Tekerlek imlece yakınlaştırır, çift orta tık ortalar, Shift + Z tümünü gösterir.</div>
       </div>
-      <div class="sec">
-        <h4><svg class="i s"><use href="#i-bilgi"/></svg>Bilgi</h4>
-        <div class="row">Model <b id="s-model">-</b></div>
-        <div class="row">Tanım / örnek <b id="s-objects">0 / 0</b></div>
-        <div class="row">Üçgen <b id="s-tris">0</b></div>
-        <div class="row">Gecikme <b id="s-latency">-</b></div>
-        <div class="row">Güneş <b id="s-sun">-</b></div>
-      </div>
     </div>
+  </section>
+  <!-- Bilgi kartı: Ayarlar başlığındaki turuncu "i" ile açılır (Özcan 01.12). -->
+  <section id="info-card" class="hidden" role="dialog" aria-label="Bilgi">
+    <div class="ph"><span class="pic ic"><svg class="i"><use href="#i-bilgi"/></svg></span><b>Bilgi</b></div>
+    <div class="row">Model <b id="s-model">-</b></div>
+    <div class="row">Tanım / örnek <b id="s-objects">0 / 0</b></div>
+    <div class="row">Üçgen <b id="s-tris">0</b></div>
+    <div class="row">Gecikme <b id="s-latency">-</b></div>
+    <div class="row">Güneş <b id="s-sun">-</b></div>
+    <button id="b-resync" class="btn">Sahneyi yeniden al</button>
   </section>
 
   <section id="mod-sahne" class="mod hidden">

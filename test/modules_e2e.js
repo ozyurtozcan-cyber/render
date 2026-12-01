@@ -31,11 +31,11 @@ const { chromium } = require('playwright');
     const s = await box('#rail');
     r.paneller[m] = { acik: await visible(), sagAlt: b[2] <= s[0] - 8 && b[3] <= k[1] - 8 && k[2] === 1264 && k[3] === 704 };
   }
-  // Sağ kenar: Lens grupları düğmesi yok; 12 yalnız ikonlu açma/kapama, FPS hapının üstünde.
+  // Sağ kenar: Lens grupları düğmesi yok; en üstte tema tuşu + 12 yalnız ikonlu açma/kapama, FPS hapının üstünde.
   r.sagKenar = await page.evaluate(() => {
     const rail = document.getElementById('rail').getBoundingClientRect(), k = document.getElementById('corner').getBoundingClientRect();
     const bs = [...document.querySelectorAll('#rail .rb')];
-    return { grupDugmesiYok: !document.querySelector('[data-mod="gruplar"]'), oniki: bs.length === 12, yaziYok: bs.every((b) => b.textContent.trim() === ''),
+    return { grupDugmesiYok: !document.querySelector('[data-mod="gruplar"]'), oniki: bs.length === 13, temaEnUstte: bs[0].classList.contains('tema'), kameraBolumuYok: !document.querySelector('#mod-ayarlar #b-fit:not([tabindex])') && getComputedStyle(document.getElementById('controls')).display === 'none', yaziYok: bs.every((b) => b.textContent.trim() === ''),
       sagda: Math.round(rail.right) === 1264, hapUstunde: rail.bottom <= k.top - 4, adlar: bs.every((b) => b.getAttribute('aria-label')) };
   });
   await page.click('#corner button[data-mod="ayarlar"]');
@@ -137,7 +137,13 @@ const { chromium } = require('playwright');
   r.yagmurGizli = await page.evaluate(() => !window.lens.env.rain.visible && window.lens.env.settings.rain === 0.7);
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}_sagkenar.png` });
   await page.click('#corner button[data-mod="ayarlar"]');
-  await page.click('#theme button[data-v="acik"]');
+  await page.click('#b-info');
+  r.bilgiKarti = await page.evaluate(() => { const c = document.getElementById('info-card'), a = document.getElementById('mod-ayarlar');
+    const q = c.getBoundingClientRect(), p = a.getBoundingClientRect();
+    return { acik: !c.classList.contains('hidden'), solda: q.right <= p.left, yenidenAl: !!c.querySelector('#b-resync'), panelBilgiYok: !a.textContent.includes('Tanım / örnek') }; });
+  await page.click('#mod-ayarlar [data-close]');
+  r.bilgiKapanir = await page.evaluate(() => document.getElementById('info-card').classList.contains('hidden'));
+  await page.click('#rail .rb.tema');
   r.temaAcik = await page.evaluate(() => ({ t: document.documentElement.dataset.t, bg: getComputedStyle(document.getElementById('bar')).backgroundColor }));
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}_acik.png` });
   await page.reload();
@@ -153,7 +159,7 @@ const { chromium } = require('playwright');
     Object.values(r.kart).every(Boolean) && Object.values(r.uzerinde).every(Boolean) && r.seritSecim && r.ayrilinca &&
     r.uzunListe.satirYuksekligi >= 22 && r.uzunListe.kayar && r.uzunListe.ustCubuguAsmaz && r.uzunListe.tamSatir &&
     Object.values(r.dugme).every(Boolean) &&
-    r.zeminKapali && r.yardimcilarAcik && r.yagmurGizli &&
+    r.zeminKapali && r.yardimcilarAcik && r.yagmurGizli && Object.values(r.bilgiKarti).every(Boolean) && r.bilgiKapanir &&
     r.izlemeDoner.kapali && r.izlemeDoner.ayniKalir && r.izlemeDoner.dondu && r.izlemeDoner.konum.join() === '12,-4,7';
   console.log(JSON.stringify({ ...r, hatalar: errs, ok }, null, 1));
   await browser.close();

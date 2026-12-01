@@ -655,12 +655,19 @@ $('c-follow').addEventListener('change', (e) => showLive(e.target.checked));
 }
 
 // Koyu / açık tema (varsayılan koyu); tercih tarayıcıda saklanır.
+// Tek tuş (Özcan 01.12): sağ kenar sütununun en üstünde; her basışta sıradaki tema.
+const THEMES = [['koyu', 'Koyu', 'i-tema'], ['acik', 'Açık', 'i-gunes']];
+let themeBtn = null;
 function setTheme(t) {
   document.documentElement.dataset.t = t;
-  for (const b of $('theme').children) b.classList.toggle('on', b.dataset.v === t);
   try { localStorage.setItem('lens.tema', t); } catch (e) { /* yok say */ }
+  if (themeBtn) {
+    const th = THEMES.find((x) => x[0] === t) || THEMES[0];
+    themeBtn.innerHTML = `<svg class="i"><use href="#${th[2]}"/></svg>`;
+    themeBtn.setAttribute('aria-label', `Tema: ${th[1]}`);
+  }
 }
-for (const b of $('theme').children) b.addEventListener('click', () => setTheme(b.dataset.v));
+const nextTheme = () => { const i = THEMES.findIndex((x) => x[0] === document.documentElement.dataset.t); return THEMES[(i + 1) % THEMES.length][0]; };
 setTheme(document.documentElement.dataset.t === 'acik' ? 'acik' : 'koyu');
 
 // Üst çubuk: düğmeye basılan modülün paneli sağ altta açılır; aynı anda bir panel.
@@ -675,6 +682,14 @@ for (const b of document.querySelectorAll('#bar button[data-mod], #corner button
   b.addEventListener('click', () => openModule(b.classList.contains('on') ? '' : b.dataset.mod));
 }
 for (const x of document.querySelectorAll('section.mod [data-close]')) x.addEventListener('click', () => openModule(''));
+// Bilgi kartı: Ayarlar başlığındaki "i"; Ayarlar kapanınca o da kapanır.
+function showInfo(v) {
+  $('info-card').classList.toggle('hidden', !v);
+  $('b-info').setAttribute('aria-pressed', String(v));
+}
+$('b-info').addEventListener('click', () => showInfo($('info-card').classList.contains('hidden')));
+new MutationObserver(() => { if ($('mod-ayarlar').classList.contains('hidden')) showInfo(false); })
+  .observe($('mod-ayarlar'), { attributes: true, attributeFilter: ['class'] });
 try { const m = localStorage.getItem(MOD_KEY); if (m) openModule(m); } catch (e) { /* yok say */ }
 
 // SketchUp kamerasının son hâli (mm / 0,01° yuvarlanmış): yalnız gerçek değişim sayılır.
@@ -914,6 +929,16 @@ const railBtns = [];
 {
   const box = $('rail'), tip = $('rail-tip');
   const item = (label) => { for (const g of groups.groups) for (const it of g.items) if (it.label === label) return it; return null; };
+  const showTip = (b) => { const q = b.getBoundingClientRect(); tip.textContent = b.getAttribute('aria-label'); tip.style.left = `${q.left - 10}px`; tip.style.top = `${q.top + q.height / 2}px`; tip.style.display = 'block'; };
+  // En üstte tema tuşu, sonra ayraç.
+  themeBtn = document.createElement('button');
+  themeBtn.className = 'rb tema';
+  themeBtn.addEventListener('click', () => { setTheme(nextTheme()); showTip(themeBtn); });
+  themeBtn.addEventListener('mouseenter', () => showTip(themeBtn));
+  themeBtn.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
+  box.appendChild(themeBtn);
+  { const sp = document.createElement('div'); sp.className = 'rsep'; box.appendChild(sp); }
+  setTheme(document.documentElement.dataset.t);
   for (const r of RAIL) {
     if (!r) { const sp = document.createElement('div'); sp.className = 'rsep'; box.appendChild(sp); continue; }
     const it = item(r[0]);
