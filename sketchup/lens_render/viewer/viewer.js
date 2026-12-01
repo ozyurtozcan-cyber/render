@@ -5,7 +5,7 @@
 
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
-import { Environment, patchMaterial, cleanSettings, surfaceUniforms } from './environment.js';
+import { Environment, patchMaterial, cleanSettings, surfaceUniforms, TIME_PRESETS } from './environment.js';
 import { initEnvPanel } from './env_panel.js';
 import { NorthTool } from './north_tool.js';
 import { initScenes, initGroups } from './modules.js';
@@ -655,7 +655,7 @@ $('c-follow').addEventListener('change', (e) => showLive(e.target.checked));
 }
 
 // Koyu / açık tema (varsayılan koyu); tercih tarayıcıda saklanır.
-// Tek tuş (Özcan 01.12): sağ kenar sütununun en üstünde; her basışta sıradaki tema.
+// Tek tuş (Özcan 01.12): pencerenin sağ üst köşesinde; her basışta sıradaki tema.
 const THEMES = [['koyu', 'Koyu', 'i-tema'], ['acik', 'Açık', 'i-gunes']];
 let themeBtn = null;
 function setTheme(t) {
@@ -664,7 +664,7 @@ function setTheme(t) {
   if (themeBtn) {
     const th = THEMES.find((x) => x[0] === t) || THEMES[0];
     themeBtn.innerHTML = `<svg class="i"><use href="#${th[2]}"/></svg>`;
-    themeBtn.setAttribute('aria-label', `Tema: ${th[1]}`);
+    themeBtn.setAttribute('aria-label', th[1]); // ipucunda yalnız "Koyu" / "Açık" (Özcan: "Tema : olmasın")
   }
 }
 const nextTheme = () => { const i = THEMES.findIndex((x) => x[0] === document.documentElement.dataset.t); return THEMES[(i + 1) % THEMES.length][0]; };
@@ -675,21 +675,27 @@ const MOD_KEY = 'lens.modul';
 function openModule(name) {
   if (name === 'sahne' || name === 'gruplar') name = ''; // sahneler sol altta; Lens grupları yerine sağ kenar düğmeleri (0.4.59)
   for (const sec of document.querySelectorAll('section.mod')) sec.classList.toggle('hidden', sec.id !== `mod-${name}`);
-  for (const b of document.querySelectorAll('#bar button[data-mod], #corner button[data-mod]')) b.classList.toggle('on', b.dataset.mod === name);
+  for (const b of document.querySelectorAll('#bar button[data-mod], #corner button[data-mod], #rail button[data-mod]')) b.classList.toggle('on', b.dataset.mod === name);
   try { localStorage.setItem(MOD_KEY, name || ''); } catch (e) { /* tarayıcı belleği kapalı olabilir */ }
 }
 for (const b of document.querySelectorAll('#bar button[data-mod], #corner button[data-mod]')) {
   b.addEventListener('click', () => openModule(b.classList.contains('on') ? '' : b.dataset.mod));
 }
 for (const x of document.querySelectorAll('section.mod [data-close]')) x.addEventListener('click', () => openModule(''));
-// Bilgi kartı: Ayarlar başlığındaki "i"; Ayarlar kapanınca o da kapanır.
+// Bilgi kartı: sağ alttaki hapta, durum ışığının solundaki "i" (Özcan 01.12 23:35).
+// Bir panel açıksa kart onun soluna kayar.
 function showInfo(v) {
   $('info-card').classList.toggle('hidden', !v);
   $('b-info').setAttribute('aria-pressed', String(v));
 }
 $('b-info').addEventListener('click', () => showInfo($('info-card').classList.contains('hidden')));
-new MutationObserver(() => { if ($('mod-ayarlar').classList.contains('hidden')) showInfo(false); })
-  .observe($('mod-ayarlar'), { attributes: true, attributeFilter: ['class'] });
+{
+  const mods = [...document.querySelectorAll('section.mod')];
+  const sync = () => document.body.classList.toggle('mod-acik', mods.some((m) => !m.classList.contains('hidden')));
+  const mo = new MutationObserver(sync);
+  for (const m of mods) mo.observe(m, { attributes: true, attributeFilter: ['class'] });
+  sync();
+}
 try { const m = localStorage.getItem(MOD_KEY); if (m) openModule(m); } catch (e) { /* yok say */ }
 
 // SketchUp kamerasının son hâli (mm / 0,01° yuvarlanmış): yalnız gerçek değişim sayılır.
@@ -921,26 +927,58 @@ panel.onCompass(() => groups.refresh());
 // Sağ kenar düğmeleri (Özcan 01.12, 0.4.59): Lens grupları menüsü şimdilik kalktı; açma/kapamalar
 // sağda yalnız ikon. Kaynak yine groups (get/set aynı); ad ipucu olarak sola açılır.
 // Eksen, yön (kuzey rozeti) ve pusula en üstte; Zemin en altta (Özcan 01.12 19:01, 19:03).
-const RAIL = [['Eksenler', 'eksen'], ['Kuzey rozeti', 'kuzey'], ['Pusula', 'pusula2'], null,
+// Ayarlar dağıldı (Özcan 01.12 23:37): Görüntü kalitesi Pusula'nın altında, Fare en altta; ikisi panel açar.
+// En üstte kol saati: Sabah / Öğle / Akşam / Gece seçimlerini açar (Özcan 23:47).
+const RAIL = [['Zaman', 'r-saat', 'saat'], null, ['Eksenler', 'eksen'], ['Kuzey rozeti', 'kuzey'], ['Pusula', 'pusula2'], ['Görüntü kalitesi', 'ekran', 'goruntu'], null,
   ['Çizgiler', 'cizgi'], ['Görünüm paneli', 'gpanel'], null,
   ['Gölgeler', 'golge'], ['Keskin gölgeler', 'keskin'], ['Güneş tonları', 'gton'], ['Mesafe tonu', 'mesafe'], null,
-  ['Yağmur damlaları', 'yagmur'], ['Kar taneleri', 'kar'], null, ['Zemin', 'zemin']];
+  ['Yağmur damlaları', 'yagmur'], ['Kar taneleri', 'kar'], null, ['Zemin', 'zemin'], null, ['Fare', 'fare', 'fare']];
 const railBtns = [];
 {
   const box = $('rail'), tip = $('rail-tip');
   const item = (label) => { for (const g of groups.groups) for (const it of g.items) if (it.label === label) return it; return null; };
   const showTip = (b) => { const q = b.getBoundingClientRect(); tip.textContent = b.getAttribute('aria-label'); tip.style.left = `${q.left - 10}px`; tip.style.top = `${q.top + q.height / 2}px`; tip.style.display = 'block'; };
-  // En üstte tema tuşu, sonra ayraç.
-  themeBtn = document.createElement('button');
-  themeBtn.className = 'rb tema';
+  // Tema tuşu pencerenin sağ üst köşesinde, tek başına (Özcan 01.12 23:35 "Tema burda olsun").
+  themeBtn = $('b-tema');
   themeBtn.addEventListener('click', () => { setTheme(nextTheme()); showTip(themeBtn); });
   themeBtn.addEventListener('mouseenter', () => showTip(themeBtn));
   themeBtn.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
-  box.appendChild(themeBtn);
-  { const sp = document.createElement('div'); sp.className = 'rsep'; box.appendChild(sp); }
   setTheme(document.documentElement.dataset.t);
   for (const r of RAIL) {
     if (!r) { const sp = document.createElement('div'); sp.className = 'rsep'; box.appendChild(sp); continue; }
+    if (r[2] === 'saat') { // kol saati: yanında dört zaman düğmesi
+      const b = document.createElement('button');
+      b.className = 'rb saat'; b.setAttribute('aria-label', r[0]);
+      b.innerHTML = `<svg class="i"><use href="#i-${r[1]}"/></svg>`;
+      const pop = $('saat-pop');
+      const mark = () => { for (const x of pop.children) x.classList.toggle('on', x.dataset.v === env.settings.zaman); };
+      for (const [k, v] of Object.entries(TIME_PRESETS)) {
+        const x = document.createElement('button'); x.dataset.v = k; x.textContent = v.label;
+        x.addEventListener('click', () => { env.applyTime(k); mark(); });
+        pop.appendChild(x);
+      }
+      const show = (on) => {
+        pop.classList.toggle('hidden', !on); b.classList.toggle('on', on);
+        if (on) { const q = b.getBoundingClientRect(); pop.style.right = `${innerWidth - q.left + 8}px`; pop.style.top = `${q.top + q.height / 2}px`; mark(); tip.style.display = 'none'; }
+      };
+      b.addEventListener('click', () => show(pop.classList.contains('hidden')));
+      b.addEventListener('mouseenter', () => { if (pop.classList.contains('hidden')) showTip(b); });
+      b.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
+      canvas.addEventListener('pointerdown', () => show(false));
+      env.onChange(() => { if (!pop.classList.contains('hidden')) mark(); });
+      box.appendChild(b);
+      continue;
+    }
+    if (r[2]) { // panel açan düğme
+      const b = document.createElement('button');
+      b.className = 'rb pm'; b.dataset.mod = r[2]; b.setAttribute('aria-label', r[0]);
+      b.innerHTML = `<svg class="i"><use href="#i-${r[1]}"/></svg>`;
+      b.addEventListener('click', () => openModule(b.classList.contains('on') ? '' : r[2]));
+      b.addEventListener('mouseenter', () => showTip(b));
+      b.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
+      box.appendChild(b);
+      continue;
+    }
     const it = item(r[0]);
     if (!it) continue;
     const b = document.createElement('button');
@@ -955,6 +993,7 @@ const railBtns = [];
 }
 function railRefresh() { for (const [b, it] of railBtns) { const on = !!it.get(); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); } }
 { const r0 = groups.refresh; groups.refresh = () => { r0(); railRefresh(); }; }
+try { const m = localStorage.getItem(MOD_KEY); if (m) openModule(m); } catch (e) { /* yok say */ } // sağ kenar panel düğmeleri de işaretlensin
 railRefresh();
 // Ortam ayarı SketchUp'a gönderilir; Lens onu bellekte tutar ve model kaydedilirken
 // .skp'ye yazar (Geri Al listesine adım eklemez).

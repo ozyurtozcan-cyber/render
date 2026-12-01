@@ -24,7 +24,7 @@ const { chromium } = require('playwright');
   // Her modül sağ altta açılır, öbürleri kapanır.
   r.paneller = {};
   // Paneller sağ kenar düğme sütununun soluna açılır (0.4.59).
-  for (const m of ['ortam', 'ayarlar']) {
+  for (const m of ['ortam', 'goruntu', 'fare']) {
     await page.click(`button[data-mod="${m}"]`);
     const b = await box(`#mod-${m}`);
     const k = await box('#corner');
@@ -34,11 +34,11 @@ const { chromium } = require('playwright');
   // Sağ kenar: Lens grupları düğmesi yok; en üstte tema tuşu + 12 yalnız ikonlu açma/kapama, FPS hapının üstünde.
   r.sagKenar = await page.evaluate(() => {
     const rail = document.getElementById('rail').getBoundingClientRect(), k = document.getElementById('corner').getBoundingClientRect();
-    const bs = [...document.querySelectorAll('#rail .rb')];
-    return { grupDugmesiYok: !document.querySelector('[data-mod="gruplar"]'), oniki: bs.length === 13, temaEnUstte: bs[0].classList.contains('tema'), kameraBolumuYok: !document.querySelector('#mod-ayarlar #b-fit:not([tabindex])') && getComputedStyle(document.getElementById('controls')).display === 'none', yaziYok: bs.every((b) => b.textContent.trim() === ''),
+    const bs = [...document.querySelectorAll('#rail .rb:not(.pm):not(.saat)')], pm = [...document.querySelectorAll('#rail .rb.pm')].map((b) => b.dataset.mod);
+    return { grupDugmesiYok: !document.querySelector('[data-mod="gruplar"]'), ayarDisliYok: !document.querySelector('[data-mod="ayarlar"]'), panelDugmeleri: pm.join() === 'goruntu,fare', oniki: bs.length === 12, temaSagUstte: (() => { const t = document.getElementById('b-tema').getBoundingClientRect(); return Math.round(t.right) === 1264 && Math.round(t.top) === 16 && ['Koyu', 'Açık'].includes(document.getElementById('b-tema').getAttribute('aria-label')); })(), kameraBolumuYok: !document.querySelector('#mod-ayarlar #b-fit:not([tabindex])') && getComputedStyle(document.getElementById('controls')).display === 'none', yaziYok: bs.every((b) => b.textContent.trim() === ''),
       sagda: Math.round(rail.right) === 1264, hapUstunde: rail.bottom <= k.top - 4, adlar: bs.every((b) => b.getAttribute('aria-label')) };
   });
-  await page.click('#corner button[data-mod="ayarlar"]');
+  await page.click('#rail button[data-mod="fare"]');
   r.ikinciBasinKapanir = (await visible()).length === 0;
   // Sol alt: Sahne düğmesi çubukta değil; sağda panel açılmaz. Üstten aşağı görünüm paneli,
   // etkin sahne kartı, ad listesi, Sahne düğmesi. Alttaki "Sahne ekle" yok; yerine panelde yeşil +.
@@ -136,14 +136,26 @@ const { chromium } = require('playwright');
   await page.click(rb('Yağmur damlaları'));
   r.yagmurGizli = await page.evaluate(() => !window.lens.env.rain.visible && window.lens.env.settings.rain === 0.7);
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}_sagkenar.png` });
-  await page.click('#corner button[data-mod="ayarlar"]');
+  await page.click('#rail .rb.saat');
+  await page.click('#saat-pop button[data-v="aksam"]');
+  r.kolSaati = await page.evaluate(() => { const p = document.getElementById('saat-pop'), q = p.getBoundingClientRect(), k = document.getElementById('rail').getBoundingClientRect();
+    return { ustte: document.querySelector('#rail .rb').classList.contains('saat'), dort: [...p.children].map((b) => b.textContent).join() === 'Sabah,Öğle,Akşam,Gece',
+      solda: q.right <= k.left, aksam: window.lens.env.settings.zaman === 'aksam' && p.querySelector('.on')?.dataset.v === 'aksam' }; });
+  await page.click('#rail .rb.saat');
+  r.kolSaati.kapanir = await page.evaluate(() => document.getElementById('saat-pop').classList.contains('hidden'));
+  await page.click('#rail button[data-mod="goruntu"]');
   await page.click('#b-info');
-  r.bilgiKarti = await page.evaluate(() => { const c = document.getElementById('info-card'), a = document.getElementById('mod-ayarlar');
+  r.bilgiKarti = await page.evaluate(() => { const c = document.getElementById('info-card'), a = document.getElementById('mod-goruntu');
     const q = c.getBoundingClientRect(), p = a.getBoundingClientRect();
     return { acik: !c.classList.contains('hidden'), solda: q.right <= p.left, yenidenAl: !!c.querySelector('#b-resync'), panelBilgiYok: !a.textContent.includes('Tanım / örnek') }; });
-  await page.click('#mod-ayarlar [data-close]');
-  r.bilgiKapanir = await page.evaluate(() => document.getElementById('info-card').classList.contains('hidden'));
-  await page.click('#rail .rb.tema');
+  r.bilgiDugmesi = await page.evaluate(() => { const i = document.getElementById('b-info'), d = document.querySelector('#status i');
+    return !!i.closest('#corner') && i.getBoundingClientRect().right <= d.getBoundingClientRect().left; });
+  await page.click('#mod-goruntu [data-close]');
+  r.bilgiSagda = await page.evaluate(() => { const q = document.getElementById('info-card').getBoundingClientRect(), k = document.getElementById('rail').getBoundingClientRect();
+    return !document.getElementById('info-card').classList.contains('hidden') && q.right <= k.left && q.right > k.left - 30; });
+  await page.click('#b-info');
+  r.bilgiKapanir = await page.evaluate(() => document.getElementById('info-card').classList.contains('hidden')) && r.bilgiDugmesi && r.bilgiSagda;
+  await page.click('#b-tema');
   r.temaAcik = await page.evaluate(() => ({ t: document.documentElement.dataset.t, bg: getComputedStyle(document.getElementById('bar')).backgroundColor }));
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}_acik.png` });
   await page.reload();
@@ -159,7 +171,7 @@ const { chromium } = require('playwright');
     Object.values(r.kart).every(Boolean) && Object.values(r.uzerinde).every(Boolean) && r.seritSecim && r.ayrilinca &&
     r.uzunListe.satirYuksekligi >= 22 && r.uzunListe.kayar && r.uzunListe.ustCubuguAsmaz && r.uzunListe.tamSatir &&
     Object.values(r.dugme).every(Boolean) &&
-    r.zeminKapali && r.yardimcilarAcik && r.yagmurGizli && Object.values(r.bilgiKarti).every(Boolean) && r.bilgiKapanir &&
+    r.zeminKapali && r.yardimcilarAcik && r.yagmurGizli && Object.values(r.bilgiKarti).every(Boolean) && Object.values(r.kolSaati).every(Boolean) && r.bilgiKapanir &&
     r.izlemeDoner.kapali && r.izlemeDoner.ayniKalir && r.izlemeDoner.dondu && r.izlemeDoner.konum.join() === '12,-4,7';
   console.log(JSON.stringify({ ...r, hatalar: errs, ok }, null, 1));
   await browser.close();

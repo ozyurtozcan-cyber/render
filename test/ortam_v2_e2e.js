@@ -19,12 +19,12 @@ const { chromium } = require('playwright');
   r.kaydirmaYok = await page.evaluate(() => { const b = document.getElementById('env-body'); return b.scrollHeight <= b.clientHeight + 1; });
 
   // Kartlar: zaman ve hava bağımsız birleşir.
-  await page.click('#p-zaman button[data-zaman="aksam"]');
+  await page.evaluate(() => window.lens.env.applyTime('aksam')); // Zaman Ortam'dan kalktı (kol saati)
   await page.click('#p-hava button[data-hava="kar"]');
   let s = await S();
   r.kartlar = { zaman: s.zaman, hava: s.hava, kar: s.snow, birikme: s.snowCover, saatAksam: s.hour > 16 && s.hour < 21,
     secili: await page.evaluate(() => [...document.querySelectorAll('.pc.on')].map((b) => b.dataset.zaman || b.dataset.hava)) };
-  await page.click('#p-zaman button[data-zaman="ogle"]');
+  await page.evaluate(() => window.lens.env.applyTime('ogle')); // Zaman Ortam'dan kalktı (kol saati)
   s = await S();
   r.zamanDegisinceHavaKalir = s.hava === 'kar' && s.zaman === 'ogle';
 
@@ -85,7 +85,6 @@ const { chromium } = require('playwright');
     if (process.env.SHOT && !r.surukleGoruntu) { r.surukleGoruntu = true; await page.screenshot({ path: `${process.env.SHOT}_surukle.png` }); }
     await page.mouse.up();
   };
-  await drag('#p-zaman button[data-zaman="gece"]', '#p-zaman button[data-zaman="sabah"]', -20, 0);
   await drag('#pane-gunes .card[data-id="kuzey"] .nb .t', '#pane-gunes .card[data-id="gun"]', 0, -40);
   const order = () => page.evaluate(() => ({ zaman: [...document.querySelectorAll('#p-zaman .pc')].map((b) => b.dataset.id), gunes: [...document.querySelectorAll('#pane-gunes > .card')].map((c) => c.dataset.id) }));
   r.siraSonra = await order();
@@ -99,7 +98,7 @@ const { chromium } = require('playwright');
   await page.click('#bar button[data-mod="ortam"]', { button: 'right' });
   r.miniAcik = await page.evaluate(() => !document.getElementById('mini').classList.contains('hidden') && document.getElementById('mod-ortam').classList.contains('hidden'));
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}_mini.png` });
-  await page.click('#m-zaman button[data-zaman="gece"]');
+  await page.evaluate(() => window.lens.env.applyTime('gece')); // Zaman Ortam'dan kalktı (kol saati)
   r.miniGece = (await S()).zaman;
   await page.keyboard.press('Escape');
   r.miniKapandi = await page.evaluate(() => document.getElementById('mini').classList.contains('hidden'));
@@ -120,7 +119,7 @@ const { chromium } = require('playwright');
   r.eskiKayit = await page.evaluate(async () => (await import('./environment.js')).cleanSettings({ v: 1, sky: 'fiziksel' }).sky);
   r.siraHafizasi = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('lens.sira.')));
   if (process.env.SHOT) {
-    await page.click('#p-zaman button[data-zaman="ogle"]');
+    await page.evaluate(() => window.lens.env.applyTime('ogle')); // Zaman Ortam'dan kalktı (kol saati)
     await page.click('#p-hava button[data-hava="acik"]');
     await page.waitForTimeout(800);
     await page.screenshot({ path: `${process.env.SHOT}_koyu.png` });

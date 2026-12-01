@@ -180,9 +180,9 @@ const port = process.env.LENS_PORT || 8765;
   const shots = [];
   for (const key of ['ogle', 'sabah', 'aksam', 'gece', 'bulutlu', 'yagmur', 'kar', 'sis']) {
     const zaman = ['ogle', 'sabah', 'aksam', 'gece'].includes(key);
-    if (!zaman) await page.click('#p-zaman button[data-zaman="ogle"]');
+    if (!zaman) await page.evaluate(() => window.lens.env.applyTime('ogle')); // Zaman Ortam'dan kalktı (kol saati)
     else await page.click('#p-hava button[data-hava="acik"]');
-    await page.click(zaman ? `#p-zaman button[data-zaman="${key}"]` : `#p-hava button[data-hava="${key}"]`);
+    if (zaman) await page.evaluate((k) => window.lens.env.applyTime(k), key); else await page.click(`#p-hava button[data-hava="${key}"]`);
     await page.waitForTimeout(1600);
     const file = path.join(out, `${key}.png`);
     await page.screenshot({ path: file });

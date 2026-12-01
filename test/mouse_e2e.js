@@ -128,7 +128,7 @@ const { chromium } = require('playwright');
   for (const id of ['ust', 'on', 'sag', 'arka', 'sol']) { await page.click(`#vpad .vp-b[data-id="${id}"]`); r.panel[id] = (await dirNow()).map((v) => +v.toFixed(2)); }
   await page.evaluate(() => window.lens.fitView());
   // Ayarlar > Fare: sol tuşa Döndür, sağ tuşa Yok ata; yeniden yüklenince hatırlanır.
-  await page.evaluate(() => window.lens.openModule('ayarlar'));
+  await page.evaluate(() => window.lens.openModule('fare'));
   await page.click('#mouse-sec .seg[data-btn="sol"] button[data-v="dondur"]');
   await page.click('#mouse-sec .seg[data-btn="sag"] button[data-v="yok"]');
   await page.evaluate(() => window.lens.openModule(''));
@@ -136,7 +136,7 @@ const { chromium } = require('playwright');
   await page.waitForFunction(() => window.lens && window.lens.defs.size >= 5, null, { timeout: 20000 });
   await page.waitForTimeout(400);
   r.atama = { hafiza: await page.evaluate(() => window.lens.nav.mouse), solDondur: await drag('left', false), sagYok: await drag('right', false) };
-  await page.evaluate(() => window.lens.openModule('ayarlar'));
+  await page.evaluate(() => window.lens.openModule('fare'));
   await page.click('#mouse-reset');
   r.atama.sifir = await page.evaluate(() => ({ ...window.lens.nav.mouse, secili: [...document.querySelectorAll('#mouse-sec .seg button.on')].map((b) => b.dataset.v) }));
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}_fare.png` });

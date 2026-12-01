@@ -94,7 +94,13 @@
     #rail .rb { position: relative; display: grid; place-items: center; width: 40px; height: 40px; flex: none; border: 0; border-radius: 13px;
       background: none; color: var(--mut); opacity: .6; cursor: pointer; padding: 0; }
     #rail .rb:hover { opacity: 1; background: var(--hov); }
-    #rail .rb.tema { opacity: 1; color: var(--fg, #fff); }
+    #saat-pop { position: fixed; z-index: 11; display: flex; gap: 2px; padding: 4px; transform: translateY(-50%); background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--sh); }
+    #saat-pop.hidden { display: none; }
+    #saat-pop button { padding: 7px 12px; white-space: nowrap; }
+    #b-tema { position: fixed; z-index: 10; top: 16px; right: 16px; display: grid; place-items: center; width: 50px; height: 50px; padding: 0; border-radius: 16px; cursor: pointer;
+      color: var(--tx); background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); box-shadow: var(--sh); }
+    #b-tema svg.i { width: 22px; height: 22px; }
+    #b-tema:hover { background: var(--fld, var(--bg)); }
     #rail .rb.on { opacity: 1; background: rgba(255,106,61,.16); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
     #rail .rsep { height: 1px; margin: 3px 7px; background: var(--line); flex: none; }
     #rail-tip { position: fixed; z-index: 21; pointer-events: none; background: var(--tipbg); color: var(--tiptx); font-size: 12px; font-weight: 500;
@@ -123,15 +129,14 @@
     .btn, .mini { border: 0; background: var(--chip); color: var(--tx); border-radius: 10px; padding: 5px 10px; font-size: 12px; cursor: pointer; }
     .btn:hover, .mini:hover { background: var(--hov); }
     .btn.on { box-shadow: 0 0 0 2px var(--acc); }
-    .ph b.fit { flex: none; }
-    .ph .grow { flex: 1; }
-    .ph .ib { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; border: 1px solid rgba(255,106,61,.55); background: rgba(255,106,61,.12); color: #FF8A5F; cursor: pointer; padding: 0; }
-    .ph .ib svg.i { width: 17px; height: 17px; }
-    .ph .ib[aria-pressed="true"] { background: rgba(255,106,61,.28); }
-    #info-card { position: fixed; z-index: 9; right: 444px; bottom: 74px; width: 250px; padding: 0 14px 12px; background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--sh); }
+    #corner .ib { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; border: 1px solid rgba(255,106,61,.55); background: rgba(255,106,61,.12); color: #FF8A5F; cursor: pointer; padding: 0; margin-left: -6px; flex: none; }
+    #corner .ib svg.i { width: 17px; height: 17px; }
+    #corner .ib[aria-pressed="true"] { background: rgba(255,106,61,.28); }
+    #info-card { position: fixed; z-index: 9; right: 76px; bottom: 74px; width: 250px; padding: 0 14px 12px; background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--sh); }
     #info-card .ph { padding: 10px 0 6px; }
     #info-card .pic.ic { background: rgba(255,106,61,.12); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
     #info-card.hidden { display: none; }
+    body.mod-acik #info-card { right: 444px; }
     #info-card .btn { margin-top: 10px; }
     .x { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 10px; border: 0; background: none; color: var(--mut); cursor: pointer; padding: 0; }
     .x:hover { background: var(--hov); color: var(--tx); }
@@ -204,6 +209,8 @@
     .mrow .seg { margin: 0; }
     .sec h4 .lnk { margin-left: auto; border: 0; background: none; color: var(--mut); font: inherit; font-size: 11.5px; font-weight: 500; cursor: pointer; padding: 0; }
     .sec h4 .lnk:hover { color: var(--acc); }
+    .ph .lnk { border: 0; background: none; color: var(--mut); font: inherit; font-size: 11.5px; font-weight: 500; cursor: pointer; padding: 0 4px; }
+    .ph .lnk:hover { color: var(--acc); }
     .sec .hint { font-size: 11px; color: var(--mut); margin: 6px 0 4px; line-height: 1.35; }
     #controls .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0 4px; }
 
@@ -405,6 +412,7 @@
     <symbol id="i-fare" viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="6"/><path d="M12 3v6M6 10h12"/></symbol>
     <!-- Sağ kenar açma/kapama düğmeleri (Özcan seçimi 01.12, arayuz_tasarim/sag_kenar/secim.md) -->
     <symbol id="i-r-zemin" viewBox="0 0 24 24"><path d="M2.5 17L7 10h14.5L17 17z" fill="currentColor"/></symbol>
+    <symbol id="i-r-saat" viewBox="0 0 24 24"><path d="M9 6.6 9.6 2.8h4.8l.6 3.8M9 17.4l.6 3.8h4.8l.6-3.8"/><circle cx="12" cy="12" r="5.6"/><path d="M12 9.3V12l1.9 1.3"/></symbol>
     <symbol id="i-r-eksen" viewBox="0 0 24 24"><g stroke-width="1.9"><path d="M9 15V4" stroke="#4C8DFF"/><path d="M9 15l10 4" stroke="#E5484D"/><path d="M9 15l-6 4" stroke="#3ECF8E"/><circle cx="9" cy="15" r="1.5" fill="currentColor" stroke="none"/></g></symbol>
     <symbol id="i-r-cizgi" viewBox="0 0 24 24"><path d="M4 20L20 4"/><path d="M4 13l7-7M11 20l7-7"/></symbol>
     <symbol id="i-r-gpanel" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="5" height="5" rx="1"/><rect x="9.5" y="3.5" width="5" height="5" rx="1"/><rect x="15.5" y="3.5" width="5" height="5" rx="1"/><rect x="3.5" y="9.5" width="5" height="5" rx="1"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><rect x="15.5" y="9.5" width="5" height="5" rx="1"/><rect x="3.5" y="15.5" width="5" height="5" rx="1"/><rect x="9.5" y="15.5" width="5" height="5" rx="1"/><rect x="15.5" y="15.5" width="5" height="5" rx="1"/></symbol>
@@ -448,19 +456,21 @@
   </header>
 
   <div id="corner">
+    <button id="b-info" class="ib" aria-label="Bilgi" aria-pressed="false"><svg class="i"><use href="#i-bilgi"/></svg></button>
     <span id="status"><i></i><span id="status-text">Bağlanıyor…</span><b id="s-fps">-</b></span>
-    <button class="tb ib" data-mod="ayarlar" data-tip="Ayarlar" aria-label="Ayarlar"><svg class="i"><use href="#i-ayar"/></svg></button>
   </div>
 
   <!-- Sağ kenar: Lens grupları yerine yalnız ikonlu açma/kapama düğmeleri (viewer.js doldurur). -->
+  <button id="b-tema" class="rb tema" aria-label="Tema"></button>
   <div id="rail" role="toolbar" aria-label="Görünüm düğmeleri"></div>
+  <div id="saat-pop" class="seg hidden" role="group" aria-label="Zaman"></div>
   <div id="rail-tip"></div>
 
-  <section id="mod-ayarlar" class="mod hidden">
-    <div class="ph"><span class="pic"><svg class="i"><use href="#i-ayar"/></svg></span><b class="fit">Ayarlar</b><button id="b-info" class="ib" aria-label="Bilgi" aria-pressed="false"><svg class="i"><use href="#i-bilgi"/></svg></button><span class="grow"></span><button class="x" data-close title="Kapat"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <!-- Ayarlar dağıldı (Özcan 01.12 23:37): Görüntü kalitesi ve Fare sağ kenardaki kendi düğmelerinden açılır. -->
+  <section id="mod-goruntu" class="mod hidden">
+    <div class="ph"><span class="pic"><svg class="i"><use href="#i-ekran"/></svg></span><b>Görüntü kalitesi</b><button class="x" data-close title="Kapat"><svg class="i"><use href="#i-x"/></svg></button></div>
     <div class="pb">
       <div class="sec">
-        <h4><svg class="i s"><use href="#i-ekran"/></svg>Görüntü kalitesi</h4>
         <div class="ctl"><span>Çözünürlük</span><input type="range" id="c-res" min="50" max="200" step="10" value="100"><b id="c-res-v">%100</b></div>
         <label class="chk"><input type="checkbox" id="c-res-auto"> FPS düşünce otomatik azalt</label>
         <label class="chk"><input type="checkbox" id="c-fast" checked> Hızlı çizim</label>
@@ -470,15 +480,12 @@
         <button id="perf-run" class="btn">Hız testi</button>
         <div id="perf-out"></div>
       </div>
-      <!-- Kamera ve görünüm bölümü kalktı (Özcan 01.12): izleme Live logosunda, gölge ve zemin sağ kenarda,
-           kadraj hep SketchUp ile aynı, Tümünü göster Shift + Z, Sahneyi yeniden al Bilgi kartında. Kutular kod için gizli durur. -->
-      <div id="controls" style="display:none">
-        <input type="checkbox" id="c-follow" checked><input type="checkbox" id="c-frame" checked>
-        <input type="checkbox" id="c-shadows" checked><input type="checkbox" id="c-ground" checked>
-        <button id="b-fit" tabindex="-1"></button>
-      </div>
+    </div>
+  </section>
+  <section id="mod-fare" class="mod hidden">
+    <div class="ph"><span class="pic"><svg class="i"><use href="#i-fare"/></svg></span><b>Fare</b><button id="mouse-reset" class="lnk" title="Orta tuş döndürür, Shift + orta ve sağ tuş kaydırır">Varsayılan</button><button class="x" data-close title="Kapat"><svg class="i"><use href="#i-x"/></svg></button></div>
+    <div class="pb">
       <div class="sec" id="mouse-sec">
-        <h4><svg class="i s"><use href="#i-fare"/></svg>Fare<button id="mouse-reset" class="lnk" title="Orta tuş döndürür, Shift + orta ve sağ tuş kaydırır">Varsayılan</button></h4>
         <div class="mrow"><span>Sol tuş</span><div class="seg" data-btn="sol"><button data-v="dondur">Döndür</button><button data-v="kaydir">Kaydır</button><button data-v="yok">Yok</button></div></div>
         <div class="mrow"><span>Orta tuş</span><div class="seg" data-btn="orta"><button data-v="dondur">Döndür</button><button data-v="kaydir">Kaydır</button><button data-v="yok">Yok</button></div></div>
         <div class="mrow"><span>Sağ tuş</span><div class="seg" data-btn="sag"><button data-v="dondur">Döndür</button><button data-v="kaydir">Kaydır</button><button data-v="yok">Yok</button></div></div>
@@ -486,7 +493,15 @@
       </div>
     </div>
   </section>
-  <!-- Bilgi kartı: Ayarlar başlığındaki turuncu "i" ile açılır (Özcan 01.12). -->
+  <!-- Kamera ve görünüm bölümü kalktı (Özcan 01.12): izleme Live logosunda, gölge ve zemin sağ kenarda,
+           kadraj hep SketchUp ile aynı, Tümünü göster Shift + Z, Sahneyi yeniden al Bilgi kartında. Kutular kod için gizli durur. -->
+      <div id="controls" style="display:none">
+        <input type="checkbox" id="c-follow" checked><input type="checkbox" id="c-frame" checked>
+        <input type="checkbox" id="c-shadows" checked><input type="checkbox" id="c-ground" checked>
+        <button id="b-fit" tabindex="-1"></button>
+      </div>
+
+  <!-- Bilgi kartı: sağ alttaki hapta, durum ışığının solundaki turuncu "i" ile açılır (Özcan 01.12). -->
   <section id="info-card" class="hidden" role="dialog" aria-label="Bilgi">
     <div class="ph"><span class="pic ic"><svg class="i"><use href="#i-bilgi"/></svg></span><b>Bilgi</b></div>
     <div class="row">Model <b id="s-model">-</b></div>
@@ -515,8 +530,8 @@
   <section id="mod-ortam" class="mod hidden">
     <div class="ph"><span class="pic"><svg class="i"><use href="#i-ortam"/></svg></span><b>Ortam</b><button id="env-reset" class="btn" title="Tüm ortam ayarlarını, görünümü ve kart sırasını ilk hâline getirir.">Varsayılan</button><button class="x" data-close title="Kapat"><svg class="i"><use href="#i-x"/></svg></button></div>
     <div id="env-body" class="pb">
-      <div class="lbl">Zaman</div>
-      <div class="pcs z" id="p-zaman"></div>
+      <!-- Zaman Ortam'dan kalktı; sağ kenardaki kol saatinde (Özcan 01.12 23:50). Kartlar kod için gizli durur. -->
+      <div class="pcs z" id="p-zaman" style="display:none"></div>
       <div class="lbl">Hava</div>
       <div class="pcs h" id="p-hava"></div>
       <div class="tabs" id="env-tabs" role="tablist">
@@ -577,7 +592,7 @@
 
   <!-- Modül düğmesine sağ tık: mini ayar -->
   <div id="mini" class="mini-pop hidden">
-    <div class="pcs z" id="m-zaman"></div>
+    <div class="pcs z" id="m-zaman" style="display:none"></div>
     <div id="m-strip"></div>
   </div>
 
