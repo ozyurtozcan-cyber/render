@@ -9,6 +9,8 @@ import * as THREE from 'three';
 
 const D2R = Math.PI / 180;
 
+const SNAP_DEG = 3; // eksene bu kadar yaklaşınca yapışır
+
 function compassTexture() {
   const s = 1024;
   const c = document.createElement('canvas');
@@ -161,6 +163,8 @@ export class NorthTool {
     this.controls.enabled = false;
     try { this.canvas.setPointerCapture(ev.pointerId); } catch (e) { /* yok say */ }
     this.canvas.style.cursor = 'grabbing';
+    const n0 = this.drag.north;
+    this.showDeg(ev, Math.round(n0 * 10) / 10, n0 % 90 === 0);
     this.peek();
   }
 
@@ -182,8 +186,43 @@ export class NorthTool {
     let north = this.drag.north + (Math.atan2(dx, dy) / D2R - this.drag.a);
     north = ((north % 360) + 360) % 360;
     north = ev.shiftKey ? Math.round(north / 15) * 15 % 360 : Math.round(north * 10) / 10; // Shift: 15° adım
+    // Eksenlere paralel (0/90/180/270°) yakınında yapışır: derece etiketi turuncu olur ve kısa bir "tık" verir.
+    const axis = Math.round(north / 90) * 90;
+    const snapped = Math.abs(north - axis) <= SNAP_DEG;
+    if (snapped) north = axis % 360;
     if (north !== this.env.settings.north) this.env.set({ north, preset: '' });
+    this.showDeg(ev, north, snapped);
     this.peek();
+  }
+
+  /** Sürüklerken imlecin yanında derece etiketi. */
+  showDeg(ev, north, snapped) {
+    let el = this.degEl;
+    if (!el) {
+      el = this.degEl = document.createElement('div');
+      el.style.cssText = 'position:fixed;z-index:30;pointer-events:none;padding:4px 10px;border-radius:999px;'
+        + 'font:600 13px/1.2 Inter,"Segoe UI",sans-serif;color:#fff;background:rgba(20,26,43,.82);'
+        + 'box-shadow:0 2px 10px rgba(0,0,0,.3);transform:translate(16px,-130%);transition:background .12s,transform .12s;white-space:nowrap';
+      document.body.appendChild(el);
+    }
+    const txt = Number.isInteger(north) ? `${north}°` : `${north.toFixed(1).replace('.', ',')}°`;
+    el.textContent = txt;
+    el.style.left = `${ev.clientX}px`;
+    el.style.top = `${ev.clientY}px`;
+    el.style.display = 'block';
+    el.style.background = snapped ? '#FF6A3D' : 'rgba(20,26,43,.82)';
+    if (snapped && !this.wasSnapped) {
+      // Eksene oturduğu an kısa bir büyüme: "tık".
+      el.style.transform = 'translate(16px,-130%) scale(1.18)';
+      clearTimeout(this.snapTimer);
+      this.snapTimer = setTimeout(() => { el.style.transform = 'translate(16px,-130%)'; }, 140);
+    }
+    this.wasSnapped = snapped;
+  }
+
+  hideDeg() {
+    if (this.degEl) this.degEl.style.display = 'none';
+    this.wasSnapped = false;
   }
 
   onGrabUp(ev) {
@@ -194,6 +233,7 @@ export class NorthTool {
     this.drag = null;
     this.over = false;
     this.canvas.style.cursor = '';
+    this.hideDeg();
     this.flash(`Kuzey: yeşil eksenden ${Math.round(this.env.currentSolar().north)}°`, 1800);
   }
 
