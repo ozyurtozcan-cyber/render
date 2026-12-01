@@ -152,11 +152,19 @@ const { chromium } = require('playwright');
   r.bilgiDugmesi = await page.evaluate(() => { const i = document.getElementById('b-info'), d = document.querySelector('#status i');
     return !!i.closest('#corner') && i.getBoundingClientRect().right <= d.getBoundingClientRect().left; });
   await page.click('#mod-goruntu [data-close]');
-  r.bilgiSagda = await page.evaluate(() => { const q = document.getElementById('info-card').getBoundingClientRect(), k = document.getElementById('rail').getBoundingClientRect();
-    const h = document.getElementById('corner').getBoundingClientRect();
-    return !document.getElementById('info-card').classList.contains('hidden') && Math.abs((q.left + q.right) / 2 - 640) <= 1 && q.bottom <= h.top; });
+  r.bilgiSagda = await page.evaluate(() => { const q = document.getElementById('info-card').getBoundingClientRect(), h = document.getElementById('corner').getBoundingClientRect();
+    return !document.getElementById('info-card').classList.contains('hidden') && q.right <= h.left && q.right > h.left - 20 && Math.round(q.bottom) === Math.round(h.bottom)
+      && getComputedStyle(document.querySelector('#info-card .ph')).display === 'none'; });
+  // Test bulguları: hapın sağındaki ışık / fps ile sağa açılır, hız testi orada.
+  await page.click('#status');
+  await page.waitForTimeout(700);
+  r.testKarti = await page.evaluate(() => { const q = document.getElementById('test-card').getBoundingClientRect(), h = document.getElementById('corner').getBoundingClientRect();
+    return { acik: !document.getElementById('test-card').classList.contains('hidden'), sagda: q.left >= h.right && q.left < h.right + 20 && Math.round(q.bottom) === Math.round(h.bottom),
+      dolu: document.getElementById('t-tris').textContent !== '-', hizTesti: !!document.querySelector('#test-card #perf-run') && !document.querySelector('#mod-goruntu #perf-run') }; });
+  await page.click('#status');
+  r.testKapanir = await page.evaluate(() => document.getElementById('test-card').classList.contains('hidden'));
   await page.click('#b-info');
-  r.bilgiKapanir = await page.evaluate(() => document.getElementById('info-card').classList.contains('hidden')) && r.bilgiDugmesi && r.bilgiSagda;
+  r.bilgiKapanir = await page.evaluate(() => document.getElementById('info-card').classList.contains('hidden')) && r.bilgiDugmesi && r.bilgiSagda && Object.values(r.testKarti).every(Boolean) && r.testKapanir;
   await page.click('#b-tema');
   r.temaAcik = await page.evaluate(() => ({ t: document.documentElement.dataset.t, bg: getComputedStyle(document.getElementById('bar')).backgroundColor }));
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}_acik.png` });

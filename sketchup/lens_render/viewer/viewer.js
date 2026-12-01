@@ -682,12 +682,38 @@ for (const b of document.querySelectorAll('#bar button[data-mod], #corner button
   b.addEventListener('click', () => openModule(b.classList.contains('on') ? '' : b.dataset.mod));
 }
 for (const x of document.querySelectorAll('section.mod [data-close]')) x.addEventListener('click', () => openModule(''));
-// Bilgi kartı: sağ alttaki hapta, durum ışığının solundaki "i" (Özcan 01.12 23:35).
-// Bir panel açıksa kart onun soluna kayar.
+// Bilgi kartı: alt ortadaki hapta, durum ışığının solundaki "i". Kart hapın soluna, alt kenarı
+// hapla aynı hizada açılır (Özcan 01.12 21:50 "butonun sol tarafına").
+function placeInfo() { $('info-card').style.right = `${Math.round(innerWidth - $('corner').getBoundingClientRect().left + 8)}px`; }
 function showInfo(v) {
   $('info-card').classList.toggle('hidden', !v);
   $('b-info').setAttribute('aria-pressed', String(v));
+  if (v) placeInfo();
 }
+// Test bulguları: hapın sağındaki ışık / fps; kart hapın sağına açılır, açıkken yarım saniyede bir yenilenir.
+let testTimer = 0;
+function placeTest() { $('test-card').style.left = `${Math.round($('corner').getBoundingClientRect().right + 8)}px`; }
+function fillTest() {
+  const info = renderer.info.render, tr = (n) => n.toLocaleString('tr-TR');
+  $('t-fps').textContent = lastFps == null ? '-' : String(Math.round(lastFps));
+  $('t-ms').textContent = lastFps ? `${(1000 / lastFps).toFixed(1)} ms` : '-';
+  $('t-calls').textContent = tr(info.calls);
+  $('t-tris').textContent = tr(info.triangles);
+  $('t-mem').textContent = performance.memory ? `${Math.round(performance.memory.usedJSHeapSize / 1048576)} MB` : '-';
+  $('t-hitch').textContent = String(hitch.count);
+}
+function showTest(v) {
+  $('test-card').classList.toggle('hidden', !v);
+  $('status').setAttribute('aria-pressed', String(v));
+  clearInterval(testTimer);
+  if (v) { placeTest(); fillTest(); testTimer = setInterval(fillTest, 500); }
+}
+$('status').addEventListener('click', () => showTest($('test-card').classList.contains('hidden')));
+$('status').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('status').click(); } });
+window.addEventListener('resize', () => {
+  if (!$('info-card').classList.contains('hidden')) placeInfo();
+  if (!$('test-card').classList.contains('hidden')) placeTest();
+});
 $('b-info').addEventListener('click', () => showInfo($('info-card').classList.contains('hidden')));
 {
   const mods = [...document.querySelectorAll('section.mod')];
