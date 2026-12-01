@@ -441,14 +441,22 @@ function makeSnow() {
 export const surfaceUniforms = {
   uLensWet: { value: 0 }, uLensSnow: { value: 0 }, uLensSpec: { value: 1 },
   // 'SketchUp gibi' gölgelendirme (applySketchUpShading): açık/kapalı, Koyu, Açık, güneş şiddeti.
-  uLensSU: { value: 0 }, uLensSUDark: { value: 0.45 }, uLensSULight: { value: 0.8 }, uLensSUKey: { value: 1 },
+  uLensSU: { value: 0 }, uLensSUDark: { value: 0.45 }, uLensSULight: { value: 0.8 }, uLensSUKey: { value: 1 }, uLensSUSide: { value: 0.85 },
+  // Eğime göre gölge sapması (gölge derinliği biriminde, 1 doku pikseli x tan(açı)).
+  // Gölge kamerası derinliği 2,2r, genişliği 2r/4096: 1 piksel = 2/4096/2,2 = 2,2e-4.
+  uLensSlopeBias: { value: 2.2e-4 },
 };
+
+// Alçak güneşte yüzeylerdeki ince çapraz çizgiler (gölge çizgilenmesi, Özcan 01.12):
+// sabit sapma eğik gelen ışıkta yetmiyor. Sapma, ışığın yüzeye geliş açısının tanjantıyla büyür.
+const lensShadowPars = THREE.ShaderChunk.shadowmap_pars_fragment
+  .replace('shadowCoord.z += shadowBias;', 'shadowCoord.z += shadowBias - uLensSlopeBias * lensSlope;');
 
 function patchShader(shader) {
   shader.uniforms.uLensWet = surfaceUniforms.uLensWet;
   shader.uniforms.uLensSnow = surfaceUniforms.uLensSnow;
   shader.uniforms.uLensSpec = surfaceUniforms.uLensSpec;
-  for (const k of ['uLensSU', 'uLensSUDark', 'uLensSULight', 'uLensSUKey']) shader.uniforms[k] = surfaceUniforms[k];
+  for (const k of ['uLensSU', 'uLensSUDark', 'uLensSULight', 'uLensSUKey', 'uLensSUSide', 'uLensSlopeBias']) shader.uniforms[k] = surfaceUniforms[k];
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', '#include <common>\nvarying vec3 vLensN;')
     .replace('#include <defaultnormal_vertex>', `#include <defaultnormal_vertex>
@@ -458,7 +466,15 @@ vLensN = normalize(mat3(modelMatrix) * mat3(batchingMatrix) * objectNormal);
 vLensN = normalize(mat3(modelMatrix) * objectNormal);
 #endif`);
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', '#include <common>\nvarying vec3 vLensN;\nuniform float uLensWet, uLensSnow, uLensSpec, uLensSU, uLensSUDark, uLensSULight, uLensSUKey;')
+    .replace('#include <common>', '#include <common>\nvarying vec3 vLensN;\nuniform float uLensWet, uLensSnow, uLensSpec, uLensSU, uLensSUDark, uLensSULight, uLensSUKey, uLensSUSide, uLensSlopeBias;\nfloat lensSlope = 0.0;')
+    .replace('#include <shadowmap_pars_fragment>', lensShadowPars)
+    .replace('#include <lights_fragment_begin>', `#if NUM_DIR_LIGHTS > 0
+      {
+        float lensNL = clamp(dot(normal, directionalLights[0].direction), 0.0, 1.0);
+        lensSlope = min(sqrt(max(0.0, 1.0 - lensNL * lensNL)) / max(lensNL, 0.2), 5.0);
+      }
+      #endif
+      #include <lights_fragment_begin>`)
     // 'SketchUp gibi' renklerde parlama yok (SketchUp da göstermez); ıslak yüzey yine parlar.
     .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       {
@@ -472,6 +488,11 @@ vLensN = normalize(mat3(modelMatrix) * objectNormal);
           float dd = diffuseColor.r == m ? reflectedLight.directDiffuse.r : (diffuseColor.g == m ? reflectedLight.directDiffuse.g : reflectedLight.directDiffuse.b);
           float x = m > 1e-5 ? clamp(dd / (m * RECIPROCAL_PI * uLensSUKey), 0.0, 1.0) : 0.0;
           float sh = min(1.0, uLensSUDark + uLensSULight * x);
+          // Güneşe sırtını dönen yan yüz biraz koyu (Özcan 01.12: gölge taraftaki gri yan
+          // yüz zeminle aynı tona geliyor, kenar kayboluyordu). Atılan gölgedeki zemin değişmez.
+          #if NUM_DIR_LIGHTS > 0
+          if (dot(normal, directionalLights[0].direction) <= 0.0) sh *= uLensSUSide;
+          #endif
           // Ters dönmüş (arka yüzü görünen) yüz SketchUp'ta ışıktan bağımsız, tam parlak
           // görünür (Testçi, Hürriyet podyum arka yüzü: SketchUp 162,183,198, Lens %45 koyu).
           if (!gl_FrontFacing) sh = 1.0;
@@ -497,7 +518,7 @@ vLensN = normalize(mat3(modelMatrix) * objectNormal);
 /** Bir MeshStandardMaterial'ı ıslaklık/kar için hazırlar. */
 export function patchMaterial(m) {
   m.onBeforeCompile = patchShader;
-  m.customProgramCacheKey = () => 'lens-yuzey-3';
+  m.customProgramCacheKey = () => 'lens-yuzey-5';
   return m;
 }
 
