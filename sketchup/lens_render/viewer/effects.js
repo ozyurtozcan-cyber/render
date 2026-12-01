@@ -81,8 +81,21 @@ uniform float uOrtho;
 uniform float uOrthoSpan;
 uniform float uDepthTone;  // 0 kapalı; >0 uzak yüz açılır (pus), <0 uzak yüz koyulaşır
 uniform vec3 uHaze;        // pus rengi (sRGB)
+uniform mat4 uViewInv;     // kameranın dünya matrisi
+uniform float uGroundZ;    // zemin düzlemi yüksekliği (dünya)
+uniform float uFarDist;    // modelin kameradan en uzak noktası
+uniform float uModelDist;  // (kullanılmıyor)
+uniform float uRecessH;    // ekran yüksekliği (piksel): arama yarıçapları bunun oranı
+bool lensIsGround(vec3 vp) { return (uViewInv * vec4(vp, 1.0)).z < uGroundZ + 0.03; }
 varying vec2 vUv;
 ${VIEW_POS}
+// Yakınlık: perspektifte 1/uzaklık, izometride -uzaklık; gökyüzü -1e9.
+float lensNear(vec2 uv) {
+  float d = texture2D(tDepth, uv).x;
+  if (d >= 1.0) return -1e9;
+  float z = -viewPos(uv, d).z;
+  return uOrtho > 0.5 ? -z : 1.0 / z;
+}
 float viewDist(vec2 uv) {
   float d = texture2D(tDepth, uv).x;
   return d >= 1.0 ? 1e9 : -viewPos(uv, d).z;
@@ -124,14 +137,44 @@ void main() {
   }
   vec3 rgb = col.rgb * k;
   if (uDepthTone != 0.0 && d < 1.0) {
-    // Mesafe tonu (Özcan 01.12): bakılan noktadan (ekran ortası) daha uzaktaki yüz kademeli
-    // farklı tonda; aynı yöne bakan öndeki pencere kenarı ile arkadaki duvar ayrışır.
-    float z = -viewPos(vUv, d).z;
-    float zc = viewDist(vec2(0.5));
-    zc = zc > 1e8 ? z : zc;
-    // Yalnız bakılan noktadan uzaktakiler tonlanır; öndekiler olduğu gibi kalır.
-    // Rampa: bakılan uzaklığın %30'u kadar geride tam ton (8 m'de ~2,4 m).
-    float a = clamp((z - zc) / max(zc * 0.3, 0.3), 0.0, 1.0);
+    // Mesafe tonu (Özcan 01.12, 0.4.55): çevresindeki yüzlerden daha geride kalan yüz koyulaşır.
+    // Pencereden görünen arka duvar, etrafındaki pencere kenarından uzak: koyu. Düz döşeme ya da
+    // duvar (uzaklığı kademeli artsa da) çevresinden geride değil: değişmez. 0.4.54'te ekran
+    // ortasına göre tonlanıyordu; ön plandaki döşeme ve ufuktaki zemin de kararıyordu.
+    // Karşılıklı iki komşunun ikisi de merkezden öndeyse yüz çukurda (geride) kalıyor demektir.
+    vec3 vp = viewPos(vUv, d);
+    float rec = 0.0;
+    if (!lensIsGround(vp)) {
+      // Yakınlık n: perspektifte 1/uzaklık, izometride -uzaklık. İkisi de düz yüz üzerinde
+      // ekranda doğrusal; yüzün kendi düzlemini komşulara uzatıp (eğim) beklenen n bulunur.
+      // Bir komşu bu düzlemden öndeyse yüzün önünde bir şey var demektir. Eğik duvarın kendi
+      // yakın ucu (0.4.55 ilk deneme: duvar dibi kararıyordu) böylece sayılmaz.
+      float nC = lensNear(vUv);
+      vec2 tx = vec2(uTexel.x * 2.0, 0.0), ty = vec2(0.0, uTexel.y * 2.0);
+      float a1 = nC - lensNear(vUv - tx), a2 = lensNear(vUv + tx) - nC;
+      float b1 = nC - lensNear(vUv - ty), b2 = lensNear(vUv + ty) - nC;
+      // Kenarda iki yandan küçük olan (aynı yüzde kalan) fark alınır; 2 piksel adım.
+      vec2 g = vec2(abs(a1) < abs(a2) ? a1 : a2, abs(b1) < abs(b2) ? b1 : b2) * 0.5;
+      float den = uOrtho > 0.5 ? uOrthoSpan : nC;
+      // 6 doğrultu (30° adım); her doğrultuda iki yöne 5 adım yürünür, her yönde düzlemin en
+      // önünde kalan nokta alınır. İki yönde de öndeyse (pencere çerçevesi) yüz çukurdadır.
+      for (int q = 0; q < 6; q++) {
+        float ang = float(q) * 0.5236;
+        vec2 dirPx = vec2(cos(ang), sin(ang)) * uRecessH;
+        float m1 = -1e9, m2 = -1e9;
+        for (int r = 0; r < 5; r++) {
+          float R = r == 0 ? 0.015 : (r == 1 ? 0.04 : (r == 2 ? 0.08 : (r == 3 ? 0.14 : 0.22)));
+          vec2 op = dirPx * R, o = op * uTexel;
+          float pr = dot(g, op);
+          float n1 = lensNear(vUv + o), n2 = lensNear(vUv - o);
+          if (n1 > -1e8) m1 = max(m1, n1 - (nC + pr));
+          if (n2 > -1e8) m2 = max(m2, n2 - (nC - pr));
+        }
+        rec = max(rec, min(m1, m2) / den);
+      }
+    }
+    // %30 geride (8 m.deki kenarın 2,4 m arkası) tam ton; %8 altı (eğik duvar, iç köşe) hiç.
+    float a = smoothstep(0.08, 0.3, rec);
     if (uDepthTone > 0.0) rgb = mix(rgb, uHaze, a * uDepthTone);
     else rgb *= 1.0 + a * uDepthTone;
   }
@@ -147,7 +190,9 @@ export class Effects {
     this.edgeStrength = 1;
     this.aoStrength = 1;
     this.aoRadius = 0.5;
-    this.depthTone = 0; // mesafe tonu gücü (deneme)
+    this.depthTone = 0; // mesafe tonu gücü
+    this.getBox = () => null;     // model kutusu (viewer verir)
+    this.getGroundZ = () => -1e9; // zemin düzlemi
     this.rt = null;
     this.aoRT = null;
     this.quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -160,7 +205,7 @@ export class Effects {
       vertexShader: QUAD_VS, fragmentShader: COMP_FS, depthTest: false, depthWrite: false, toneMapped: false,
       uniforms: {
         tColor: { value: null }, tDepth: { value: null }, tAO: { value: null }, uTexel: { value: new THREE.Vector2() },
-        uEdge: { value: 0 }, uAO: { value: 0 }, uOrtho: { value: 0 }, uOrthoSpan: { value: 1 }, uDepthTone: { value: 0 }, uHaze: { value: new THREE.Color(0.86, 0.9, 0.95) }, uProjInv: { value: new THREE.Matrix4() },
+        uEdge: { value: 0 }, uAO: { value: 0 }, uOrtho: { value: 0 }, uOrthoSpan: { value: 1 }, uDepthTone: { value: 0 }, uHaze: { value: new THREE.Color(0.86, 0.9, 0.95) }, uViewInv: { value: new THREE.Matrix4() }, uGroundZ: { value: -1e9 }, uFarDist: { value: 1e9 }, uModelDist: { value: 10 }, uRecessH: { value: 900 }, uProjInv: { value: new THREE.Matrix4() },
       },
     });
     this.aoScene = new THREE.Scene(); this.aoScene.add(new THREE.Mesh(geo, this.aoMat));
@@ -195,8 +240,14 @@ export class Effects {
     const r = this.renderer;
     if (!this.active) { r.render(scene, camera); return; }
     const [w, h] = this.ensureTargets();
+    // Hız testi sayaçları sahne çizimini göstersin (ekrana aktarma geçişi sıfırlamasın).
+    const autoReset = r.info.autoReset;
+    r.info.reset();
+    r.info.autoReset = false;
     r.setRenderTarget(this.rt);
     r.render(scene, camera);
+    const ri = r.info.render;
+    const counts = [ri.calls, ri.triangles, ri.points, ri.lines];
     const ortho = camera.isOrthographicCamera ? 1 : 0;
     const projInv = camera.projectionMatrixInverse;
     if (this.ao) {
@@ -222,8 +273,24 @@ export class Effects {
     c.uOrtho.value = ortho;
     c.uOrthoSpan.value = ortho ? (camera.top - camera.bottom) / camera.zoom : 1;
     c.uDepthTone.value = this.depthTone;
+    c.uRecessH.value = h;
+    if (this.depthTone !== 0) {
+      c.uViewInv.value.copy(camera.matrixWorld);
+      c.uGroundZ.value = this.getGroundZ();
+      const box = this.getBox();
+      if (box && !box.isEmpty()) {
+        const p = camera.position;
+        const dx = Math.max(Math.abs(p.x - box.min.x), Math.abs(p.x - box.max.x));
+        const dy = Math.max(Math.abs(p.y - box.min.y), Math.abs(p.y - box.max.y));
+        const dz = Math.max(Math.abs(p.z - box.min.z), Math.abs(p.z - box.max.z));
+        c.uFarDist.value = Math.hypot(dx, dy, dz);
+        c.uModelDist.value = Math.max(0.5, box.getCenter(this._v || (this._v = new THREE.Vector3())).distanceTo(p));
+      } else { c.uFarDist.value = 1e9; c.uModelDist.value = 10; }
+    }
     c.uProjInv.value.copy(projInv);
     r.render(this.compScene, this.quadCam);
+    [ri.calls, ri.triangles, ri.points, ri.lines] = counts;
+    r.info.autoReset = autoReset;
   }
 
   dispose() {

@@ -102,6 +102,8 @@ scene.add(ground);
 const env = new Environment({ renderer, scene, sun, hemi, ground });
 // Kenar çizgisi ve girinti gölgesi (0.4.54 denemesi): ikisi kapalıyken sahne doğrudan çizilir.
 const effects = new Effects(renderer);
+effects.getBox = () => env.box;
+effects.getGroundZ = () => env.groundZ;
 
 // SketchUp eksenleri (Lens grupları > Yardımcılar > Eksenler ile aç/kapa).
 const axes = makeAxes();
