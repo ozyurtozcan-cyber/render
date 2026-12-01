@@ -361,6 +361,8 @@ function resetScene() {
 // aynı yerde kalır.
 let suAspect = 0;
 let suFov = 0;   // SketchUp'ın dikey görüş açısı (derece)
+let lastCamMsg = null;
+let suScale2d = 1; // SketchUp 2B yakınlaştırması (iki noktalı perspektifte), yoksa 1
 let matchFrame = true;
 const viewport = { w: window.innerWidth, h: window.innerHeight };
 
@@ -372,7 +374,7 @@ function frameScale() {
 
 function applyFov() {
   if (!suFov) return;
-  const t = Math.tan(THREE.MathUtils.degToRad(suFov / 2)) * frameScale();
+  const t = (Math.tan(THREE.MathUtils.degToRad(suFov / 2)) * frameScale()) / suScale2d;
   perspCamera.fov = 2 * THREE.MathUtils.radToDeg(Math.atan(t));
   perspCamera.updateProjectionMatrix();
 }
@@ -398,8 +400,13 @@ function layoutView() {
   // Pencere boyutlanırken 3B çizim kısa süre bekler: ağır modelde her kare uzun sürünce tarayıcı eski
   // görüntüyü gerdirip gösteriyor, üst çubuk ve panel zıplıyormuş gibi görünüyordu (Özcan).
   if (bufferSized) resizingUntil = performance.now() + 160;
+  lastResizeAt = performance.now();
 }
 let resizingUntil = 0;
+let lastResizeAt = 0;
+let lastDrawnAt = 0;
+let wasIdle = false;
+let frameGapAvg = 100; // kareler arası ortalama süre (ms): kısaysa boyutlanırken de çizilir
 
 let resizeTimer = 0;
 let bufferSized = false;
@@ -414,7 +421,7 @@ function applyBufferSize() {
 
 function setOrthoFrustum() {
   const aspect = viewport.w / viewport.h;
-  const h = orthoHeight * frameScale();
+  const h = (orthoHeight * frameScale()) / suScale2d;
   orthoCamera.top = h / 2;
   orthoCamera.bottom = -h / 2;
   orthoCamera.left = (-h * aspect) / 2;
@@ -446,10 +453,15 @@ function applyCamera(msg) {
   const dir = controls.target.clone().sub(camera.position).normalize();
   if (Math.abs(dir.z) > 0.999) camera.up.fromArray(msg.up);
   else camera.up.set(0, 0, 1);
-  if (msg.aspect && Math.abs(msg.aspect - suAspect) > 1e-3) {
+  // SketchUp'ta kamera en/boy oranı sabitse (gri şeritli kadraj) görüntü o çerçevededir.
+  const frameAspect = msg.ar > 0 ? msg.ar : msg.aspect;
+  const scale2d = msg.s2d > 0 ? msg.s2d : 1;
+  if ((frameAspect && Math.abs(frameAspect - suAspect) > 1e-3) || scale2d !== suScale2d) {
     // Yalnızca kadraj hesabı değişir; pencere ve çizim tamponu aynı kalır.
-    suAspect = msg.aspect;
+    if (frameAspect) suAspect = frameAspect;
+    suScale2d = scale2d;
     setOrthoFrustum();
+    applyFov();
   }
   if (msg.fov && camera.isPerspectiveCamera) {
     // SketchUp görüş açısı yatay ölçülüyorsa dikeye çevir; ufuk aynı yerde kalır.
@@ -873,6 +885,7 @@ function handle(msg) {
       // Lens'te kamera elle gezdirilince izleme durur. SketchUp'ta görünüm
       // değişince (gezinme, sahne sekmesi) Lens kendiliğinden yeniden izler;
       // böylece Lens eski bir görünümde takılı kalmaz.
+      lastCamMsg = msg; // Testçi: window.lens.suCam (kadraj karşılaştırması)
       const sig = camSig(msg);
       const moved = lastSuCam !== null && sig !== lastSuCam;
       lastSuCam = sig;
@@ -974,7 +987,8 @@ const hitch = {
       this.count++;
       const r = (x) => Math.round(x * 10) / 10;
       this.list.push({ sn: r((now - this.since) / 1000), ms: r(gap), js: r(js), cizim: r(render), mesaj: r(this.msg),
-        ...(built ? { kurulum: true } : {}), ...(thumb ? { kucukResim: true } : {}) });
+        ...(built ? { kurulum: true } : {}), ...(thumb ? { kucukResim: true } : {}),
+        ...(now - lastResizeAt < 1000 ? { boyut: true } : {}) });
       if (this.list.length > 40) this.list.shift();
     }
     this.msg = 0;
@@ -1030,7 +1044,11 @@ function sceneBusy() {
 function frame(now) {
   requestAnimationFrame(frame);
   const t0 = performance.now();
-  if (now < resizingUntil) { fpsAt = now; frames = 0; lastFrame = now; hitch.prev = 0; return; }
+  // Pencere boyutlanırken: kareler seyrekse (ağır sahne, yavaş yol) 3B çizim kısa süre bekler
+  // (0.4.23, tarayıcı eski görüntüyü gerdiriyordu). Kareler sıksa (hızlı çizim, ~200 fps) görüntü
+  // donmasın diye çizime devam edilir: kamera oranı yeni, tampon eski boyutta, CSS gerdirir;
+  // oranlar doğru kalır, keskinlik boyutlandırma bitince gelir (Özcan: boyutlarken takılma).
+  if (now < resizingUntil && frameGapAvg > 12) { fpsAt = now; frames = 0; lastFrame = now; hitch.prev = 0; return; }
   if (perf.on) perf.tick(now);
   if (perf.mode === 'bos') { frames++; hitch.prev = 0; return; }
   controls.update();
@@ -1076,8 +1094,12 @@ function frame(now) {
     scene.matrixWorldAutoUpdate = false;
   }
   const r0 = performance.now();
-  renderer.render(scene, camera);
+  if (!batch.waiting) renderer.render(scene, camera); // ilk hızlı çizim kurulumu sürüyor: görüntü bekler
   const r1 = performance.now();
+  // Boşta seyrek çizilen kareler ortalamaya girmez (boyutlanma başlayınca yanlış "ağır" sanılmasın).
+  if (!idle && !wasIdle && lastDrawnAt) frameGapAvg += (Math.min(500, now - lastDrawnAt) - frameGapAvg) * 0.1;
+  lastDrawnAt = now;
+  wasIdle = idle;
   if (perf.on) scene.matrixWorldAutoUpdate = true;
   if (timing) gpuTimer.end(gl);
   // Her 10 karede bir: ekran kartı sürecinin işi bitirmesini bekleme süresi.
@@ -1227,7 +1249,7 @@ const perf = {
         golgeMs: this.cn ? Math.round((this.shadow / this.cn) * 10) / 10 : null,
         topluMs: this.cn ? Math.round((this.toplu / this.cn) * 10) / 10 : null,
         beklemeMs: this.wn ? Math.round((this.wait / this.wn) * 10) / 10 : null,
-        ...(batch.enabled ? { yol: batch.mode, parca: batch.drawables, kurulumMs: batch.buildMs } : {}) });
+        ...(batch.enabled ? { yol: batch.mode, parca: batch.drawables, kurulumMs: batch.buildMs, kurulumAdimMs: batch.stats.kurulumAdimMs } : {}) });
       this.next(now);
     }
   },
@@ -1265,4 +1287,4 @@ $('perf-run').addEventListener('click', () => perf.run());
 requestAnimationFrame(frame);
 
 // Test ve hata ayıklama için.
-window.lens = { defaultMaterial, panel, nav, axes, setView, viewPad, stage, thumbs, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, openModule, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get pixelRatio() { return pixelRatio; }, setResolution, batch };
+window.lens = { defaultMaterial, panel, nav, axes, setView, viewPad, stage, thumbs, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, openModule, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get pixelRatio() { return pixelRatio; }, setResolution, batch, get suCam() { return lastCamMsg; }, get viewport() { return { ...viewport, suAspect, suFov, suScale2d, fov: perspCamera.fov }; } };

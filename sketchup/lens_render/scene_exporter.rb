@@ -277,12 +277,30 @@ module LensRender
               up: [cam.up.x.to_f, cam.up.y.to_f, cam.up.z.to_f], fov: cam.fov.to_f, persp: cam.perspective? ? true : false }
       out[:fovh] = cam.fov_is_height? if cam.respond_to?(:fov_is_height?)
       out[:h] = cam.height.to_f * INCH if !out[:persp] && cam.respond_to?(:height)
+      frame_extras(cam, out)
       out[:eye] = out[:eye].map { |v| v.round(4) }
       out[:target] = out[:target].map { |v| v.round(4) }
       out[:up] = out[:up].map { |v| v.round(5) }
       out
     rescue StandardError
       nil
+    end
+
+    # Kadrajı değiştiren kamera ayarları (Testçi: bazı sahnelerde Lens ~%20 geniş):
+    # sabit en/boy oranı (SketchUp'ta gri şeritli kadraj) ve 2B yakınlaştırma/kaydırma
+    # (iki noktalı perspektifte). Yoksa gönderilmez.
+    def frame_extras(cam, out)
+      ar = cam.respond_to?(:aspect_ratio) ? cam.aspect_ratio.to_f : 0.0
+      out[:ar] = ar.round(5) if ar.positive?
+      if cam.respond_to?(:is_2d?) && cam.is_2d?
+        s = cam.scale_2d.to_f
+        out[:s2d] = s.round(5) if s.positive? && (s - 1.0).abs > 1e-4
+        c = cam.center_2d
+        out[:c2d] = [c.x.to_f.round(5), c.y.to_f.round(5)] if c && (c.x.to_f.abs > 1e-6 || c.y.to_f.abs > 1e-6)
+      end
+      out
+    rescue StandardError
+      out
     end
 
     def camera_message(view)
@@ -299,6 +317,7 @@ module LensRender
       # Ufuk çizgisinin aynı yerde olması için görüş açısının hangi kenara göre
       # ölçüldüğü ve SketchUp penceresinin en/boy oranı da gider.
       msg[:fovh] = cam.fov_is_height? if cam.respond_to?(:fov_is_height?)
+      frame_extras(cam, msg)
       if view.respond_to?(:vpwidth) && view.vpheight.to_i.positive?
         msg[:aspect] = (view.vpwidth.to_f / view.vpheight.to_f).round(5)
       end

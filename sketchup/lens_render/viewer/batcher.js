@@ -27,6 +27,9 @@ const MAX_STALE = 2500;
 const CHUNK_V = 1 << 20;     // bir parçada en çok ~1M köşe
 const SPLIT_V = 150000;      // bundan büyük malzemeler bölgelere ayrılır
 const GRID = [4, 4, 2];      // bölge ızgarası (x, y, z)
+// Kurulum karelere bölünür (Testçi: satış ofisinde tek karede ~0,9-1 sn takılma).
+const STEP_MS = 6;           // eski topluluk çizilirken kare başına kurulum süresi
+const STEP_MS_WAIT = 40;     // ilk kurulumda (çizilecek topluluk yok, görüntü bekler)
 
 const _m3 = new THREE.Matrix3();
 const _v = new THREE.Vector3();
@@ -81,10 +84,18 @@ export function createBatcher({ scene, world }) {
   let culling = true; // kopya başına görüş alanı ayıklaması (yalnız BatchedMesh)
   let showTransparent = true;
   // Hız testi için: BatchedMesh'lerin kare başına JS süresi (ms) ve kopya sayısı.
-  const stats = { topluMs: 0, saydamKopya: 0 };
+  // kurulumAdimMs: son kurulumun en uzun tek adımı (bir karede takılma sınırı).
+  const stats = { topluMs: 0, saydamKopya: 0, kurulumAdimMs: 0 };
+  let lastBefore = 0;
   let detachedAt = -1;
   // Mesh -> { b: BatchedMesh, id } ya da { c: parça Mesh, v0, vc, det }
-  const slot = new Map();
+  let slot = new Map();
+  // Sürmekte olan kurulum: yeni topluluk (bg) ve yuvaları (bs) hazırlanırken
+  // eski topluluk çizilmeye devam eder; bitince yer değiştirir.
+  let building = null; // { it, work, again, againAt }
+  let bg = null;
+  let bs = null;
+  let waiting = false;
 
   function clear() {
     if (group) {
@@ -123,11 +134,11 @@ export function createBatcher({ scene, world }) {
     for (const m of list) {
       const id = bm.addInstance(geos.get(m.geometry));
       bm.setMatrixAt(id, m.matrixWorld);
-      slot.set(m, { b: bm, id });
+      bs.set(m, { b: bm, id });
     }
     bm.computeBoundingSphere();
     bm.computeBoundingBox();
-    group.add(bm);
+    bg.add(bm);
   }
 
   function addChunk(mat, items) {
@@ -168,7 +179,7 @@ export function createBatcher({ scene, world }) {
       } else {
         for (let k = 0; k < n; k++) I[i0 + k] = v0 + k;
       }
-      slot.set(m, { c: mesh, v0, vc: cnt, det: det < 0 });
+      bs.set(m, { c: mesh, v0, vc: cnt, det: det < 0 });
       v0 += cnt;
       i0 += n;
     }
@@ -184,10 +195,10 @@ export function createBatcher({ scene, world }) {
     mesh.castShadow = items[0].castShadow;
     mesh.receiveShadow = true;
     mesh.userData.lensChunk = true;
-    group.add(mesh);
+    bg.add(mesh);
   }
 
-  function addMerged(mat, list) {
+  function* addMerged(mat, list) {
     let total = 0;
     for (const m of list) total += m.geometry.attributes.position.count;
     let cells = [list];
@@ -220,11 +231,11 @@ export function createBatcher({ scene, world }) {
       let vc = 0;
       for (const m of cell) {
         const c = m.geometry.attributes.position.count;
-        if (items.length && vc + c > CHUNK_V) { addChunk(mat, items); items = []; vc = 0; }
+        if (items.length && vc + c > CHUNK_V) { addChunk(mat, items); items = []; vc = 0; yield; }
         items.push(m);
         vc += c;
       }
-      if (items.length) addChunk(mat, items);
+      if (items.length) { addChunk(mat, items); yield; }
     }
   }
 
@@ -243,7 +254,7 @@ export function createBatcher({ scene, world }) {
     let v0 = 0;
     for (const l of list) {
       writeVerts(l, P, null, v0, center, null);
-      slot.set(l, { line: true });
+      bs.set(l, { line: true });
       v0 += l.geometry.attributes.position.count;
     }
     const geo = new THREE.BufferGeometry();
@@ -255,13 +266,12 @@ export function createBatcher({ scene, world }) {
     seg.updateMatrix();
     seg.updateMatrixWorld(true);
     seg.matrixAutoUpdate = false;
-    group.add(seg);
+    bg.add(seg);
   }
 
-  function build() {
-    const t0 = performance.now();
-    clear();
+  function* buildSteps() {
     world.updateMatrixWorld(true);
+    yield;
     const byMat = new Map();
     const lines = [];
     world.traverseVisible((o) => {
@@ -271,32 +281,79 @@ export function createBatcher({ scene, world }) {
       if (!list) byMat.set(o.material, (list = []));
       list.push(o);
     });
-    group = new THREE.Group();
-    group.name = 'lens-hizli-cizim';
-    group.matrixAutoUpdate = false;
+    yield;
     stats.saydamKopya = 0;
     for (const [mat, list] of byMat) {
-      if (mode === 'birlesik' && !mat.transparent) addMerged(mat, list);
-      else addBatched(mat, list);
+      if (mode === 'birlesik' && !mat.transparent) yield* addMerged(mat, list);
+      else { addBatched(mat, list); yield; }
     }
     if (lines.length) addLines(lines);
+  }
+
+  function disposeGroup(g) {
+    for (const b of g.children) { if (b.isBatchedMesh) b.dispose(); else b.geometry.dispose(); }
+  }
+
+  function startBuild() {
+    bg = new THREE.Group();
+    bg.name = 'lens-hizli-cizim';
+    bg.matrixAutoUpdate = false;
+    bs = new Map();
+    building = { it: buildSteps(), work: 0, again: false, againAt: 0, maxStep: 0 };
+  }
+
+  function abortBuild() {
+    if (!building) return;
+    disposeGroup(bg);
+    bg = null;
+    bs = null;
+    building = null;
+  }
+
+  function finishBuild() {
+    const b = building;
+    clear();
+    group = bg;
+    slot = bs;
+    bg = null;
+    bs = null;
+    building = null;
     scene.add(group);
-    dirty = false;
-    firstDirty = 0;
+    // Kurulum sürerken sahne yine değiştiyse topluluk eski kalır: sakinleşince yeniden kur.
+    dirty = b.again;
+    firstDirty = b.again ? b.againAt : 0;
     builds++;
-    buildMs = Math.round(performance.now() - t0);
+    buildMs = Math.round(b.work);
+    stats.kurulumAdimMs = Math.round(b.maxStep);
+  }
+
+  function stepBuild(budget) {
+    const t0 = performance.now();
+    const end = t0 + budget;
+    let done = false;
+    let a = t0;
+    do {
+      done = building.it.next().done;
+      const n = performance.now();
+      if (n - a > building.maxStep) building.maxStep = n - a;
+      a = n;
+    } while (!done && a < end);
+    building.work += performance.now() - t0;
+    if (done) finishBuild();
   }
 
   return {
     /** Sahne yapısı değişti: sakinleşince yeniden kurulur; o arada eski topluluk çizilir. */
     invalidate() {
       const now = performance.now();
+      if (building && !building.again) { building.again = true; building.againAt = now; }
       if (!dirty || !firstDirty) firstDirty = now;
       dirty = true;
       lastChange = now;
     },
     /** Kopyalar taşındı: yalnız köşeleri / matrisleri güncelle. */
     moved(nodes) {
+      if (building && !building.again) { building.again = true; building.againAt = performance.now(); }
       if (!enabled || dirty || !group) return;
       const touched = new Set();
       let missing = false;
@@ -326,6 +383,7 @@ export function createBatcher({ scene, world }) {
     },
     setEnabled(v) {
       enabled = !!v;
+      abortBuild();
       clear();
       dirty = true;
       firstDirty = 0;
@@ -335,6 +393,7 @@ export function createBatcher({ scene, world }) {
     setMode(v) {
       if (v === mode) return;
       mode = v;
+      abortBuild();
       clear();
       dirty = true;
       firstDirty = 0;
@@ -350,22 +409,37 @@ export function createBatcher({ scene, world }) {
     /** Yeniden kurulum bekliyor (bu arada eski topluluk ya da ağaç çiziliyor). */
     get pending() { return enabled && dirty; },
     get buildMs() { return buildMs; },
+    /** İlk kurulum sürüyor, çizilecek topluluk yok: bu kare çizilmez (görüntü bir an bekler). */
+    get waiting() { return waiting; },
     get builds() { return builds; },
     get drawables() { return group ? group.children.length : 0; },
     /** Çizimden hemen önce: true dönerse world gizlenmiştir, after() ile geri açılır. */
     before() {
+      waiting = false;
       if (!enabled) return false;
-      if (dirty) {
+      if (dirty && !building) {
         const now = performance.now();
-        if (now - lastChange > IDLE || (group && firstDirty && now - firstDirty > MAX_STALE)) build();
+        if (now - lastChange > IDLE || (group && firstDirty && now - firstDirty > MAX_STALE)) startBuild();
       }
-      if (!group) return false; // ilk kurulumu bekliyor: eski yoldan çiz
+      // Kare başına kurulum payı: kare uzunsa (yavaş ekran kartı) biraz daha fazla.
+      const nowB = performance.now();
+      const frameMs = lastBefore ? nowB - lastBefore : 16;
+      lastBefore = nowB;
+      if (building) stepBuild(group ? Math.min(30, Math.max(STEP_MS, frameMs * 0.5)) : STEP_MS_WAIT);
+      if (!group) {
+        // İlk kurulum karelere bölünerek sürüyor: yavaş yoldan (her parça ayrı) çizmek
+        // tek kareyi saniyelerce uzatırdı; görüntü kurulum bitene kadar bekler.
+        waiting = !!building;
+        return false; // kurulum başlamadı: eski yoldan çiz
+      }
       group.visible = true;
       // Gizli ağacı çizim süresince sahneden çıkar: three.js görünmez düğümlerin de
       // matrislerini her karede gezer (satış ofisinde ~65 ms). Topluluk güncelken
       // ağaçta değişen bir şey yok; taşınan kopyalar moved() içinde güncellenir.
-      // Kurulum bekliyorsa ağaç sahnede kalır, yeni düğümlerin matrisleri hesaplansın.
-      if (!dirty) {
+      // Kurulum bekliyorsa ağaç sahnede kalır, yeni düğümlerin matrisleri hesaplansın;
+      // kurulum sürerken çıkarılır (kurulum matrisleri kendisi günceller, her karede
+      // 65 ms ağaç gezmek kurulumu karelere bölmenin yararını yok ederdi).
+      if (!dirty || building) {
         const i = scene.children.indexOf(world);
         if (i >= 0) { scene.children.splice(i, 1); detachedAt = i; }
       }
