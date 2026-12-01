@@ -148,9 +148,14 @@ export class NorthTool {
       const dx = p.x - c.x, dy = p.y - c.y, d = Math.hypot(dx, dy);
       return d >= rIn && d <= rOut ? { c: c.clone(), a: Math.atan2(dx, dy) / D2R } : null;
     };
-    // Yalnız pusula çarkı döner (Özcan 01.12 22:31: "rozet değil diğerindeki çarkı"):
-    // çentikler, iki halka ve harfler bandı; içi boş bırakılır ki model gezinmesi bozulmasın.
-    if (this.compass.visible) { const r = this.compass.scale.x; const h = hit(this.compass.position, r * 0.66, r * 1.06); if (h) return h; }
+    // Yalnız pusulanın K/D/G/B harflerinden tutulur (Özcan 01.12 22:53: "el sadece harflerin üstünde").
+    // Harfler 0,93r yarıçapta; K kuzey açısında, diğerleri 90° aralıkla.
+    if (!this.compass.visible) return null;
+    const r = this.compass.scale.x, c = this.compass.position, n = this.env.currentSolar().north;
+    for (let k = 0; k < 4; k++) {
+      const a = (n + k * 90) * D2R;
+      if (Math.hypot(p.x - (c.x + Math.sin(a) * r * 0.93), p.y - (c.y + Math.cos(a) * r * 0.93)) <= r * 0.12) return hit(c, 0, Infinity);
+    }
     return null;
   }
 
