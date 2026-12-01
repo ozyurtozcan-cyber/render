@@ -98,14 +98,16 @@
     #rail .rb:hover { opacity: 1; background: var(--hov); }
     #saat-pop, #hava-pop { position: fixed; z-index: 11; display: flex; align-items: flex-start; gap: 2px; padding: 4px; background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--sh); }
     #saat-pop.hidden, #hava-pop.hidden { display: none; }
+    #hava-pop .psep { width: 1px; align-self: stretch; max-height: 32px; margin: 3px 4px; background: var(--line); }
     #hava-pop .pi { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
-    #hava-pop .gauge { display: none; align-items: center; gap: 3px; padding: 0 1px 2px; }
+    /* Seçili havanın altında eski dolgu kaydırıcı, dikey: yukarı-aşağı sürükle, çift tık yaz, sağ tık varsayılan (Özcan 01.12 22:12). */
+    #hava-pop .gauge { display: none; height: 96px; margin: 0 2px 2px; border-radius: 9px; justify-content: center; align-items: flex-end; padding-bottom: 8px; cursor: ns-resize; touch-action: none; }
     #hava-pop .pi.on .gauge { display: flex; }
-    #hava-pop .gauge button { padding: 0; width: 18px; height: 18px; border-radius: 6px; display: grid; place-items: center; color: var(--mut); }
-    #hava-pop .gauge button:hover { background: var(--hov); color: var(--tx); }
-    #hava-pop .gauge svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-    #hava-pop .gb { flex: 1; height: 5px; border-radius: 3px; background: var(--fld); overflow: hidden; }
-    #hava-pop .gf { display: block; height: 100%; background: var(--grad); border-radius: 3px; }
+    #hava-pop .fill.v::before { inset: auto 0 0 0; width: auto; height: var(--v); border-right: 0; border-top: 2px solid #FF7A3D; background: linear-gradient(0deg, rgba(255,94,58,.5), rgba(255,200,87,.3)); }
+    #hava-pop .gauge span { display: none; }
+    #hava-pop .gauge b { font-size: 13px; }
+    #hava-pop .gauge .tick { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid var(--line); font-style: normal; font-size: 9px; line-height: 1; color: var(--mut); padding: 2px 0 0 5px; pointer-events: none; transform: translateY(-1px); }
+    #hava-pop .gauge { height: 120px; }
     #saat-pop button, #hava-pop button { padding: 7px 12px; white-space: nowrap; }
     #b-tema { position: fixed; z-index: 10; top: 16px; right: 16px; display: grid; place-items: center; width: 50px; height: 50px; padding: 0; border-radius: 16px; cursor: pointer;
       color: var(--tx); background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); box-shadow: var(--sh); }
@@ -142,6 +144,7 @@
     #corner .ib { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; border: 1px solid rgba(255,106,61,.55); background: rgba(255,106,61,.12); color: #FF8A5F; cursor: pointer; padding: 0; margin-left: -6px; flex: none; }
     #corner .ib svg.i { width: 17px; height: 17px; }
     #corner .ib[aria-pressed="true"] { background: rgba(255,106,61,.28); }
+    #corner #b-test { margin-left: 0; } /* sağ uçta, i ile simetrik (Özcan 01.12, A · Hız göstergesi) */
     #info-card { position: fixed; z-index: 9; bottom: 16px; width: 250px; padding: 12px 14px; background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--sh); }
     #info-card .ph { display: none; } /* başlık yok, üst/alt boşluk eşit (Özcan 01.12 21:51) */
     #info-card .pic.ic { background: rgba(255,106,61,.12); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
@@ -426,6 +429,7 @@
     <symbol id="i-fare" viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="6"/><path d="M12 3v6M6 10h12"/></symbol>
     <!-- Sağ kenar açma/kapama düğmeleri (Özcan seçimi 01.12, arayuz_tasarim/sag_kenar/secim.md) -->
     <symbol id="i-r-zemin" viewBox="0 0 24 24"><path d="M2.5 17L7 10h14.5L17 17z" fill="currentColor"/></symbol>
+    <symbol id="i-test" viewBox="0 0 24 24"><path d="M3.8 17.5A9 9 0 1 1 20.2 17.5"/><path d="M12 14.5l4.3-4.6"/><circle cx="12" cy="14.5" r="1.4"/></symbol>
     <symbol id="i-r-hava" viewBox="0 0 24 24"><g transform="translate(2.2 -0.6) scale(.82)"><circle cx="9" cy="8" r="3.2" vector-effect="non-scaling-stroke"/><path d="M9 1.8v1.4M3.6 3.6l1 1M1.8 8h1.4M14.4 3.6l-1 1" vector-effect="non-scaling-stroke"/><path d="M7.5 20h10a4 4 0 0 0 .4-8A5.5 5.5 0 0 0 7.6 13.6 3.2 3.2 0 0 0 7.5 20z" vector-effect="non-scaling-stroke"/></g><path d="M9.6 18.6l-.9 2.6M13.4 18.6l-.9 2.6M17.2 18.6l-.9 2.6"/></symbol>
     <symbol id="i-r-saat" viewBox="0 0 24 24"><path d="M9 6.6 9.6 2.8h4.8l.6 3.8M9 17.4l.6 3.8h4.8l.6-3.8"/><circle cx="12" cy="12" r="5.6"/><path d="M12 9.3V12l1.9 1.3"/></symbol>
     <symbol id="i-r-eksen" viewBox="0 0 24 24"><g stroke-width="1.9"><path d="M9 15V4" stroke="#4C8DFF"/><path d="M9 15l10 4" stroke="#E5484D"/><path d="M9 15l-6 4" stroke="#3ECF8E"/><circle cx="9" cy="15" r="1.5" fill="currentColor" stroke="none"/></g></symbol>
@@ -473,6 +477,7 @@
   <div id="corner">
     <button id="b-info" class="ib" aria-label="Bilgi" aria-pressed="false"><svg class="i"><use href="#i-bilgi"/></svg></button>
     <span id="status" role="button" tabindex="0" aria-label="Test bulguları" aria-pressed="false"><i></i><span id="status-text">Bağlanıyor…</span><b id="s-fps">-</b></span>
+    <button id="b-test" class="ib" aria-label="Test" aria-pressed="false"><svg class="i"><use href="#i-test"/></svg></button>
   </div>
 
   <!-- Sağ kenar: Lens grupları yerine yalnız ikonlu açma/kapama düğmeleri (viewer.js doldurur). -->

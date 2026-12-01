@@ -8,7 +8,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
  * sayı yaz, sağ tık varsayılana dön.
  *   el: <div class="fill" data-key data-min data-max data-step>
  */
-export function makeFill(el, { label, get, set, def, fmt, parse }) {
+export function makeFill(el, { label, get, set, def, fmt, parse, vertical = false }) {
   const min = Number(el.dataset.min);
   const max = Number(el.dataset.max);
   const step = Number(el.dataset.step || 0.01);
@@ -24,9 +24,10 @@ export function makeFill(el, { label, get, set, def, fmt, parse }) {
   let editing = false;
 
   const snap = (v) => clamp(Math.round(v / step) * step, min, max);
-  function fromX(x) {
+  // Dikey dolguda (vertical) yukarı sürüklemek artırır.
+  function fromX(x, y) {
     const r = el.getBoundingClientRect();
-    return snap(min + ((x - r.left) / r.width) * (max - min));
+    return snap(min + (vertical ? (r.bottom - y) / r.height : (x - r.left) / r.width) * (max - min));
   }
   function render() {
     const v = get();
@@ -39,9 +40,9 @@ export function makeFill(el, { label, get, set, def, fmt, parse }) {
     dragging = true;
     el.setPointerCapture(e.pointerId);
     el.classList.add('drag');
-    set(fromX(e.clientX));
+    set(fromX(e.clientX, e.clientY));
   });
-  el.addEventListener('pointermove', (e) => { if (dragging) set(fromX(e.clientX)); });
+  el.addEventListener('pointermove', (e) => { if (dragging) set(fromX(e.clientX, e.clientY)); });
   const end = () => { dragging = false; el.classList.remove('drag'); };
   el.addEventListener('pointerup', end);
   el.addEventListener('pointercancel', end);

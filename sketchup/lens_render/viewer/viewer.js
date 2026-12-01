@@ -13,6 +13,7 @@ import { initNavigation, MOUSE_DEFAULTS } from './navigation.js';
 import { VIEWS, placeView, makeAxes, scaleDashes } from './views.js';
 import { initSceneStage } from './scene_stage.js';
 import { initViewPad } from './view_pad.js';
+import { makeFill } from './ui_kit.js';
 import { createBatcher } from './batcher.js';
 import { Effects } from './effects.js';
 
@@ -705,10 +706,12 @@ function fillTest() {
 function showTest(v) {
   $('test-card').classList.toggle('hidden', !v);
   $('status').setAttribute('aria-pressed', String(v));
+  $('b-test').setAttribute('aria-pressed', String(v));
   clearInterval(testTimer);
   if (v) { placeTest(); fillTest(); testTimer = setInterval(fillTest, 500); }
 }
 $('status').addEventListener('click', () => showTest($('test-card').classList.contains('hidden')));
+$('b-test').addEventListener('click', () => showTest($('test-card').classList.contains('hidden')));
 $('status').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('status').click(); } });
 window.addEventListener('resize', () => {
   if (!$('info-card').classList.contains('hidden')) placeInfo();
@@ -959,12 +962,14 @@ panel.onCompass(() => groups.refresh());
 const RAIL = [['Zaman', 'r-saat', 'saat'], ['Hava', 'r-hava', 'hava'], null, ['Eksenler', 'eksen'], ['Kuzey rozeti', 'kuzey'], ['Pusula', 'pusula2'], ['Görüntü kalitesi', 'ekran', 'goruntu'], null,
   ['Çizgiler', 'cizgi'], /* ['Görünüm paneli', 'gpanel'], kalktı: Özcan 01.12 "gereksiz" (view_pad.js IZGARA) */ null,
   ['Gölgeler', 'golge'], ['Keskin gölgeler', 'keskin'], ['Güneş tonları', 'gton'], ['Mesafe tonu', 'mesafe'], null,
-  ['Yağmur damlaları', 'yagmur'], ['Kar taneleri', 'kar'], null, ['Zemin', 'zemin'], null, ['Fare', 'fare', 'fare']];
+  /* ['Yağmur damlaları', 'yagmur'], ['Kar taneleri', 'kar'], null, kalktı: yağış yalnız hava menüsünden (Özcan 01.12 22:16) */
+  ['Zemin', 'zemin'], null, ['Fare', 'fare', 'fare']];
 const railBtns = [];
 const POPS = {
   saat: { presets: TIME_PRESETS, key: 'zaman', apply: (k) => env.applyTime(k) },
   // Etkin hava seçeneğinin altında şiddet göstergesi ve aşağı/yukarı düğmeleri (Özcan 01.12 22:01).
-  hava: { presets: WEATHER_PRESETS, key: 'hava', apply: (k) => env.applyWeather(k), level: { bulutlu: 'cloud', yagmur: 'rain', kar: 'snow', sis: 'fog' } },
+  hava: { presets: WEATHER_PRESETS, key: 'hava', apply: (k) => env.applyWeather(k), level: { bulutlu: 'cloud', yagmur: 'rain', kar: 'snow', sis: 'fog' },
+    extras: { nem: { label: 'Nem', key: 'wet' }, ruzgar: { label: 'Rüzgar', key: 'wind' } } },
 };
 const popShows = [];
 {
@@ -986,30 +991,44 @@ const popShows = [];
       b.innerHTML = `<svg class="i"><use href="#i-${r[1]}"/></svg>`;
       const pop = $(`${r[2]}-pop`);
       const lv = popDef.level || {};
+      const extras = popDef.extras || {};
+      const open = new Set(); // açık ek göstergeler (Nem, Rüzgar)
       const mark = () => {
         for (const x of pop.children) {
-          const k = x.dataset.v, on = k === env.settings[popDef.key];
+          const k = x.dataset.v; if (!k) continue;
+          const on = k in extras ? open.has(k) : k === env.settings[popDef.key];
           x.classList.toggle('on', on);
           x.querySelector('button')?.classList.toggle('on', on);
-          const f = x.querySelector('.gf'); if (f) f.style.width = `${Math.round(Math.min(1, Math.max(0, env.settings[lv[k]] || 0)) * 100)}%`;
+          if (on) fills[k]?.render();
         }
       };
-      const step = (k, d) => { // şiddeti %10 değiştir; seçili hava adı korunur
-        const key = lv[k], v = Math.round(Math.min(1, Math.max(0, (env.settings[key] || 0) + d)) * 10) / 10;
-        env.set({ [key]: v, hava: k }); mark();
+      const fills = {};
+      // Ortam'daki eski dolgu kaydırıcı, dikey: sürükle/tıkla, çift tık yaz, sağ tık varsayılan.
+      // 25 / 50 / 75 ölçeği; çizgiye 4 puan yaklaşınca oturur (Özcan 01.12 22:13-22:14). Seçili hava adı korunur.
+      const gauge = (col, k, key, label, hava, def) => {
+        const g = document.createElement('div');
+        g.className = 'fill gauge v'; g.dataset.min = '0'; g.dataset.max = '1'; g.dataset.step = '0.01';
+        col.appendChild(g);
+        fills[k] = makeFill(g, { label, fmt: (n) => `%${Math.round(n * 100)}`, parse: (t) => Number(String(t).replace(',', '.')) / 100,
+          get: () => env.settings[key] || 0, def, vertical: true,
+          set: (n) => { for (const t of [0.25, 0.5, 0.75]) if (Math.abs(n - t) <= 0.04) n = t; env.set({ [key]: n, hava: hava() }); } });
+        for (const t of [25, 50, 75]) { const m = document.createElement('i'); m.className = 'tick'; m.style.bottom = `${t}%`; m.textContent = t; g.appendChild(m); }
       };
       for (const [k, v] of Object.entries(popDef.presets)) {
         const x = document.createElement('button'); x.textContent = v.label;
         x.addEventListener('click', () => { popDef.apply(k); mark(); });
         if (!popDef.level) { x.dataset.v = k; pop.appendChild(x); continue; }
         const col = document.createElement('div'); col.className = 'pi'; col.dataset.v = k; col.appendChild(x);
-        if (lv[k]) {
-          const g = document.createElement('div'); g.className = 'gauge';
-          g.innerHTML = '<button class="dn" aria-label="Azalt"><svg viewBox="0 0 12 12"><path d="M3 4.5l3 3 3-3"/></svg></button><span class="gb"><span class="gf"></span></span><button class="up" aria-label="Artır"><svg viewBox="0 0 12 12"><path d="M3 7.5l3-3 3 3"/></svg></button>';
-          g.querySelector('.dn').addEventListener('click', () => step(k, -0.1));
-          g.querySelector('.up').addEventListener('click', () => step(k, 0.1));
-          col.appendChild(g);
-        }
+        if (lv[k]) gauge(col, k, lv[k], v.label, () => k, () => v[lv[k]] ?? 0);
+        pop.appendChild(col);
+      }
+      // Ek göstergeler (Nem, Rüzgar): hava seçimini değiştirmez; basınca kendi kaydırıcısı açılır/kapanır (Özcan 01.12 22:19).
+      if (Object.keys(extras).length) { const sp = document.createElement('div'); sp.className = 'psep'; pop.appendChild(sp); }
+      for (const [k, v] of Object.entries(extras)) {
+        const x = document.createElement('button'); x.textContent = v.label;
+        x.addEventListener('click', () => { if (open.has(k)) open.delete(k); else open.add(k); mark(); });
+        const col = document.createElement('div'); col.className = 'pi'; col.dataset.v = k; col.appendChild(x);
+        gauge(col, k, v.key, v.label, () => env.settings.hava, () => WEATHER_PRESETS[env.settings.hava]?.[v.key] ?? 0);
         pop.appendChild(col);
       }
       const show = (on) => {
