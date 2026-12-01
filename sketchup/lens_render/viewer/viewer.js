@@ -930,7 +930,7 @@ panel.onCompass(() => groups.refresh());
 // Ayarlar dağıldı (Özcan 01.12 23:37): Görüntü kalitesi Pusula'nın altında, Fare en altta; ikisi panel açar.
 // En üstte kol saati: Sabah / Öğle / Akşam / Gece seçimlerini açar (Özcan 23:47).
 const RAIL = [['Zaman', 'r-saat', 'saat'], null, ['Eksenler', 'eksen'], ['Kuzey rozeti', 'kuzey'], ['Pusula', 'pusula2'], ['Görüntü kalitesi', 'ekran', 'goruntu'], null,
-  ['Çizgiler', 'cizgi'], ['Görünüm paneli', 'gpanel'], null,
+  ['Çizgiler', 'cizgi'], /* ['Görünüm paneli', 'gpanel'], kalktı: Özcan 01.12 "gereksiz" (view_pad.js IZGARA) */ null,
   ['Gölgeler', 'golge'], ['Keskin gölgeler', 'keskin'], ['Güneş tonları', 'gton'], ['Mesafe tonu', 'mesafe'], null,
   ['Yağmur damlaları', 'yagmur'], ['Kar taneleri', 'kar'], null, ['Zemin', 'zemin'], null, ['Fare', 'fare', 'fare']];
 const railBtns = [];

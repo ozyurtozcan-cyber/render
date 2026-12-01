@@ -35,7 +35,7 @@ const { chromium } = require('playwright');
   r.sagKenar = await page.evaluate(() => {
     const rail = document.getElementById('rail').getBoundingClientRect(), k = document.getElementById('corner').getBoundingClientRect();
     const bs = [...document.querySelectorAll('#rail .rb:not(.pm):not(.saat)')], pm = [...document.querySelectorAll('#rail .rb.pm')].map((b) => b.dataset.mod);
-    return { grupDugmesiYok: !document.querySelector('[data-mod="gruplar"]'), ayarDisliYok: !document.querySelector('[data-mod="ayarlar"]'), panelDugmeleri: pm.join() === 'goruntu,fare', oniki: bs.length === 12, temaSagUstte: (() => { const t = document.getElementById('b-tema').getBoundingClientRect(); return Math.round(t.right) === 1264 && Math.round(t.top) === 16 && ['Koyu', 'Açık'].includes(document.getElementById('b-tema').getAttribute('aria-label')); })(), kameraBolumuYok: !document.querySelector('#mod-ayarlar #b-fit:not([tabindex])') && getComputedStyle(document.getElementById('controls')).display === 'none', yaziYok: bs.every((b) => b.textContent.trim() === ''),
+    return { grupDugmesiYok: !document.querySelector('[data-mod="gruplar"]'), ayarDisliYok: !document.querySelector('[data-mod="ayarlar"]'), panelDugmeleri: pm.join() === 'goruntu,fare', oniki: bs.length === 11, temaSagUstte: (() => { const t = document.getElementById('b-tema').getBoundingClientRect(); return Math.round(t.right) === 1264 && Math.round(t.top) === 16 && ['Koyu', 'Açık'].includes(document.getElementById('b-tema').getAttribute('aria-label')); })(), kameraBolumuYok: !document.querySelector('#mod-ayarlar #b-fit:not([tabindex])') && getComputedStyle(document.getElementById('controls')).display === 'none', yaziYok: bs.every((b) => b.textContent.trim() === ''),
       sagda: Math.round(rail.right) === 1264, hapUstunde: rail.bottom <= k.top - 4, adlar: bs.every((b) => b.getAttribute('aria-label')) };
   });
   await page.click('#rail button[data-mod="fare"]');
@@ -49,7 +49,8 @@ const { chromium } = require('playwright');
       sira: y('#vpad') < y('#stage .stage-list'), sahneEkleYok: !document.querySelector('.sadd'),
       baslikSahne: document.querySelector('#vpad .vp-t').textContent === 'Sahne',
       acikkenDugmeYok: getComputedStyle(document.getElementById('b-sahne')).display === 'none', ucgenYok: !document.querySelector('#b-sahne .chev'),
-      ikon33: document.querySelector('#vpad .vp-b .vp-i').getBoundingClientRect().height > 30,
+      gorunumDugmeleriYok: getComputedStyle(document.querySelector('#vpad .vp-grid')).display === 'none',
+      raydaGorunumYok: ![...document.querySelectorAll('#rail button')].some((b) => b.getAttribute('aria-label') === 'Görünüm paneli'),
       yesilArti: getComputedStyle(document.querySelector('#vpad .vp-add')).backgroundColor === 'rgb(62, 207, 142)' };
   });
   await page.evaluate(() => window.lens.openModule('sahne'));
@@ -89,7 +90,7 @@ const { chromium } = require('playwright');
   // Uzun liste kayar, satırlar kesilmez.
   r.uzunListe = await page.evaluate(() => {
     const L = window.lens; const keep = { list: L.scenes.list, selected: L.scenes.selected };
-    const names = ['İnce 1', 'İnce 2', 'İnce 4', 'Hürriyet', 'Hürriyet Altlıkları', 'Temel Süzgeç', 'Arka Cephe', '-2 Bodrum', '-1 Bodrum', 'Zemin kat', '1.Kat', '2-3.Kat', '4-5-6.Kat', '7.Kat', '8. Kat', '9.Kat', 'Dubleks Üst', 'Kule'];
+    const names = ['İnce 1', 'İnce 2', 'İnce 4', 'Hürriyet', 'Hürriyet Altlıkları', 'Temel Süzgeç', 'Arka Cephe', '-2 Bodrum', '-1 Bodrum', 'Zemin kat', '1.Kat', '2-3.Kat', '4-5-6.Kat', '7.Kat', '8. Kat', '9.Kat', 'Dubleks Üst', 'Kule', 'Çatı', 'Teras', 'Bahçe', 'Otopark', 'Giriş', 'Lobi', 'Havuz', 'Spor', 'Kafe', 'Ofis'];
     L.scenes.update({ list: names.map((name) => ({ name })), selected: 'İnce 4' });
     const rows = [...document.querySelectorAll('#stage .sn')];
     const box = document.querySelector('#stage .stage-list');

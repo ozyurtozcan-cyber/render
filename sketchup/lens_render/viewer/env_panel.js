@@ -127,6 +127,10 @@ export function initEnvPanel(env, north) {
     fmtHour,
   };
   const strips = [makeDayStrip($('e-strip'), stripOpts), makeDayStrip($('m-strip'), stripOpts)];
+  // Zaman yalnız sağ kenardaki kol saatinde (0.4.69). Ortam'daki saat şeridini ve
+  // Ortam düğmesinin sağ tık mini şeridini geri getirmek için true yap.
+  const ZAMAN_ORTAMDA = false;
+  if (!ZAMAN_ORTAMDA) $('e-strip').style.display = 'none';
 
   // Günü oynat: saniyede bir saat ilerler.
   let last = 0;
@@ -251,7 +255,7 @@ export function initEnvPanel(env, north) {
   for (const b of document.querySelectorAll('#bar .tb')) {
     b.addEventListener('contextmenu', (e) => {
       e.preventDefault();
-      if (b.dataset.mod === 'ortam') {
+      if (b.dataset.mod === 'ortam' && ZAMAN_ORTAMDA) {
         if (mini.classList.contains('hidden')) openMini(b); else closeMini();
       } else closeMini();
     });

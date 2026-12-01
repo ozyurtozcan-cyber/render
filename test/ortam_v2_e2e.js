@@ -47,12 +47,9 @@ const { chromium } = require('playwright');
   r.sisVarsayilan = (await S()).fog;
   r.dolguYazisi = await page.evaluate(() => document.querySelector('.fill[data-key="cloud"]').textContent);
 
-  // Gün şeridi: 18:00 noktasına tıkla.
+  // Saat şeridi Ortam'dan kalktı (zaman yalnız kol saatinde).
   await page.click('#env-tabs button[data-tab="gunes"]');
-  const st = await page.evaluate(() => { const b = document.querySelector('#e-strip .strip').getBoundingClientRect(); return [b.left, b.width, b.top + b.height / 2]; });
-  await page.mouse.click(st[0] + st[1] * 0.75, st[2]);
-  r.seritSaat = +(await S()).hour.toFixed(2);
-  r.seritYazi = await page.evaluate(() => document.querySelector('#e-strip em').textContent);
+  r.seritGizli = await page.evaluate(() => getComputedStyle(document.getElementById('e-strip')).display === 'none');
 
   // Kuzey kadranı: sağa sürükle = 90°, ortadaki sayıya tıklayıp yaz.
   const d = await center('#e-dial .dial');
@@ -93,15 +90,10 @@ const { chromium } = require('playwright');
   await page.waitForFunction(() => window.lens && window.lens.defs.size >= 5, null, { timeout: 20000 });
   r.siraYenidenYukle = await order();
 
-  // Sağ tık: Ortam düğmesinde mini ayar.
+  // Sağ tık: Ortam düğmesinde artık mini saat şeridi açılmaz (zaman kol saatinde).
   await page.evaluate(() => window.lens.openModule(''));
   await page.click('#bar button[data-mod="ortam"]', { button: 'right' });
-  r.miniAcik = await page.evaluate(() => !document.getElementById('mini').classList.contains('hidden') && document.getElementById('mod-ortam').classList.contains('hidden'));
-  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}_mini.png` });
-  await page.evaluate(() => window.lens.env.applyTime('gece')); // Zaman Ortam'dan kalktı (kol saati)
-  r.miniGece = (await S()).zaman;
-  await page.keyboard.press('Escape');
-  r.miniKapandi = await page.evaluate(() => document.getElementById('mini').classList.contains('hidden'));
+  r.miniKapali = await page.evaluate(() => document.getElementById('mini').classList.contains('hidden'));
 
   // Varsayılan: ayarlar, pusula ve sıra sıfırlanır.
   await page.evaluate(() => window.lens.openModule('ortam'));
