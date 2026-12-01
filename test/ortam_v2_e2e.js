@@ -20,7 +20,7 @@ const { chromium } = require('playwright');
 
   // Kartlar: zaman ve hava bağımsız birleşir.
   await page.evaluate(() => window.lens.env.applyTime('aksam')); // Zaman Ortam'dan kalktı (kol saati)
-  await page.click('#p-hava button[data-hava="kar"]');
+  await page.evaluate(() => window.lens.env.applyWeather('kar')); // Hava Ortam'dan kalktı (sağ kenar)
   let s = await S();
   r.kartlar = { zaman: s.zaman, hava: s.hava, kar: s.snow, birikme: s.snowCover, saatAksam: s.hour > 16 && s.hour < 21,
     secili: await page.evaluate(() => [...document.querySelectorAll('.pc.on')].map((b) => b.dataset.zaman || b.dataset.hava)) };
@@ -112,7 +112,7 @@ const { chromium } = require('playwright');
   r.siraHafizasi = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('lens.sira.')));
   if (process.env.SHOT) {
     await page.evaluate(() => window.lens.env.applyTime('ogle')); // Zaman Ortam'dan kalktı (kol saati)
-    await page.click('#p-hava button[data-hava="acik"]');
+    await page.evaluate(() => window.lens.env.applyWeather('acik')); // Hava Ortam'dan kalktı (sağ kenar)
     await page.waitForTimeout(800);
     await page.screenshot({ path: `${process.env.SHOT}_koyu.png` });
     await page.evaluate(() => { document.documentElement.dataset.t = 'acik'; });

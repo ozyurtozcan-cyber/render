@@ -96,9 +96,17 @@
     #rail .rb { position: relative; display: grid; place-items: center; width: 40px; height: 40px; flex: none; border: 0; border-radius: 13px;
       background: none; color: var(--mut); opacity: .6; cursor: pointer; padding: 0; }
     #rail .rb:hover { opacity: 1; background: var(--hov); }
-    #saat-pop { position: fixed; z-index: 11; display: flex; gap: 2px; padding: 4px; transform: translateY(-50%); background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--sh); }
-    #saat-pop.hidden { display: none; }
-    #saat-pop button { padding: 7px 12px; white-space: nowrap; }
+    #saat-pop, #hava-pop { position: fixed; z-index: 11; display: flex; align-items: flex-start; gap: 2px; padding: 4px; background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--sh); }
+    #saat-pop.hidden, #hava-pop.hidden { display: none; }
+    #hava-pop .pi { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
+    #hava-pop .gauge { display: none; align-items: center; gap: 3px; padding: 0 1px 2px; }
+    #hava-pop .pi.on .gauge { display: flex; }
+    #hava-pop .gauge button { padding: 0; width: 18px; height: 18px; border-radius: 6px; display: grid; place-items: center; color: var(--mut); }
+    #hava-pop .gauge button:hover { background: var(--hov); color: var(--tx); }
+    #hava-pop .gauge svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    #hava-pop .gb { flex: 1; height: 5px; border-radius: 3px; background: var(--fld); overflow: hidden; }
+    #hava-pop .gf { display: block; height: 100%; background: var(--grad); border-radius: 3px; }
+    #saat-pop button, #hava-pop button { padding: 7px 12px; white-space: nowrap; }
     #b-tema { position: fixed; z-index: 10; top: 16px; right: 16px; display: grid; place-items: center; width: 50px; height: 50px; padding: 0; border-radius: 16px; cursor: pointer;
       color: var(--tx); background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); box-shadow: var(--sh); }
     #b-tema svg.i { width: 22px; height: 22px; }
@@ -418,6 +426,7 @@
     <symbol id="i-fare" viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="6"/><path d="M12 3v6M6 10h12"/></symbol>
     <!-- Sağ kenar açma/kapama düğmeleri (Özcan seçimi 01.12, arayuz_tasarim/sag_kenar/secim.md) -->
     <symbol id="i-r-zemin" viewBox="0 0 24 24"><path d="M2.5 17L7 10h14.5L17 17z" fill="currentColor"/></symbol>
+    <symbol id="i-r-hava" viewBox="0 0 24 24"><g transform="translate(2.2 -0.6) scale(.82)"><circle cx="9" cy="8" r="3.2" vector-effect="non-scaling-stroke"/><path d="M9 1.8v1.4M3.6 3.6l1 1M1.8 8h1.4M14.4 3.6l-1 1" vector-effect="non-scaling-stroke"/><path d="M7.5 20h10a4 4 0 0 0 .4-8A5.5 5.5 0 0 0 7.6 13.6 3.2 3.2 0 0 0 7.5 20z" vector-effect="non-scaling-stroke"/></g><path d="M9.6 18.6l-.9 2.6M13.4 18.6l-.9 2.6M17.2 18.6l-.9 2.6"/></symbol>
     <symbol id="i-r-saat" viewBox="0 0 24 24"><path d="M9 6.6 9.6 2.8h4.8l.6 3.8M9 17.4l.6 3.8h4.8l.6-3.8"/><circle cx="12" cy="12" r="5.6"/><path d="M12 9.3V12l1.9 1.3"/></symbol>
     <symbol id="i-r-eksen" viewBox="0 0 24 24"><g stroke-width="1.9"><path d="M9 15V4" stroke="#4C8DFF"/><path d="M9 15l10 4" stroke="#E5484D"/><path d="M9 15l-6 4" stroke="#3ECF8E"/><circle cx="9" cy="15" r="1.5" fill="currentColor" stroke="none"/></g></symbol>
     <symbol id="i-r-cizgi" viewBox="0 0 24 24"><path d="M4 20L20 4"/><path d="M4 13l7-7M11 20l7-7"/></symbol>
@@ -470,6 +479,7 @@
   <button id="b-tema" class="rb tema" aria-label="Tema"></button>
   <div id="rail" role="toolbar" aria-label="Görünüm düğmeleri"></div>
   <div id="saat-pop" class="seg hidden" role="group" aria-label="Zaman"></div>
+  <div id="hava-pop" class="seg hidden" role="group" aria-label="Hava"></div>
   <div id="rail-tip"></div>
 
   <!-- Ayarlar dağıldı (Özcan 01.12 23:37): Görüntü kalitesi ve Fare sağ kenardaki kendi düğmelerinden açılır. -->
@@ -548,8 +558,9 @@
     <div id="env-body" class="pb">
       <!-- Zaman Ortam'dan kalktı; sağ kenardaki kol saatinde (Özcan 01.12 23:50). Kartlar kod için gizli durur. -->
       <div class="pcs z" id="p-zaman" style="display:none"></div>
-      <div class="lbl">Hava</div>
-      <div class="pcs h" id="p-hava"></div>
+      <!-- Hava Ortam'dan kalktı; sağ kenarda kol saatinin altında (Özcan 01.12 21:59). Kartlar kod için gizli durur. -->
+      <div class="lbl" style="display:none">Hava</div>
+      <div class="pcs h" id="p-hava" style="display:none"></div>
       <div class="tabs" id="env-tabs" role="tablist">
         <button data-tab="gunes" class="on"><svg class="i"><use href="#i-gunes"/></svg>Güneş</button>
         <button data-tab="gok"><svg class="i"><use href="#i-gok"/></svg>Gökyüzü</button>

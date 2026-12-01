@@ -5,7 +5,7 @@
 
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
-import { Environment, patchMaterial, cleanSettings, surfaceUniforms, TIME_PRESETS } from './environment.js';
+import { Environment, patchMaterial, cleanSettings, surfaceUniforms, TIME_PRESETS, WEATHER_PRESETS } from './environment.js';
 import { initEnvPanel } from './env_panel.js';
 import { NorthTool } from './north_tool.js';
 import { initScenes, initGroups } from './modules.js';
@@ -955,11 +955,18 @@ panel.onCompass(() => groups.refresh());
 // Eksen, yön (kuzey rozeti) ve pusula en üstte; Zemin en altta (Özcan 01.12 19:01, 19:03).
 // Ayarlar dağıldı (Özcan 01.12 23:37): Görüntü kalitesi Pusula'nın altında, Fare en altta; ikisi panel açar.
 // En üstte kol saati: Sabah / Öğle / Akşam / Gece seçimlerini açar (Özcan 23:47).
-const RAIL = [['Zaman', 'r-saat', 'saat'], null, ['Eksenler', 'eksen'], ['Kuzey rozeti', 'kuzey'], ['Pusula', 'pusula2'], ['Görüntü kalitesi', 'ekran', 'goruntu'], null,
+// Kol saatinin altında hava: Açık / Bulutlu / Yağmur / Kar / Sis (Özcan 01.12 21:59; Hava Ortam'dan kalktı).
+const RAIL = [['Zaman', 'r-saat', 'saat'], ['Hava', 'r-hava', 'hava'], null, ['Eksenler', 'eksen'], ['Kuzey rozeti', 'kuzey'], ['Pusula', 'pusula2'], ['Görüntü kalitesi', 'ekran', 'goruntu'], null,
   ['Çizgiler', 'cizgi'], /* ['Görünüm paneli', 'gpanel'], kalktı: Özcan 01.12 "gereksiz" (view_pad.js IZGARA) */ null,
   ['Gölgeler', 'golge'], ['Keskin gölgeler', 'keskin'], ['Güneş tonları', 'gton'], ['Mesafe tonu', 'mesafe'], null,
   ['Yağmur damlaları', 'yagmur'], ['Kar taneleri', 'kar'], null, ['Zemin', 'zemin'], null, ['Fare', 'fare', 'fare']];
 const railBtns = [];
+const POPS = {
+  saat: { presets: TIME_PRESETS, key: 'zaman', apply: (k) => env.applyTime(k) },
+  // Etkin hava seçeneğinin altında şiddet göstergesi ve aşağı/yukarı düğmeleri (Özcan 01.12 22:01).
+  hava: { presets: WEATHER_PRESETS, key: 'hava', apply: (k) => env.applyWeather(k), level: { bulutlu: 'cloud', yagmur: 'rain', kar: 'snow', sis: 'fog' } },
+};
+const popShows = [];
 {
   const box = $('rail'), tip = $('rail-tip');
   const item = (label) => { for (const g of groups.groups) for (const it of g.items) if (it.label === label) return it; return null; };
@@ -972,21 +979,50 @@ const railBtns = [];
   setTheme(document.documentElement.dataset.t);
   for (const r of RAIL) {
     if (!r) { const sp = document.createElement('div'); sp.className = 'rsep'; box.appendChild(sp); continue; }
-    if (r[2] === 'saat') { // kol saati: yanında dört zaman düğmesi
+    const popDef = POPS[r[2]];
+    if (popDef) { // kol saati ve hava: yanında seçim düğmeleri açılır
       const b = document.createElement('button');
-      b.className = 'rb saat'; b.setAttribute('aria-label', r[0]);
+      b.className = `rb ${r[2]}`; b.setAttribute('aria-label', r[0]);
       b.innerHTML = `<svg class="i"><use href="#i-${r[1]}"/></svg>`;
-      const pop = $('saat-pop');
-      const mark = () => { for (const x of pop.children) x.classList.toggle('on', x.dataset.v === env.settings.zaman); };
-      for (const [k, v] of Object.entries(TIME_PRESETS)) {
-        const x = document.createElement('button'); x.dataset.v = k; x.textContent = v.label;
-        x.addEventListener('click', () => { env.applyTime(k); mark(); });
-        pop.appendChild(x);
+      const pop = $(`${r[2]}-pop`);
+      const lv = popDef.level || {};
+      const mark = () => {
+        for (const x of pop.children) {
+          const k = x.dataset.v, on = k === env.settings[popDef.key];
+          x.classList.toggle('on', on);
+          x.querySelector('button')?.classList.toggle('on', on);
+          const f = x.querySelector('.gf'); if (f) f.style.width = `${Math.round(Math.min(1, Math.max(0, env.settings[lv[k]] || 0)) * 100)}%`;
+        }
+      };
+      const step = (k, d) => { // şiddeti %10 değiştir; seçili hava adı korunur
+        const key = lv[k], v = Math.round(Math.min(1, Math.max(0, (env.settings[key] || 0) + d)) * 10) / 10;
+        env.set({ [key]: v, hava: k }); mark();
+      };
+      for (const [k, v] of Object.entries(popDef.presets)) {
+        const x = document.createElement('button'); x.textContent = v.label;
+        x.addEventListener('click', () => { popDef.apply(k); mark(); });
+        if (!popDef.level) { x.dataset.v = k; pop.appendChild(x); continue; }
+        const col = document.createElement('div'); col.className = 'pi'; col.dataset.v = k; col.appendChild(x);
+        if (lv[k]) {
+          const g = document.createElement('div'); g.className = 'gauge';
+          g.innerHTML = '<button class="dn" aria-label="Azalt"><svg viewBox="0 0 12 12"><path d="M3 4.5l3 3 3-3"/></svg></button><span class="gb"><span class="gf"></span></span><button class="up" aria-label="Artır"><svg viewBox="0 0 12 12"><path d="M3 7.5l3-3 3 3"/></svg></button>';
+          g.querySelector('.dn').addEventListener('click', () => step(k, -0.1));
+          g.querySelector('.up').addEventListener('click', () => step(k, 0.1));
+          col.appendChild(g);
+        }
+        pop.appendChild(col);
       }
       const show = (on) => {
+        if (on) for (const f of popShows) if (f !== show) f(false);
         pop.classList.toggle('hidden', !on); b.classList.toggle('on', on);
-        if (on) { const q = b.getBoundingClientRect(); pop.style.right = `${innerWidth - q.left + 8}px`; pop.style.top = `${q.top + q.height / 2}px`; mark(); tip.style.display = 'none'; }
+        if (!on) return;
+        mark(); tip.style.display = 'none';
+        // Seçenek satırı düğmeyle aynı hizada; gösterge altına uzar.
+        const q = b.getBoundingClientRect(), row = pop.querySelector('button').getBoundingClientRect(), p0 = pop.getBoundingClientRect();
+        pop.style.right = `${innerWidth - q.left + 8}px`;
+        pop.style.top = `${q.top + q.height / 2 - (row.top - p0.top) - row.height / 2}px`;
       };
+      popShows.push(show);
       b.addEventListener('click', () => show(pop.classList.contains('hidden')));
       b.addEventListener('mouseenter', () => { if (pop.classList.contains('hidden')) showTip(b); });
       b.addEventListener('mouseleave', () => { tip.style.display = 'none'; });

@@ -216,7 +216,9 @@ export class NorthTool {
     el.style.background = snapped ? '#FF6A3D' : 'rgba(20,26,43,.82)';
     // Pencereden taşmasın (Testçi 01.12: üst kenara yakın sürüklerken etiket kayboluyordu).
     const w = el.offsetWidth || 50, h = el.offsetHeight || 24;
-    el.style.left = `${Math.max(8, Math.min(ev.clientX + 16, innerWidth - w - 8))}px`;
+    // Sağ düğme sütununun üstüne binmesin (Testçi 0.4.69): sağ sınır sütunun solu.
+    const rail = document.getElementById('rail'), maxR = rail && rail.getClientRects().length ? rail.getBoundingClientRect().left - 8 : innerWidth - 8;
+    el.style.left = `${Math.max(8, Math.min(ev.clientX + 16, maxR - w))}px`;
     el.style.top = `${Math.max(8, Math.min(ev.clientY - h - 12, innerHeight - h - 8))}px`;
     // Eksene oturunca pusula da turuncuya döner (çizimde de görünsün).
     this.compass.material.color.set(snapped ? 0xFF9A6A : 0xffffff);
