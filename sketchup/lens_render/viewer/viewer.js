@@ -144,6 +144,9 @@ const defaultMaterial = patchMaterial(new THREE.MeshStandardMaterial({ color: 0x
 // Serbest kenarlar (yüzü olmayan çizgiler, ör. DWG'den gelen araba sembolleri):
 // SketchUp stilinin kenar rengiyle ince çizgi. Hızlı çizimde hepsi tek çizgi grubunda.
 const lineMaterial = new THREE.LineBasicMaterial({ color: 0x000000, toneMapped: false });
+// Özcan 01.12: "çizgiler şimdilik gereksiz". Varsayılan kapalı; Lens grupları > Çizgiler ile
+// açılır. Kapalıyken malzeme görünmez, çizim yükü yok; açıp kapatmak yeniden kurulum istemez.
+try { lineMaterial.visible = localStorage.getItem('lens.cizgi') === '1'; } catch (e) { lineMaterial.visible = false; }
 function setFaceColors(msg) {
   if (msg.edge) lineMaterial.color.setRGB(msg.edge[0] / 255, msg.edge[1] / 255, msg.edge[2] / 255, THREE.SRGBColorSpace);
   const c = (a) => a && new THREE.Color().setRGB(a[0] / 255, a[1] / 255, a[2] / 255, THREE.SRGBColorSpace);
@@ -808,6 +811,7 @@ groups.register('yardimci', { label: 'Zemin', ...checkbox('c-ground') });
 groups.register('yardimci', { label: 'Kuzey rozeti', get: () => !!env.settings.northBadge, set: (v) => env.set({ northBadge: v }) });
 groups.register('yardimci', { label: 'Pusula', get: () => panel.compass, set: (v) => panel.setCompass(v) });
 groups.register('yardimci', { label: 'Gölgeler', ...checkbox('c-shadows') });
+groups.register('yardimci', { label: 'Çizgiler', get: () => lineMaterial.visible, set: (v) => { lineMaterial.visible = v; try { localStorage.setItem('lens.cizgi', v ? '1' : '0'); } catch (e) { /* yok say */ } } });
 groups.register('yardimci', { label: 'Eksenler', get: () => axes.visible, set: (v) => { axes.visible = v; try { localStorage.setItem('lens.eksen', v ? '1' : '0'); } catch (e) { /* yok say */ } } });
 
 // Hazır görünümler (sol alttaki görünüm paneli): Üst (plan), Ön, Sağ, Arka, Sol,
