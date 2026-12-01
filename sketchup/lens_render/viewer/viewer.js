@@ -930,7 +930,7 @@ function railRefresh() { for (const [b, it] of railBtns) { const on = !!it.get()
 railRefresh();
 // Ortam ayarı nereye kaydedilir: false = yalnız Lens'te (bu bilgisayarda, model adına
 // göre), .skp dosyasına hiç yazılmaz. true = eskisi gibi model özniteliğine yazılır.
-const ENV_TO_SKP = false;
+const ENV_TO_SKP = true; // karar 'Lens ayarlarının nerede saklanacağı' çalışmasından gelecek
 const envKey = () => `lens.ortam:${modelName}`;
 let envLocal = false; // bu model için Lens'te kayıtlı ortam var mı
 function loadLocalEnv() {
