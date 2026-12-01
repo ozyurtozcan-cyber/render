@@ -460,6 +460,10 @@ export const surfaceUniforms = {
   uLensSlopeBiasFar: { value: 4.4e-4 },
   // Güneş yönü (dünya, yüzeyden güneşe): gölge normal kaydırması ışık tarafına yapılsın.
   uLensSunDir: { value: new THREE.Vector3(0, 0, 1) },
+  // Mesafe tonu (Özcan 01.12, 'uzak koyu, belirgin'): bakılan noktadan (yörünge merkezi) uzaktaki
+  // yüz koyulaşır; uzaklık uLensDToneNear'dan başlar, uLensDToneLen sonra tam ton (uLensDTone).
+  // Yüzey gölgelendiricisinde: ara görüntü, ek geçiş, bellek yok; Lens zemini hariç (LENS_NO_DTONE).
+  uLensDTone: { value: 0 }, uLensDToneNear: { value: 10 }, uLensDToneLen: { value: 3 },
 };
 
 // Alçak güneşte yüzeylerdeki ince çapraz çizgiler (gölge çizgilenmesi, Özcan 01.12):
@@ -509,7 +513,7 @@ function patchShader(shader) {
   shader.uniforms.uLensWet = surfaceUniforms.uLensWet;
   shader.uniforms.uLensSnow = surfaceUniforms.uLensSnow;
   shader.uniforms.uLensSpec = surfaceUniforms.uLensSpec;
-  for (const k of ['uLensSU', 'uLensSUDark', 'uLensSULight', 'uLensSUKey', 'uLensSUSide', 'uLensSlopeBias', 'uLensSlopeBiasFar', 'uLensSUVert', 'uLensSUBack', 'uLensSunDir', 'uLensSUGraded', 'uLensSUKnee', 'uLensSUAxis']) shader.uniforms[k] = surfaceUniforms[k];
+  for (const k of ['uLensSU', 'uLensSUDark', 'uLensSULight', 'uLensSUKey', 'uLensSUSide', 'uLensSlopeBias', 'uLensSlopeBiasFar', 'uLensSUVert', 'uLensSUBack', 'uLensSunDir', 'uLensSUGraded', 'uLensSUKnee', 'uLensSUAxis', 'uLensDTone', 'uLensDToneNear', 'uLensDToneLen']) shader.uniforms[k] = surfaceUniforms[k];
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', '#include <common>\nvarying vec3 vLensN;\nuniform vec3 uLensSunDir;')
     // Gölge normal kaydırması yüzün ön normali yönündeydi. Güneş yüzün arkasından gelince
@@ -525,7 +529,7 @@ vLensN = normalize(mat3(modelMatrix) * mat3(batchingMatrix) * objectNormal);
 vLensN = normalize(mat3(modelMatrix) * objectNormal);
 #endif`);
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', '#include <common>\nvarying vec3 vLensN;\nuniform float uLensWet, uLensSnow, uLensSpec, uLensSU, uLensSUDark, uLensSULight, uLensSUKey, uLensSUSide, uLensSlopeBias, uLensSlopeBiasFar, uLensSUVert, uLensSUBack, uLensSUGraded, uLensSUKnee, uLensSUAxis;\nuniform vec3 uLensSunDir;\nfloat lensSlope = 0.0;\nfloat lensSlopeB = 0.0;\nvec3 lensToSRGB(vec3 c) { c = max(c, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }\nvec3 lensToLin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }')
+    .replace('#include <common>', '#include <common>\nvarying vec3 vLensN;\nuniform float uLensWet, uLensSnow, uLensSpec, uLensSU, uLensSUDark, uLensSULight, uLensSUKey, uLensSUSide, uLensSlopeBias, uLensSlopeBiasFar, uLensSUVert, uLensSUBack, uLensSUGraded, uLensSUKnee, uLensSUAxis, uLensDTone, uLensDToneNear, uLensDToneLen;\nuniform vec3 uLensSunDir;\nfloat lensSlope = 0.0;\nfloat lensSlopeB = 0.0;\nvec3 lensToSRGB(vec3 c) { c = max(c, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }\nvec3 lensToLin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }')
     .replace('#include <shadowmap_pars_fragment>', lensShadowPars + lensCascadeFn)
     .replace('#include <lights_fragment_begin>', `#if NUM_DIR_LIGHTS > 0
       {
@@ -579,6 +583,11 @@ vLensN = normalize(mat3(modelMatrix) * objectNormal);
           reflectedLight.indirectDiffuse = vec3(0.0);
         }
       }`)
+    // Mesafe tonu: ekrana giden sRGB renkte (0.4.54'teki ara görüntü çarpımıyla aynı sonuç).
+    .replace('#include <colorspace_fragment>', `#include <colorspace_fragment>
+#ifndef LENS_NO_DTONE
+      if (uLensDTone != 0.0) gl_FragColor.rgb *= 1.0 + uLensDTone * smoothstep(0.0, 1.0, (vViewPosition.z - uLensDToneNear) / uLensDToneLen);
+#endif`)
     .replace('#include <roughnessmap_fragment>', /* glsl */`#include <roughnessmap_fragment>
       {
         float lensUp = (gl_FrontFacing ? 1.0 : -1.0) * normalize(vLensN).z;
@@ -595,7 +604,7 @@ vLensN = normalize(mat3(modelMatrix) * objectNormal);
 /** Bir MeshStandardMaterial'ı ıslaklık/kar için hazırlar. */
 export function patchMaterial(m) {
   m.onBeforeCompile = patchShader;
-  m.customProgramCacheKey = () => 'lens-yuzey-14';
+  m.customProgramCacheKey = () => 'lens-yuzey-15';
   return m;
 }
 

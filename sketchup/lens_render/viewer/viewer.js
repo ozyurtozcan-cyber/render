@@ -94,6 +94,7 @@ const ground = new THREE.Mesh(
     color: 0xb9b4ab, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4,
   }))
 );
+ground.material.defines = { LENS_NO_DTONE: 1 }; // mesafe tonu zemine uygulanmaz (ufukta koyu bant)
 ground.receiveShadow = true;
 ground.position.z = -0.001;
 ground.scale.set(20000, 20000, 1);
@@ -766,7 +767,9 @@ function renderThumb(job) {
   ground.position.y = Math.round(cam.position.y);
   env.fitShadow(cam);
   const hid = batch.before();
+  const dt = surfaceUniforms.uLensDTone.value; surfaceUniforms.uLensDTone.value = 0; // küçük resimde mesafe tonu yok
   renderer.render(scene, cam);
+  surfaceUniforms.uLensDTone.value = dt;
   batch.after(hid);
   // Ortadan 1,6 oranında kırp.
   let sw = w;
@@ -846,14 +849,27 @@ groups.register('yardimci', { label: 'Keskin gölgeler', get: () => env.shadowFi
   groups.register('yardimci', { label: 'Güneş tonları', get: () => surfaceUniforms.uLensSUGraded.value > 0.5, set: (v) => { surfaceUniforms.uLensSUGraded.value = v ? 1 : 0; try { localStorage.setItem('lens.tonlar3', v ? '1' : '0'); } catch (e) { /* yok say */ } } });
 }
 // Mesafe tonu (Özcan 01.12, 'uzak koyu, belirgin'): bakılan noktadan uzaktaki yüzler koyulaşır,
-// pencere kenarı ile arkadaki duvar ayrışır. Kenar çizgisi ve girinti gölgesi denendi, istenmedi
-// (effects.js'te duruyor, menüde yok).
+// pencere kenarı ile arkadaki duvar ayrışır. Yüzey gölgelendiricisinde (environment.js), Lens
+// zemini hariç. 0.4.55-0.4.56'daki ekran uzayı girinti araması (leke yapıyordu) effects.js'te
+// duruyor, kullanılmıyor. Kenar çizgisi ve girinti gölgesi de istenmedi (effects.js, menüde yok).
 const DEPTH_TONE = -0.45;
 {
   let on = true;
   try { on = localStorage.getItem('lens.mesafe') !== '0'; } catch (e) { /* yok say */ }
-  effects.depthTone = on ? DEPTH_TONE : 0;
-  groups.register('yardimci', { label: 'Mesafe tonu', get: () => effects.depthTone !== 0, set: (v) => { effects.depthTone = v ? DEPTH_TONE : 0; if (!effects.active) effects.dispose(); try { localStorage.setItem('lens.mesafe', v ? '1' : '0'); } catch (e) { /* yok say */ } } });
+  surfaceUniforms.uLensDTone.value = on ? DEPTH_TONE : 0;
+  groups.register('yardimci', { label: 'Mesafe tonu', get: () => surfaceUniforms.uLensDTone.value !== 0, set: (v) => { surfaceUniforms.uLensDTone.value = v ? DEPTH_TONE : 0; try { localStorage.setItem('lens.mesafe', v ? '1' : '0'); } catch (e) { /* yok say */ } } });
+}
+const _dtV = new THREE.Vector3(), _dtF = new THREE.Vector3();
+/** Mesafe tonunun başladığı uzaklık: bakılan nokta (yörünge merkezi) kamera ekseninde. */
+function updateDepthTone() {
+  if (surfaceUniforms.uLensDTone.value === 0) return;
+  camera.getWorldDirection(_dtF);
+  let z = _dtV.copy(controls.target).sub(camera.position).dot(_dtF);
+  if (!(z > 0.3) && env.box && !env.box.isEmpty()) z = env.box.getCenter(_dtV).sub(camera.position).dot(_dtF);
+  z = Math.max(z, 0.3);
+  surfaceUniforms.uLensDToneNear.value = z;
+  // Bakılan uzaklığın %30'u kadar geride tam ton (8 m'de ~2,4 m), 0.4.54'teki gibi.
+  surfaceUniforms.uLensDToneLen.value = Math.max(z * 0.3, 0.3);
 }
 groups.register('yardimci', { label: 'Çizgiler', get: () => lineMaterial.visible, set: (v) => { lineMaterial.visible = v; try { localStorage.setItem('lens.cizgi', v ? '1' : '0'); } catch (e) { /* yok say */ } } });
 groups.register('yardimci', { label: 'Eksenler', get: () => axes.visible, set: (v) => { axes.visible = v; try { localStorage.setItem('lens.eksen', v ? '1' : '0'); } catch (e) { /* yok say */ } } });
@@ -1143,6 +1159,7 @@ function frame(now) {
     scene.matrixWorldAutoUpdate = false;
   }
   const r0 = performance.now();
+  updateDepthTone();
   if (!batch.waiting) effects.render(scene, camera); // ilk hızlı çizim kurulumu sürüyor: görüntü bekler
   const r1 = performance.now();
   // Boşta seyrek çizilen kareler ortalamaya girmez (boyutlanma başlayınca yanlış "ağır" sanılmasın).
