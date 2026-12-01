@@ -484,6 +484,22 @@ function worldBounds() {
   return new THREE.Box3().setFromObject(world);
 }
 
+// Gölge düşürenlerin kutusu (keskin gölgeler): çizgiler ve yerdeki düz yüzler (yol, arsa) gölge
+// düşürmez; büyük arazili modellerde gölge haritası yalnız binaları kapsar.
+function casterBounds(groundZ) {
+  const out = new THREE.Box3();
+  const b = new THREE.Box3();
+  world.traverse((o) => {
+    if (!o.isMesh || !o.geometry) return;
+    if (o.isInstancedMesh) { if (!o.boundingBox) o.computeBoundingBox(); b.copy(o.boundingBox); }
+    else { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); b.copy(o.geometry.boundingBox); }
+    b.applyMatrix4(o.matrixWorld);
+    if (b.max.z - b.min.z < 0.05 && b.max.z < groundZ + 0.1) return;
+    out.union(b);
+  });
+  return out;
+}
+
 function updateBounds() {
   const box = worldBounds();
   if (box.isEmpty()) return;
@@ -492,7 +508,7 @@ function updateBounds() {
   const radius = Math.max(size.length() / 2, 1);
 
   // Güneş gölgesi sahneyi tam kapsasın; zemin modelin en altında.
-  env.setBounds(center, radius, box.min.z, box);
+  env.setBounds(center, radius, box.min.z, box, casterBounds(box.min.z));
   perspCamera.far = Math.max(FAR, radius * 50);
   perspCamera.updateProjectionMatrix();
   orthoCamera.near = -radius * 50;
@@ -743,6 +759,7 @@ function renderThumb(job) {
   env.skyMesh.position.copy(cam.position);
   ground.position.x = Math.round(cam.position.x);
   ground.position.y = Math.round(cam.position.y);
+  env.fitShadow(cam);
   const hid = batch.before();
   renderer.render(scene, cam);
   batch.after(hid);
@@ -811,6 +828,9 @@ groups.register('yardimci', { label: 'Zemin', ...checkbox('c-ground') });
 groups.register('yardimci', { label: 'Kuzey rozeti', get: () => !!env.settings.northBadge, set: (v) => env.set({ northBadge: v }) });
 groups.register('yardimci', { label: 'Pusula', get: () => panel.compass, set: (v) => panel.setCompass(v) });
 groups.register('yardimci', { label: 'Gölgeler', ...checkbox('c-shadows') });
+// Keskin gölgeler (0.4.50): gölge haritası kameranın gördüğü bölgeye sıkışır. Kapalı = eski (tüm model).
+try { env.shadowFit = localStorage.getItem('lens.keskin') !== '0'; } catch (e) { env.shadowFit = true; }
+groups.register('yardimci', { label: 'Keskin gölgeler', get: () => env.shadowFit !== false, set: (v) => { env.shadowFit = v; try { localStorage.setItem('lens.keskin', v ? '1' : '0'); } catch (e) { /* yok say */ } } });
 // Renkler SketchUp formülüyle birebir (Özcan 01.12, 'tam SketchUp gibi'). Güneş tonları düğmesi
 // ek: duvar/gölge tarafı farkı ve beyazlarda yumuşak tavan. Özcan 01.12 'köşeler yine belli olmuyor':
 // varsayılan açık; kapatınca tam SketchUp.
@@ -1093,6 +1113,7 @@ function frame(now) {
     if (!thumbQueue.length) stage.refreshThumbs();
     thumb = true;
   }
+  env.fitShadow(camera);
   const hid = batch.before();
   const gl = perf.on ? renderer.getContext() : null;
   const timing = gl && gpuTimer.begin(gl);

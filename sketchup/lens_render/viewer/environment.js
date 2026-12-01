@@ -758,8 +758,11 @@ export class Environment {
 
   // --- Sahne sınırları (gölge kamerası ve zemin) ---------------------------
 
-  setBounds(center, radius, minZ, box = null) {
+  setBounds(center, radius, minZ, box = null, casterBox = null) {
     this.box = box ? box.clone() : null;
+    // Gölge düşürenlerin kutusu (çizgiler ve yerdeki düz yüzler hariç): keskin gölgelerde
+    // harita bu kutunun ışık uzayındaki izinden büyük olmaz (dışında gölge zaten yok).
+    this.casterBox = casterBox && !casterBox.isEmpty() ? casterBox.clone() : null;
     this.center.copy(center);
     this.radius = radius;
     this.groundZ = minZ;
@@ -768,20 +771,118 @@ export class Environment {
   }
 
   placeLight() {
-    const cam = this.sun.shadow.camera;
     const r = this.radius;
     this.sun.target.position.copy(this.center);
     this.sun.position.copy(this.center).addScaledVector(this.lightDir || new THREE.Vector3(0.5, -0.4, 0.75).normalize(), r * 3);
-    cam.left = -r; cam.right = r; cam.top = r; cam.bottom = -r;
+    surfaceUniforms.uLensSunDir.value.copy(this.sun.position).sub(this.sun.target.position).normalize();
+    this.shadowKey = '';
+    this.setShadowRect(-r, r, -r, r);
+  }
+
+  /**
+   * Gölge haritasının ışık uzayındaki dikdörtgeni. Derinlik aralığı hep tüm model (2r-4r):
+   * dikdörtgenin dışındaki gölge düşürenler de içeri gölge verir. Normal kaydırması ve eğim
+   * sapması doku pikseline göre ölçeklenir.
+   */
+  setShadowRect(left, right, bottom, top) {
+    const cam = this.sun.shadow.camera;
+    const r = this.radius;
+    cam.left = left; cam.right = right; cam.bottom = bottom; cam.top = top;
     // Model, ışıktan 2r-4r uzaklıkta: derinlik aralığı dar tutulursa gölge sapması
-    // (kayık sınırlar) küçülür. Yüzey çizgilenmesine karşı normal yönünde ~1 doku
-    // pikseli kaydırma; büyük modelde de oranı aynı kalır.
+    // (kayık sınırlar) küçülür. Yüzey çizgilenmesine karşı normal yönünde ~1 doku pikseli kaydırma.
     cam.near = r * 1.9; cam.far = r * 4.1;
     cam.updateProjectionMatrix();
-    const texel = (2 * r) / this.sun.shadow.mapSize.x;
+    const half = Math.max(right - left, top - bottom) / 2;
+    const texel = (2 * half) / this.sun.shadow.mapSize.x;
     this.sun.shadow.normalBias = texel * 1.2;
     this.sun.shadow.bias = -0.00005;
-    surfaceUniforms.uLensSunDir.value.copy(this.sun.position).sub(this.sun.target.position).normalize();
+    // Eğim sapması derinlik biriminde: 1 doku pikseli / derinlik aralığı (2,2r).
+    surfaceUniforms.uLensSlopeBias.value = texel / (2.2 * r);
+  }
+
+  /**
+   * Keskin gölgeler (Özcan 01.12, saçak altı şeritler): gölge haritası tüm araziyi değil,
+   * kameranın gördüğü model bölümünü kapsar; yakından bakınca gölge kenarları keskinleşir.
+   * Görüş piramidinden ışınlar model kutusuyla kesilir, noktalar ışık uzayına çevrilir.
+   * Boyut çeyrek oktav adımlarla, merkez doku pikseline oturtulur (kamera dönerken gölge kenarı
+   * kıpırdamasın). camera null ya da ayar kapalıysa tüm model.
+   */
+  fitShadow(camera) {
+    const box = this.box;
+    const r = this.radius;
+    if (!this.sun.castShadow || !box || !(r > 0)) return;
+    if (!camera || this.shadowFit === false) {
+      if (this.shadowKey !== 'tum') { this.shadowKey = 'tum'; this.setShadowRect(-r, r, -r, r); }
+      return;
+    }
+    camera.updateMatrixWorld();
+    const e = camera.matrixWorld.elements;
+    const key = `${e.map((v) => v.toFixed(3)).join(',')}|${camera.projectionMatrix.elements[0].toFixed(4)},${camera.projectionMatrix.elements[5].toFixed(4)}|${this.sun.position.x.toFixed(3)},${this.sun.position.y.toFixed(3)},${this.sun.position.z.toFixed(3)}|${r}`;
+    if (key === this.shadowKey) return;
+    this.shadowKey = key;
+    const lc = this._fitCam || (this._fitCam = new THREE.OrthographicCamera());
+    lc.position.copy(this.sun.position);
+    lc.lookAt(this.sun.target.position);
+    lc.updateMatrixWorld();
+    const inv = lc.matrixWorldInverse;
+    const ray = this._fitRay || (this._fitRay = new THREE.Ray());
+    const p = this._fitP || (this._fitP = new THREE.Vector3());
+    const ndc = this._fitN || (this._fitN = new THREE.Vector3());
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, hits = 0;
+    const add = (v) => { p.copy(v).applyMatrix4(inv); minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y); hits++; };
+    const N = 8;
+    const big = box.clone().expandByScalar(r * 0.02);
+    const exit = this._fitE || (this._fitE = new THREE.Vector3());
+    for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) {
+      ndc.set((i / N) * 2 - 1, (j / N) * 2 - 1, -1).unproject(camera);
+      if (camera.isOrthographicCamera) {
+        ray.origin.copy(ndc);
+        ray.direction.set(0, 0, -1).transformDirection(camera.matrixWorld);
+      } else {
+        ray.origin.copy(camera.position);
+        ray.direction.copy(ndc).sub(camera.position).normalize();
+      }
+      // Kutu içinden geçen parça: giriş ve çıkış noktaları (kamera kutunun içindeyse giriş = kamera).
+      const inside = big.containsPoint(ray.origin);
+      const enter = inside ? ray.origin : ray.intersectBox(big, exit) && exit.clone();
+      if (!enter) continue;
+      add(enter);
+      // Çıkış: ışını kutunun öbür ucundan geri at.
+      const far = ray.at(r * 8, p.clone());
+      const back = new THREE.Ray(far, ray.direction.clone().negate());
+      const out = back.intersectBox(big, new THREE.Vector3());
+      if (out) add(out);
+    }
+    // Görüş içindeki kutu köşeleri.
+    const corners = [box.min, box.max];
+    for (let k = 0; k < 8; k++) {
+      p.set(corners[k & 1].x, corners[(k >> 1) & 1].y, corners[(k >> 2) & 1].z);
+      ndc.copy(p).project(camera);
+      if (Math.abs(ndc.x) <= 1 && Math.abs(ndc.y) <= 1 && ndc.z >= -1 && ndc.z <= 1) add(p.clone());
+    }
+    if (!hits) { this.setShadowRect(-r, r, -r, r); return; }
+    // Gölge düşürenlerin ışık uzayındaki izi: bunun dışına gölge düşmez (harita dışı = aydınlık).
+    if (this.casterBox) {
+      const cb = this.casterBox;
+      let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+      for (let k = 0; k < 8; k++) {
+        p.set(k & 1 ? cb.max.x : cb.min.x, k & 2 ? cb.max.y : cb.min.y, k & 4 ? cb.max.z : cb.min.z).applyMatrix4(inv);
+        a0 = Math.min(a0, p.x); a1 = Math.max(a1, p.x); b0 = Math.min(b0, p.y); b1 = Math.max(b1, p.y);
+      }
+      minX = Math.max(minX, a0); maxX = Math.min(maxX, a1); minY = Math.max(minY, b0); maxY = Math.min(maxY, b1);
+      // Görünen bölgede gölge düşüren yok: küçük bir harita yeter.
+      if (minX > maxX || minY > maxY) { minX = maxX = (a0 + a1) / 2; minY = maxY = (b0 + b1) / 2; }
+    }
+    // Kenarda kalan ışın aralıkları için %8 pay; en az 1,5 m, en çok tüm model.
+    let half = Math.max(maxX - minX, maxY - minY) / 2 * 1.08;
+    half = Math.min(r, Math.max(1.5, half));
+    half = Math.min(r, r * Math.pow(2, Math.ceil(Math.log2(half / r) * 4) / 4));
+    const texel = (2 * half) / this.sun.shadow.mapSize.x;
+    let cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+    cx = Math.round(cx / texel) * texel; cy = Math.round(cy / texel) * texel;
+    // Tüm modelden taşmasın.
+    cx = Math.max(-r + half, Math.min(r - half, cx)); cy = Math.max(-r + half, Math.min(r - half, cy));
+    this.setShadowRect(cx - half, cx + half, cy - half, cy + half);
   }
 
   setShadows(on) {
