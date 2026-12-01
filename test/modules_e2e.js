@@ -1,5 +1,5 @@
 // Üst çubuk ve modüller: sabit çubuk, panel sağ altta; sol altta Sahne düğmesi,
-// görünüm paneli (yeşil + sahne ekler), etkin sahne kartı ve ad listesi; Lens grupları.
+// görünüm paneli (yeşil + sahne ekler), etkin sahne kartı ve ad listesi; sağ kenar düğmeleri.
 // Önce: ruby test/demo_server.rb
 const { chromium } = require('playwright');
 (async () => {
@@ -23,12 +23,21 @@ const { chromium } = require('playwright');
   r.acikBaslangic = await visible();
   // Her modül sağ altta açılır, öbürleri kapanır.
   r.paneller = {};
-  for (const m of ['ortam', 'gruplar', 'ayarlar']) {
+  // Paneller sağ kenar düğme sütununun soluna açılır (0.4.59).
+  for (const m of ['ortam', 'ayarlar']) {
     await page.click(`button[data-mod="${m}"]`);
     const b = await box(`#mod-${m}`);
     const k = await box('#corner');
-    r.paneller[m] = { acik: await visible(), sagAlt: b[2] === 1264 && b[3] <= k[1] - 8 && k[2] === 1264 && k[3] === 704 };
+    const s = await box('#rail');
+    r.paneller[m] = { acik: await visible(), sagAlt: b[2] <= s[0] - 8 && b[3] <= k[1] - 8 && k[2] === 1264 && k[3] === 704 };
   }
+  // Sağ kenar: Lens grupları düğmesi yok; 12 yalnız ikonlu açma/kapama, FPS hapının üstünde.
+  r.sagKenar = await page.evaluate(() => {
+    const rail = document.getElementById('rail').getBoundingClientRect(), k = document.getElementById('corner').getBoundingClientRect();
+    const bs = [...document.querySelectorAll('#rail .rb')];
+    return { grupDugmesiYok: !document.querySelector('[data-mod="gruplar"]'), oniki: bs.length === 12, yaziYok: bs.every((b) => b.textContent.trim() === ''),
+      sagda: Math.round(rail.right) === 1264, hapUstunde: rail.bottom <= k.top - 4, adlar: bs.every((b) => b.getAttribute('aria-label')) };
+  });
   await page.click('#corner button[data-mod="ayarlar"]');
   r.ikinciBasinKapanir = (await visible()).length === 0;
   // Sol alt: Sahne düğmesi çubukta değil; sağda panel açılmaz. Üstten aşağı görünüm paneli,
@@ -115,16 +124,18 @@ const { chromium } = require('playwright');
     L.handle({ ...cam, eye: [12, -4, 7] }); // SketchUp'ta gezinildi
     return { kapali, ayniKalir, dondu: f(), konum: L.camera.position.toArray().map((v) => Math.round(v)) };
   });
-  // Gruplar: Zemin kapat, sonra Yardımcılar grubunu topluca aç.
-  await page.click('#bar button[data-mod="gruplar"]');
-  await page.click('#gr-list input[data-g="0"][data-i="0"]');
-  r.zeminKapali = await page.evaluate(() => !window.lens.ground.visible && !document.getElementById('c-ground').checked);
-  await page.click('#gr-list .grp-head input[data-g="0"]');
-  r.yardimcilarAcik = await page.evaluate(() => window.lens.ground.visible && window.lens.env.settings.northBadge && document.getElementById('e-compass').classList.contains('on') && window.lens.north.pinned);
+  // Sağ kenar düğmeleri: Zemin kapanır (soluk), Kuzey rozeti ve Pusula açılır (turuncu), yağmur gizlenir.
+  const rb = (n) => `#rail .rb[aria-label="${n}"]`;
+  await page.click(rb('Zemin'));
+  r.zeminKapali = await page.evaluate(() => !window.lens.ground.visible && !document.getElementById('c-ground').checked && !document.querySelector('#rail .rb[aria-label="Zemin"]').classList.contains('on'));
+  await page.click(rb('Zemin'));
+  for (const n of ['Kuzey rozeti', 'Pusula']) if (!(await page.evaluate((s) => document.querySelector(s).classList.contains('on'), rb(n)))) await page.click(rb(n));
+  r.yardimcilarAcik = await page.evaluate(() => window.lens.ground.visible && window.lens.env.settings.northBadge && document.getElementById('e-compass').classList.contains('on') && window.lens.north.pinned
+    && document.querySelector('#rail .rb[aria-label="Pusula"]').classList.contains('on'));
   await page.evaluate(() => window.lens.env.set({ rain: 0.7 }));
-  await page.click('#gr-list input[data-g="1"][data-i="0"]');
+  await page.click(rb('Yağmur damlaları'));
   r.yagmurGizli = await page.evaluate(() => !window.lens.env.rain.visible && window.lens.env.settings.rain === 0.7);
-  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}_gruplar.png` });
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}_sagkenar.png` });
   await page.click('#corner button[data-mod="ayarlar"]');
   await page.click('#theme button[data-v="acik"]');
   r.temaAcik = await page.evaluate(() => ({ t: document.documentElement.dataset.t, bg: getComputedStyle(document.getElementById('bar')).backgroundColor }));
@@ -136,7 +147,7 @@ const { chromium } = require('playwright');
   const p = r.paneller;
   const ok = errs.length === 0 && r.cubuk[1] === 14 && r.acikBaslangic.length === 0 && r.ikonlar.every((i) => i.yazi === '' && i.ipucu) &&
     r.ipucuGorunur === '"Ortam"' && r.temaVarsayilan === 'koyu' && r.temaAcik.t === 'acik' && /251, 249, 246/.test(r.temaAcik.bg) && r.temaHatirlandi === 'acik' &&
-    Object.entries(p).every(([m, v]) => v.sagAlt && v.acik.length === 1 && v.acik[0] === `mod-${m}`) && r.ikinciBasinKapanir &&
+    Object.entries(p).every(([m, v]) => v.sagAlt && v.acik.length === 1 && v.acik[0] === `mod-${m}`) && r.ikinciBasinKapanir && Object.values(r.sagKenar).every(Boolean) &&
     Object.values(r.solAlt).every(Boolean) && r.sahnePaneliYok && r.duzlem &&
     r.sahneler.list[0] === NAME && /^Lens sahne \d+$/.test(r.sahneler.list[1]) && r.sahneler.secili === r.sahneler.list[1] &&
     Object.values(r.kart).every(Boolean) && Object.values(r.uzerinde).every(Boolean) && r.seritSecim && r.ayrilinca &&

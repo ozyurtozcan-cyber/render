@@ -663,7 +663,7 @@ setTheme(document.documentElement.dataset.t === 'acik' ? 'acik' : 'koyu');
 // Üst çubuk: düğmeye basılan modülün paneli sağ altta açılır; aynı anda bir panel.
 const MOD_KEY = 'lens.modul';
 function openModule(name) {
-  if (name === 'sahne') name = ''; // sahneler artık yalnız sol altta
+  if (name === 'sahne' || name === 'gruplar') name = ''; // sahneler sol altta; Lens grupları yerine sağ kenar düğmeleri (0.4.59)
   for (const sec of document.querySelectorAll('section.mod')) sec.classList.toggle('hidden', sec.id !== `mod-${name}`);
   for (const b of document.querySelectorAll('#bar button[data-mod], #corner button[data-mod]')) b.classList.toggle('on', b.dataset.mod === name);
   try { localStorage.setItem(MOD_KEY, name || ''); } catch (e) { /* tarayıcı belleği kapalı olabilir */ }
@@ -899,6 +899,33 @@ groups.register('hava', { label: 'Kar taneleri', get: () => !env.hidden.snow, se
 env.onChange(() => groups.refresh());
 for (const id of ['c-ground', 'c-shadows']) $(id).addEventListener('change', () => groups.refresh());
 panel.onCompass(() => groups.refresh());
+
+// Sağ kenar düğmeleri (Özcan 01.12, 0.4.59): Lens grupları menüsü şimdilik kalktı; açma/kapamalar
+// sağda yalnız ikon. Kaynak yine groups (get/set aynı); ad ipucu olarak sola açılır.
+const RAIL = [['Zemin', 'zemin'], ['Eksenler', 'eksen'], ['Çizgiler', 'cizgi'], ['Görünüm paneli', 'gpanel'], null,
+  ['Gölgeler', 'golge'], ['Keskin gölgeler', 'keskin'], ['Güneş tonları', 'gton'], ['Mesafe tonu', 'mesafe'], null,
+  ['Kuzey rozeti', 'kuzey'], ['Pusula', 'pusula2'], null, ['Yağmur damlaları', 'yagmur'], ['Kar taneleri', 'kar']];
+const railBtns = [];
+{
+  const box = $('rail'), tip = $('rail-tip');
+  const item = (label) => { for (const g of groups.groups) for (const it of g.items) if (it.label === label) return it; return null; };
+  for (const r of RAIL) {
+    if (!r) { const sp = document.createElement('div'); sp.className = 'rsep'; box.appendChild(sp); continue; }
+    const it = item(r[0]);
+    if (!it) continue;
+    const b = document.createElement('button');
+    b.className = 'rb'; b.setAttribute('aria-label', r[0]);
+    b.innerHTML = `<svg class="i"><use href="#i-r-${r[1]}"/></svg>`;
+    b.addEventListener('click', () => { it.set(!it.get()); groups.refresh(); });
+    b.addEventListener('mouseenter', () => { const q = b.getBoundingClientRect(); tip.textContent = r[0]; tip.style.left = `${q.left - 10}px`; tip.style.top = `${q.top + q.height / 2}px`; tip.style.display = 'block'; });
+    b.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
+    box.appendChild(b);
+    railBtns.push([b, it]);
+  }
+}
+function railRefresh() { for (const [b, it] of railBtns) { const on = !!it.get(); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); } }
+{ const r0 = groups.refresh; groups.refresh = () => { r0(); railRefresh(); }; }
+railRefresh();
 let saveTimer = 0;
 env.onChange((settings, meta) => {
   if (meta?.fromSketchUp) return;

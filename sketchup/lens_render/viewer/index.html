@@ -87,8 +87,21 @@
     #progress { position: absolute; left: 18px; right: 18px; bottom: 2px; height: 2px; border-radius: 2px; overflow: hidden; pointer-events: none; }
     #progress div { height: 100%; width: 0; background: var(--fill); transition: width .2s; }
 
+    /* Sağ kenar düğme sütunu (0.4.59): FPS hapının üstü; açık = yumuşak turuncu, kapalı = soluk. */
+    #rail { position: fixed; z-index: 10; right: 16px; bottom: 74px; display: flex; flex-direction: column; gap: 3px; padding: 5px;
+      max-height: calc(100% - 158px); overflow-y: auto; scrollbar-width: none;
+      background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--sh); }
+    #rail .rb { position: relative; display: grid; place-items: center; width: 40px; height: 40px; flex: none; border: 0; border-radius: 13px;
+      background: none; color: var(--mut); opacity: .6; cursor: pointer; padding: 0; }
+    #rail .rb:hover { opacity: 1; background: var(--hov); }
+    #rail .rb.on { opacity: 1; background: rgba(255,106,61,.16); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
+    #rail .rsep { height: 1px; margin: 3px 7px; background: var(--line); flex: none; }
+    #rail-tip { position: fixed; z-index: 21; pointer-events: none; background: var(--tipbg); color: var(--tiptx); font-size: 12px; font-weight: 500;
+      white-space: nowrap; padding: 4px 9px; border-radius: 8px; box-shadow: 0 4px 14px rgba(0,0,0,.25); transform: translate(-100%, -50%); display: none; }
+    body.perf-nocam #rail { backdrop-filter: none !important; }
+
     /* Panel */
-    .mod { position: fixed; z-index: 9; right: 16px; bottom: 74px; width: 356px; max-height: calc(100% - 158px); display: flex; flex-direction: column;
+    .mod { position: fixed; z-index: 9; right: 76px; bottom: 74px; width: 356px; max-height: calc(100% - 158px); display: flex; flex-direction: column;
       background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--sh);
       padding: 6px; color: var(--tx); }
     .ph { display: flex; align-items: center; gap: 8px; padding: 10px 8px 8px 10px; flex: none; }
@@ -367,7 +380,7 @@
     <symbol id="i-cephe" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M4 9h16M4 15h16M10 3v18M14 9v6"/></symbol>
     <symbol id="i-foto" viewBox="0 0 24 24"><path d="M4 8h3l1.5-2.5h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></symbol>
     <symbol id="i-kam" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/></symbol>
-    <symbol id="i-ayar" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></symbol>
+    <symbol id="i-ayar" viewBox="0 0 24 24"><path d="M10.3 3h3.4l.5 2.4 1.9.8 2-1.4 2.4 2.4-1.4 2 .8 1.9 2.4.5v3.4l-2.4.5-.8 1.9 1.4 2-2.4 2.4-2-1.4-1.9.8-.5 2.4h-3.4l-.5-2.4-1.9-.8-2 1.4-2.4-2.4 1.4-2-.8-1.9L2.9 13.7v-3.4l2.4-.5.8-1.9-1.4-2 2.4-2.4 2 1.4 1.9-.8z"/><circle cx="12" cy="12" r="3"/></symbol>
     <symbol id="i-ekran" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12.5" rx="2"/><path d="M9 20.5h6M12 16.5v4"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
     <symbol id="i-gunes" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
@@ -379,6 +392,19 @@
     <symbol id="i-rozet" viewBox="0 0 24 24"><path d="M12 3c3 3.5 5 6.4 5 9.5a5 5 0 0 1-10 0C7 9.4 9 6.5 12 3z"/></symbol>
     <symbol id="i-pusula" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></symbol>
     <symbol id="i-fare" viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="6"/><path d="M12 3v6M6 10h12"/></symbol>
+    <!-- Sağ kenar açma/kapama düğmeleri (Özcan seçimi 01.12, arayuz_tasarim/sag_kenar/secim.md) -->
+    <symbol id="i-r-zemin" viewBox="0 0 24 24"><path d="M2.5 17L7 10h14.5L17 17z" fill="currentColor"/></symbol>
+    <symbol id="i-r-eksen" viewBox="0 0 24 24"><g stroke-width="1.9"><path d="M9 15V4" stroke="#4C8DFF"/><path d="M9 15l10 4" stroke="#E5484D"/><path d="M9 15l-6 4" stroke="#3ECF8E"/><circle cx="9" cy="15" r="1.5" fill="currentColor" stroke="none"/></g></symbol>
+    <symbol id="i-r-cizgi" viewBox="0 0 24 24"><path d="M4 20L20 4"/><path d="M4 13l7-7M11 20l7-7"/></symbol>
+    <symbol id="i-r-gpanel" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="5" height="5" rx="1"/><rect x="9.5" y="3.5" width="5" height="5" rx="1"/><rect x="15.5" y="3.5" width="5" height="5" rx="1"/><rect x="3.5" y="9.5" width="5" height="5" rx="1"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><rect x="15.5" y="9.5" width="5" height="5" rx="1"/><rect x="3.5" y="15.5" width="5" height="5" rx="1"/><rect x="9.5" y="15.5" width="5" height="5" rx="1"/><rect x="15.5" y="15.5" width="5" height="5" rx="1"/></symbol>
+    <symbol id="i-r-golge" viewBox="0 0 24 24"><circle cx="7" cy="6" r="2.6"/><path d="M7 1.6v1M2.6 6h1M3.9 2.9l.7.7M10.1 2.9l-.7.7"/><rect x="11" y="9" width="6" height="9" rx=".5"/><path d="M11 18l-7 3h7l6-3" fill="currentColor" fill-opacity=".35"/></symbol>
+    <symbol id="i-r-keskin" viewBox="0 0 24 24"><path d="M8 4h7v11H8z"/><path d="M8 15l-5 5h7l5-5z" fill="currentColor"/><path d="M19.5 3v4M17.5 5h4"/></symbol>
+    <symbol id="i-r-gton" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 7.8a4.2 4.2 0 0 1 0 8.4z" fill="currentColor" stroke="none"/><path d="M12 2v2.4M12 19.6V22M2 12h2.4M19.6 12H22M4.9 4.9l1.7 1.7M17.4 17.4l1.7 1.7M4.9 19.1l1.7-1.7M17.4 6.6l1.7-1.7"/></symbol>
+    <symbol id="i-r-mesafe" viewBox="0 0 24 24"><rect x="2.5" y="6" width="8" height="13" rx=".5"/><rect x="10.5" y="8.5" width="6" height="9" rx=".5" fill="currentColor" fill-opacity=".35"/><rect x="16.5" y="10.5" width="5" height="6" rx=".5" fill="currentColor" fill-opacity=".7"/></symbol>
+    <symbol id="i-r-kuzey" viewBox="0 0 24 24"><path d="M12 2.5l3.5 9h-7z" fill="currentColor"/><path d="M9.5 21v-6l5 6v-6"/></symbol>
+    <symbol id="i-r-pusula2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></symbol>
+    <symbol id="i-r-yagmur" viewBox="0 0 24 24"><path d="M12 3s6 6.8 6 11a6 6 0 0 1-12 0c0-4.2 6-11 6-11z"/></symbol>
+    <symbol id="i-r-kar" viewBox="0 0 24 24"><path d="M12 12L12.00 2.50M12.00 7.80L13.56 6.24M12.00 7.80L10.44 6.24M12.00 4.80L13.27 3.53M12.00 4.80L10.73 3.53M12 12L20.23 7.25M15.64 9.90L17.76 10.47M15.64 9.90L16.21 7.77M18.24 8.40L19.97 8.87M18.24 8.40L18.70 6.66M12 12L20.23 16.75M15.64 14.10L16.21 16.23M15.64 14.10L17.76 13.53M18.24 15.60L18.70 17.34M18.24 15.60L19.97 15.13M12 12L12.00 21.50M12.00 16.20L10.44 17.76M12.00 16.20L13.56 17.76M12.00 19.20L10.73 20.47M12.00 19.20L13.27 20.47M12 12L3.77 16.75M8.36 14.10L6.24 13.53M8.36 14.10L7.79 16.23M5.76 15.60L4.03 15.13M5.76 15.60L5.30 17.34M12 12L3.77 7.25M8.36 9.90L7.79 7.77M8.36 9.90L6.24 10.47M5.76 8.40L5.30 6.66M5.76 8.40L4.03 8.87"/></symbol>
     <symbol id="i-bilgi" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.6v.1"/></symbol>
   </svg>
 
@@ -401,7 +427,6 @@
     <span class="sep"></span>
     <nav id="modules">
       <button class="tb" data-mod="ortam" data-tip="Ortam" aria-label="Ortam"><svg class="i"><use href="#i-ortam"/></svg></button>
-      <button class="tb" data-mod="gruplar" data-tip="Lens grupları" aria-label="Lens grupları"><svg class="i"><use href="#i-grup"/></svg></button>
       <button class="tb" disabled data-tip="Malzeme (yakında)" aria-label="Malzeme"><svg class="i"><use href="#i-malz"/></svg></button>
       <button class="tb" disabled data-tip="Kütüphane (yakında)" aria-label="Kütüphane"><svg class="i"><use href="#i-kut"/></svg></button>
       <button class="tb" disabled data-tip="Aydınlatma (yakında)" aria-label="Aydınlatma"><svg class="i"><use href="#i-isik"/></svg></button>
@@ -415,6 +440,10 @@
     <span id="status"><i></i><span id="status-text">Bağlanıyor…</span><b id="s-fps">-</b></span>
     <button class="tb ib" data-mod="ayarlar" data-tip="Ayarlar" aria-label="Ayarlar"><svg class="i"><use href="#i-ayar"/></svg></button>
   </div>
+
+  <!-- Sağ kenar: Lens grupları yerine yalnız ikonlu açma/kapama düğmeleri (viewer.js doldurur). -->
+  <div id="rail" role="toolbar" aria-label="Görünüm düğmeleri"></div>
+  <div id="rail-tip"></div>
 
   <section id="mod-ayarlar" class="mod hidden">
     <div class="ph"><span class="pic"><svg class="i"><use href="#i-ayar"/></svg></span><b>Ayarlar</b><button class="x" data-close title="Kapat"><svg class="i"><use href="#i-x"/></svg></button></div>
