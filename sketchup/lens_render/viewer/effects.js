@@ -130,7 +130,8 @@ void main() {
     float zc = viewDist(vec2(0.5));
     zc = zc > 1e8 ? z : zc;
     // Yalnız bakılan noktadan uzaktakiler tonlanır; öndekiler olduğu gibi kalır.
-    float a = clamp((z - zc) / max(zc * 0.5, 0.5), 0.0, 1.0);
+    // Rampa: bakılan uzaklığın %30'u kadar geride tam ton (8 m'de ~2,4 m).
+    float a = clamp((z - zc) / max(zc * 0.3, 0.3), 0.0, 1.0);
     if (uDepthTone > 0.0) rgb = mix(rgb, uHaze, a * uDepthTone);
     else rgb *= 1.0 + a * uDepthTone;
   }

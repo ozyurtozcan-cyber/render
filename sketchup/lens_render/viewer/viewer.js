@@ -843,9 +843,15 @@ groups.register('yardimci', { label: 'Keskin gölgeler', get: () => env.shadowFi
   surfaceUniforms.uLensSUGraded.value = on ? 1 : 0;
   groups.register('yardimci', { label: 'Güneş tonları', get: () => surfaceUniforms.uLensSUGraded.value > 0.5, set: (v) => { surfaceUniforms.uLensSUGraded.value = v ? 1 : 0; try { localStorage.setItem('lens.tonlar3', v ? '1' : '0'); } catch (e) { /* yok say */ } } });
 }
-for (const [key, label, prop] of [['lens.kenar', 'Kenar çizgisi', 'edges'], ['lens.girinti', 'Girinti gölgesi', 'ao']]) {
-  try { effects[prop] = localStorage.getItem(key) === '1'; } catch (e) { effects[prop] = false; }
-  groups.register('yardimci', { label, get: () => effects[prop], set: (v) => { effects[prop] = v; if (!effects.active) effects.dispose(); try { localStorage.setItem(key, v ? '1' : '0'); } catch (e) { /* yok say */ } } });
+// Mesafe tonu (Özcan 01.12, 'uzak koyu, belirgin'): bakılan noktadan uzaktaki yüzler koyulaşır,
+// pencere kenarı ile arkadaki duvar ayrışır. Kenar çizgisi ve girinti gölgesi denendi, istenmedi
+// (effects.js'te duruyor, menüde yok).
+const DEPTH_TONE = -0.45;
+{
+  let on = true;
+  try { on = localStorage.getItem('lens.mesafe') !== '0'; } catch (e) { /* yok say */ }
+  effects.depthTone = on ? DEPTH_TONE : 0;
+  groups.register('yardimci', { label: 'Mesafe tonu', get: () => effects.depthTone !== 0, set: (v) => { effects.depthTone = v ? DEPTH_TONE : 0; if (!effects.active) effects.dispose(); try { localStorage.setItem('lens.mesafe', v ? '1' : '0'); } catch (e) { /* yok say */ } } });
 }
 groups.register('yardimci', { label: 'Çizgiler', get: () => lineMaterial.visible, set: (v) => { lineMaterial.visible = v; try { localStorage.setItem('lens.cizgi', v ? '1' : '0'); } catch (e) { /* yok say */ } } });
 groups.register('yardimci', { label: 'Eksenler', get: () => axes.visible, set: (v) => { axes.visible = v; try { localStorage.setItem('lens.eksen', v ? '1' : '0'); } catch (e) { /* yok say */ } } });
