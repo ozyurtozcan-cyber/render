@@ -848,16 +848,17 @@ groups.register('yardimci', { label: 'Keskin gölgeler', get: () => env.shadowFi
   surfaceUniforms.uLensSUGraded.value = on ? 1 : 0;
   groups.register('yardimci', { label: 'Güneş tonları', get: () => surfaceUniforms.uLensSUGraded.value > 0.5, set: (v) => { surfaceUniforms.uLensSUGraded.value = v ? 1 : 0; try { localStorage.setItem('lens.tonlar3', v ? '1' : '0'); } catch (e) { /* yok say */ } } });
 }
-// Mesafe tonu (Özcan 01.12, 'uzak koyu, belirgin'): bakılan noktadan uzaktaki yüzler koyulaşır,
-// pencere kenarı ile arkadaki duvar ayrışır. Yüzey gölgelendiricisinde (environment.js), Lens
-// zemini hariç. 0.4.55-0.4.56'daki ekran uzayı girinti araması (leke yapıyordu) effects.js'te
-// duruyor, kullanılmıyor. Kenar çizgisi ve girinti gölgesi de istenmedi (effects.js, menüde yok).
-const DEPTH_TONE = -0.45;
+// Mesafe tonu (Özcan 01.12): aynı yöne bakan iki yüzey üst üste görününce arkadaki %5-10 koyu
+// olsun istendi. Ekran uzayında tam bu kural (0.4.55-0.4.56) leke yaptı; bunun yerine bakılan
+// noktadan uzaktaki dikey yüzler (duvarlar) en çok %8 koyulaşır (environment.js). Döşeme, tavan,
+// Lens zemini, gökyüzü değişmez. Varsayılan MESAFE_VARSAYILAN; Lens grupları > Mesafe tonu.
+const DEPTH_TONE = -0.08;
+const MESAFE_VARSAYILAN = false;
 {
-  let on = true;
-  try { on = localStorage.getItem('lens.mesafe') !== '0'; } catch (e) { /* yok say */ }
+  let on = MESAFE_VARSAYILAN;
+  try { const v = localStorage.getItem('lens.mesafe2'); if (v !== null) on = v === '1'; } catch (e) { /* yok say */ }
   surfaceUniforms.uLensDTone.value = on ? DEPTH_TONE : 0;
-  groups.register('yardimci', { label: 'Mesafe tonu', get: () => surfaceUniforms.uLensDTone.value !== 0, set: (v) => { surfaceUniforms.uLensDTone.value = v ? DEPTH_TONE : 0; try { localStorage.setItem('lens.mesafe', v ? '1' : '0'); } catch (e) { /* yok say */ } } });
+  groups.register('yardimci', { label: 'Mesafe tonu', get: () => surfaceUniforms.uLensDTone.value !== 0, set: (v) => { surfaceUniforms.uLensDTone.value = v ? DEPTH_TONE : 0; try { localStorage.setItem('lens.mesafe2', v ? '1' : '0'); } catch (e) { /* yok say */ } } });
 }
 const _dtV = new THREE.Vector3(), _dtF = new THREE.Vector3();
 /** Mesafe tonunun başladığı uzaklık: bakılan nokta (yörünge merkezi) kamera ekseninde. */
