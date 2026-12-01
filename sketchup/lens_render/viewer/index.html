@@ -80,7 +80,7 @@
     /* 99 ile 100 fps arasında gidip gelirken yazı oynamasın: sayıya 3 basamak yer. */
     #s-fps .n { display: inline-block; min-width: 3ch; text-align: right; }
     body.perf-nocam #bar, body.perf-nocam #corner, body.perf-nocam .mod, body.perf-nocam #vpad, body.perf-nocam #b-sahne,
-    body.perf-nocam #stage .stage-card, body.perf-nocam #stage .stage-list, body.perf-nocam #stage .stage-pv { backdrop-filter: none !important; }
+    body.perf-nocam #stage .stage-list, body.perf-nocam #stage .stage-pv { backdrop-filter: none !important; }
     #perf-run { width: 100%; margin: 6px 0 4px; }
     #perf-out .row { font-size: 11.5px; margin: 3px 0; white-space: nowrap; }
     #corner .tb[data-tip]:hover::after { top: auto; bottom: calc(100% + 10px); left: auto; right: 0; transform: none; }
@@ -280,7 +280,7 @@
     #dock { --gap: 12px; --dock-aci: 15; position: fixed; z-index: 9; left: 22px; bottom: 18px; width: 250px; display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap);
       pointer-events: none; --sbg: var(--bg); transform: perspective(1000px) rotateY(21deg); transform-origin: left center; }
     /* Kartlar üst ortadaki çubukla aynı saydamlıkta ve buzlu (Özcan). */
-    #vpad, #b-sahne, #stage .stage-card, #stage .stage-list, #stage .stage-pv { backdrop-filter: blur(22px) saturate(1.5); }
+    #vpad, #b-sahne, #stage .stage-list, #stage .stage-pv { backdrop-filter: blur(22px) saturate(1.5); }
     #dock-body { display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap); }
     #dock-body.hidden { display: none; }
     /* Sahne düğmesi: üst çubuktaki gibi tek ikonlu hap, yazı ve sayı yok. */
@@ -313,18 +313,23 @@
     #vpad .vp-i { width: 33px; height: 33px; display: block; }
     #vpad .vp-head .vp-i { width: 14px; height: 14px; }
     #stage { position: relative; width: 180px; }
-    #stage .stage-card { position: relative; margin-top: 2px; width: 180px; height: 130px; box-sizing: border-box; border-radius: 12px; overflow: hidden; background: var(--sbg); border: 1px solid var(--line);
-      box-shadow: 0 0 0 2px var(--acc), 0 14px 30px rgba(0,0,0,.45); }
-    #stage .stage-card.none { box-shadow: 0 10px 24px rgba(0,0,0,.4); }
-    #stage .stage-card img, #stage .stage-card .ph { display: block; width: 100%; height: 96px; object-fit: cover; }
     #stage .ph { display: block; background: linear-gradient(#5F86B8, #BFD3E6 62%, #9a9a9f 62%); opacity: .7; }
-    #stage .stage-card .nm { display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 10px; font-size: 13px; font-weight: 650; color: var(--tx); }
     #stage .nm span, #stage .sn span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    #stage .stage-card .nm i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--acc); }
-    #stage .stage-card.none .nm i { background: var(--mut); opacity: .6; }
+    /* Etkin sahne kendi sırasında resimli kart (Özcan 01.12): 96px resim, 32px kalın ad, turuncu nokta ve çerçeve. */
+    /* Turuncu çerçeve kenarlık olarak (dış gölge halkası listenin kenarında kesiliyordu). */
+    #stage .sn.a { display: block; height: auto; padding: 0; margin: 4px 0; box-sizing: border-box; border: 2px solid var(--acc); border-radius: 12px; overflow: hidden;
+      background: var(--chip, rgba(255,255,255,.06)); cursor: default; scroll-snap-align: start; }
+    #stage .sn.a.none { border-color: var(--line); }
+    #stage .sn.a img, #stage .sn.a .ph { display: block; width: 100%; height: 96px; object-fit: cover; }
+    #stage .sn.a .ph { border-radius: 0; background: linear-gradient(#5F86B8, #BFD3E6 62%, #9a9a9f 62%); opacity: .7; }
+    #stage .sn.a .nm { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 7px; font-size: 13px; font-weight: 650; color: var(--tx); }
+    #stage .sn.a .nm i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--acc); }
+    #stage .sn.a.none .nm i { background: var(--mut); opacity: .6; }
+    #stage .sn em { flex: none; margin-left: auto; font-style: normal; font-size: 10.5px; color: var(--mut); font-variant-numeric: tabular-nums; }
+    #stage .sn.a em { color: #FF8A5F; }
     /* Ad listesi: iç boşluk saydam 4px kenarlıkla verilir, böylece kayan satırlar tam o çizgide kesilir; yükseklik tam satır
        sayısıdır (scene_stage.js fit), tekerlekle kayınca satır başına oturur: hiçbir ad yarım görünmez. */
-    #stage .stage-list { --row-h: 28px; width: 180px; box-sizing: border-box; margin-top: calc(var(--gap) + 2px); /* +2px: kartın turuncu halkası */
+    #stage .stage-list { --row-h: 28px; position: relative; width: 180px; box-sizing: border-box; margin-top: 2px;
       padding: 0; border: 4px solid transparent; border-radius: 12px; background: var(--sbg); background-clip: border-box;
       box-shadow: 0 0 0 1px var(--line), 0 10px 24px rgba(0,0,0,.4); overflow-y: auto; overflow-x: hidden; scrollbar-width: none; scroll-snap-type: y mandatory; }
     #stage .stage-list::-webkit-scrollbar { display: none; }

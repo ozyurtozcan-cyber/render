@@ -37,7 +37,7 @@ const { chromium } = require('playwright');
     const y = (sel) => document.querySelector(sel).getBoundingClientRect().top;
     const d = document.getElementById('dock').getBoundingClientRect();
     return { cubuktaYok: !document.querySelector('#bar [data-mod="sahne"]'), solAltta: d.left < 40 && d.bottom > window.innerHeight - 30,
-      sira: y('#vpad') < y('#stage .stage-card'), sahneEkleYok: !document.querySelector('.sadd'),
+      sira: y('#vpad') < y('#stage .stage-list'), sahneEkleYok: !document.querySelector('.sadd'),
       baslikSahne: document.querySelector('#vpad .vp-t').textContent === 'Sahne',
       acikkenDugmeYok: getComputedStyle(document.getElementById('b-sahne')).display === 'none', ucgenYok: !document.querySelector('#b-sahne .chev'),
       ikon33: document.querySelector('#vpad .vp-b .vp-i').getBoundingClientRect().height > 30,
@@ -54,15 +54,18 @@ const { chromium } = require('playwright');
   await page.waitForTimeout(300);
   r.sahneler = await page.evaluate((n) => ({ list: window.lens.scenes.list.slice(n).map((s) => s.name), secili: window.lens.scenes.selected }), n0);
   await page.waitForFunction(() => window.lens.scenes.list.filter((s) => s.cam).every((s) => window.lens.thumbs.has(s.name)), null, { timeout: 15000 });
+  // Tek liste SketchUp sırasıyla (Özcan 01.12): etkin sahne kendi satırında resimli kart, sağda sıra numaraları.
   r.kart = await page.evaluate(() => {
-    const c = document.querySelector('#stage .stage-card');
-    const names = [...document.querySelectorAll('#stage .sn')].map((e) => e.dataset.name);
-    return { etkin: c.dataset.name === window.lens.scenes.selected, resim: !!c.querySelector('img'),
-      listeArada: (() => { const y = (q) => document.querySelector(q).getBoundingClientRect().top; return y('#stage .stage-card') < y('#stage .stage-list'); })(),
-      listedeYok: !names.includes(window.lens.scenes.selected), adSayisi: names.length === window.lens.scenes.list.length - 1, resimsiz: !document.querySelector('#stage .stage-list img') };
+    const c = document.querySelector('#stage .sn.a');
+    const rows = [...document.querySelectorAll('#stage .sn')];
+    const names = rows.map((e) => e.dataset.name);
+    const L = window.lens.scenes;
+    return { etkin: c.dataset.name === L.selected, resim: !!c.querySelector('img'), tekKart: document.querySelectorAll('#stage .sn.a').length === 1,
+      sira: names.join('|') === L.list.map((s) => s.name).join('|'), yerinde: names.indexOf(L.selected) === L.list.findIndex((s) => s.name === L.selected),
+      numara: rows.every((e, i) => e.querySelector('em')?.textContent === String(i + 1)), resimsiz: rows.filter((e) => e.querySelector('img')).length === 1 };
   });
   // Ada gelince satır vurgulanır, sağında küçük resmi açılır; tıklayınca o sahne üstteki karta çıkar.
-  const row = await page.evaluate((n) => { const e = [...document.querySelectorAll('#stage .sn')].find((x) => x.dataset.name === n); e.scrollIntoView({ block: 'nearest' }); const b = e.getBoundingClientRect(); return [b.left + 40, b.top + b.height / 2]; }, NAME);
+  const row = await page.evaluate((n) => { const e = [...document.querySelectorAll('#stage .sn:not(.a)')].find((x) => x.dataset.name === n); e.scrollIntoView({ block: 'nearest' }); const b = e.getBoundingClientRect(); return [b.left + 40, b.top + b.height / 2]; }, NAME);
   await page.mouse.move(row[0], row[1]);
   await page.waitForTimeout(300);
   r.uzerinde = await page.evaluate((n) => ({ hov: document.querySelector('#stage .sn.hov')?.dataset.name === n, onizleme: !!document.querySelector('#stage .stage-pv.show img'),
@@ -70,7 +73,7 @@ const { chromium } = require('playwright');
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}_sahne.png` });
   await page.mouse.click(row[0], row[1]);
   await page.waitForTimeout(300);
-  r.seritSecim = await page.evaluate((n) => window.lens.scenes.selected === n && document.querySelector('#stage .stage-card').dataset.name === n, NAME);
+  r.seritSecim = await page.evaluate((n) => window.lens.scenes.selected === n && document.querySelector('#stage .sn.a').dataset.name === n, NAME);
   await page.mouse.move(700, 400);
   await page.waitForTimeout(400);
   r.ayrilinca = await page.evaluate(() => !document.querySelector('#stage .sn.hov') && !document.querySelector('#stage .stage-pv.show') && window.lens.stage.hovered === null);
@@ -81,16 +84,17 @@ const { chromium } = require('playwright');
     L.scenes.update({ list: names.map((name) => ({ name })), selected: 'İnce 4' });
     const rows = [...document.querySelectorAll('#stage .sn')];
     const box = document.querySelector('#stage .stage-list');
-    const res = { satirYuksekligi: Math.min(...rows.map((b) => b.getBoundingClientRect().height)), kayar: box.scrollHeight > box.clientHeight,
+    const card = box.querySelector('.sn.a'); const cr = card.getBoundingClientRect(), br = box.getBoundingClientRect();
+    const res = { satirYuksekligi: Math.min(...rows.map((b) => b.getBoundingClientRect().height)), kartGorunur: cr.top >= br.top - 1 && cr.bottom <= br.bottom + 1, kayar: box.scrollHeight > box.clientHeight,
       ustCubuguAsmaz: (() => { const v = document.getElementById('vpad').getBoundingClientRect(), b = document.getElementById('bar').getBoundingClientRect();
         return v.top >= 0 && (v.right < b.left || v.top > b.bottom); })(),
-      tamSatir: (() => { const rh = parseFloat(box.style.getPropertyValue('--row-h')); return Math.abs(box.clientHeight / rh - Math.round(box.clientHeight / rh)) < 0.01; })() };
+      tamSatir: (() => { const rh = parseFloat(box.style.getPropertyValue('--row-h')); const h = box.clientHeight - 140; return Math.abs(h / rh - Math.round(h / rh)) < 0.01; })() };
     L.scenes.update(keep);
     return res;
   });
   // Hepsi tek düzlemde: yalnız kapsayıcı döndürülür.
   r.duzlem = await page.evaluate(() => getComputedStyle(document.getElementById('dock')).transform !== 'none' &&
-    ['#dock-body', '#vpad', '#stage .stage-card', '#stage .stage-list', '#b-sahne'].every((q) => getComputedStyle(document.querySelector(q)).transform === 'none'));
+    ['#dock-body', '#vpad', '#stage .stage-list', '#b-sahne'].every((q) => getComputedStyle(document.querySelector(q)).transform === 'none'));
   // × bütün bölümü kapatır, Sahne düğmesi gelir; düğme yeniden açar ve kaybolur.
   await page.click('#vpad .vp-x');
   const bolumKapali = await page.evaluate(() => document.getElementById('dock-body').classList.contains('hidden') && getComputedStyle(document.getElementById('b-sahne')).display !== 'none');
