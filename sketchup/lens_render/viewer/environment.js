@@ -442,6 +442,8 @@ export const surfaceUniforms = {
   uLensWet: { value: 0 }, uLensSnow: { value: 0 }, uLensSpec: { value: 1 },
   // 'SketchUp gibi' gölgelendirme (applySketchUpShading): açık/kapalı, Koyu, Açık, güneş şiddeti.
   uLensSU: { value: 0 }, uLensSUDark: { value: 0.45 }, uLensSULight: { value: 0.8 }, uLensSUKey: { value: 1 }, uLensSUSide: { value: 0.85 },
+  // Dikey yüz çarpanı (doğrusal): yatay yüzle köşe her güneş açısında ayrılsın (Özcan 01.12).
+  uLensSUVert: { value: 0.793 },
   // Eğime göre gölge sapması (gölge derinliği biriminde, 1 doku pikseli x tan(açı)).
   // Gölge kamerası derinliği 2,2r, genişliği 2r/4096: 1 piksel = 2/4096/2,2 = 2,2e-4.
   uLensSlopeBias: { value: 2.2e-4 },
@@ -456,7 +458,7 @@ function patchShader(shader) {
   shader.uniforms.uLensWet = surfaceUniforms.uLensWet;
   shader.uniforms.uLensSnow = surfaceUniforms.uLensSnow;
   shader.uniforms.uLensSpec = surfaceUniforms.uLensSpec;
-  for (const k of ['uLensSU', 'uLensSUDark', 'uLensSULight', 'uLensSUKey', 'uLensSUSide', 'uLensSlopeBias']) shader.uniforms[k] = surfaceUniforms[k];
+  for (const k of ['uLensSU', 'uLensSUDark', 'uLensSULight', 'uLensSUKey', 'uLensSUSide', 'uLensSlopeBias', 'uLensSUVert']) shader.uniforms[k] = surfaceUniforms[k];
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', '#include <common>\nvarying vec3 vLensN;')
     .replace('#include <defaultnormal_vertex>', `#include <defaultnormal_vertex>
@@ -466,7 +468,7 @@ vLensN = normalize(mat3(modelMatrix) * mat3(batchingMatrix) * objectNormal);
 vLensN = normalize(mat3(modelMatrix) * objectNormal);
 #endif`);
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', '#include <common>\nvarying vec3 vLensN;\nuniform float uLensWet, uLensSnow, uLensSpec, uLensSU, uLensSUDark, uLensSULight, uLensSUKey, uLensSUSide, uLensSlopeBias;\nfloat lensSlope = 0.0;')
+    .replace('#include <common>', '#include <common>\nvarying vec3 vLensN;\nuniform float uLensWet, uLensSnow, uLensSpec, uLensSU, uLensSUDark, uLensSULight, uLensSUKey, uLensSUSide, uLensSlopeBias, uLensSUVert;\nfloat lensSlope = 0.0;')
     .replace('#include <shadowmap_pars_fragment>', lensShadowPars)
     .replace('#include <lights_fragment_begin>', `#if NUM_DIR_LIGHTS > 0
       {
@@ -493,6 +495,9 @@ vLensN = normalize(mat3(modelMatrix) * objectNormal);
           #if NUM_DIR_LIGHTS > 0
           if (dot(normal, directionalLights[0].direction) <= 0.0) sh *= uLensSUSide;
           #endif
+          // Duvarlar yatay yüzlerden biraz koyu: güneş ikisini de en parlak hâle getirdiğinde
+          // (ör. sarı duvar ve pencere altı) köşe kayboluyordu. Eğik yüzler arada kalır.
+          sh *= mix(uLensSUVert, 1.0, abs(normalize(vLensN).z));
           // Ters dönmüş (arka yüzü görünen) yüz SketchUp'ta ışıktan bağımsız, tam parlak
           // görünür (Testçi, Hürriyet podyum arka yüzü: SketchUp 162,183,198, Lens %45 koyu).
           if (!gl_FrontFacing) sh = 1.0;
@@ -518,7 +523,7 @@ vLensN = normalize(mat3(modelMatrix) * objectNormal);
 /** Bir MeshStandardMaterial'ı ıslaklık/kar için hazırlar. */
 export function patchMaterial(m) {
   m.onBeforeCompile = patchShader;
-  m.customProgramCacheKey = () => 'lens-yuzey-5';
+  m.customProgramCacheKey = () => 'lens-yuzey-6';
   return m;
 }
 
