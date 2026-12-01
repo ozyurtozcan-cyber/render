@@ -43,6 +43,7 @@ export const DEFAULTS = Object.freeze({
   rain: 0,
   snow: 0,
   snowCover: true,
+  birikme: 0,          // yüzeylerde kar birikmesi 0-1 (0.4.71)
   wind: 0.3,
   wet: 0,
   autoExp: true,
@@ -71,7 +72,7 @@ export const PRESETS = {
   gece:      { label: 'Gece',       time: 'gece', cloud: 0.1, fog: 0, rain: 0, snow: 0, wet: 0, wind: 0.2 },
   bulutlu:   { label: 'Bulutlu',    cloud: 0.88, fog: 0.12, rain: 0, snow: 0, wet: 0, wind: 0.45 },
   yagmurlu:  { label: 'Yağmurlu',   cloud: 1, fog: 0.25, rain: 0.7, snow: 0, wet: 0.85, wind: 0.5 },
-  karli:     { label: 'Karlı',      cloud: 0.85, fog: 0.22, rain: 0, snow: 0.7, wet: 0, wind: 0.25, snowCover: true },
+  karli:     { label: 'Karlı',      cloud: 0.85, fog: 0.22, rain: 0, snow: 0.7, wet: 0, wind: 0.25, snowCover: true, birikme: 1 },
   sisli:     { label: 'Sisli',      cloud: 0.6, fog: 0.75, rain: 0, snow: 0, wet: 0.2, wind: 0.1 },
 };
 
@@ -83,14 +84,14 @@ export const TIME_PRESETS = {
   gece: { label: 'Gece' },
 };
 export const WEATHER_PRESETS = {
-  acik:    { label: 'Açık',    cloud: 0.1,  fog: 0,    rain: 0,   snow: 0,   wet: 0,    wind: 0.3 },
-  bulutlu: { label: 'Bulutlu', cloud: 0.88, fog: 0.12, rain: 0,   snow: 0,   wet: 0,    wind: 0.45 },
-  yagmur:  { label: 'Yağmur',  cloud: 1,    fog: 0.25, rain: 0.7, snow: 0,   wet: 0.85, wind: 0.5 },
-  kar:     { label: 'Kar',     cloud: 0.85, fog: 0.22, rain: 0,   snow: 0.7, wet: 0,    wind: 0.25, snowCover: true },
-  sis:     { label: 'Sis',     cloud: 0.6,  fog: 0.75, rain: 0,   snow: 0,   wet: 0.2,  wind: 0.1 },
+  acik:    { label: 'Güneş',    cloud: 0.1,  fog: 0,    rain: 0,   snow: 0,   wet: 0,    wind: 0.3, birikme: 0 },
+  bulutlu: { label: 'Bulutlu', cloud: 0.88, fog: 0.12, rain: 0,   snow: 0,   wet: 0,    wind: 0.45, birikme: 0 },
+  yagmur:  { label: 'Yağmur',  cloud: 1,    fog: 0.25, rain: 0.7, snow: 0,   wet: 0.85, wind: 0.5, birikme: 0 },
+  kar:     { label: 'Kar',     cloud: 0.85, fog: 0.22, rain: 0,   snow: 0.7, wet: 0,    wind: 0.25, snowCover: true, birikme: 1 },
+  sis:     { label: 'Sis',     cloud: 0.6,  fog: 0.75, rain: 0,   snow: 0,   wet: 0.2,  wind: 0.1, birikme: 0 },
 };
 export const TIME_KEYS = ['hour', 'month', 'day', 'lat', 'lon', 'tz', 'city', 'follow'];
-export const WEATHER_KEYS = ['cloud', 'fog', 'rain', 'snow', 'wet', 'wind', 'snowCover'];
+export const WEATHER_KEYS = ['cloud', 'fog', 'rain', 'snow', 'wet', 'wind', 'snowCover', 'birikme'];
 
 export const SKY_TYPES = ['sketchup', 'fiziksel', 'hdri', 'renk'];
 
@@ -104,7 +105,9 @@ export function cleanSettings(raw) {
   s.hour = clamp(s.hour, 0, 24);
   s.month = Math.round(clamp(s.month, 1, 12));
   s.day = Math.round(clamp(s.day, 1, daysInMonth(s.month)));
-  for (const k of ['cloud', 'fog', 'rain', 'snow', 'wind', 'wet']) s[k] = clamp(s[k], 0, 1);
+  // 0.4.70 ve öncesi: birikme ayrı değil, kar miktarından gelirdi.
+  if (typeof raw.birikme !== 'number' && s.snowCover) s.birikme = smoothstep(0.05, 0.6, s.snow);
+  for (const k of ['cloud', 'fog', 'rain', 'snow', 'wind', 'wet', 'birikme']) s[k] = clamp(s[k], 0, 1);
   // 0.3.7 ve öncesinde varsayılan fiziksel gökyüzüydü; o kayıtlar SketchUp renkleriyle açılsın.
   if (!(raw.v >= 2) && s.sky === 'fiziksel' && !s.zaman) s.sky = 'sketchup';
   s.v = DEFAULTS.v;
@@ -744,7 +747,7 @@ export class Environment {
     const p = PRESETS[key];
     if (!p) return;
     const patch = { preset: key };
-    for (const k of ['cloud', 'fog', 'rain', 'snow', 'wet', 'wind', 'snowCover']) if (k in p) patch[k] = p[k];
+    for (const k of ['cloud', 'fog', 'rain', 'snow', 'wet', 'wind', 'snowCover', 'birikme']) if (k in p) patch[k] = p[k];
     if (p.time) {
       const s = this.currentSolar();
       const { rise, set } = sunTimes(s.lat, s.lon, s.tz, s.month, s.day);
@@ -1146,7 +1149,7 @@ export class Environment {
 
     // Islaklık / kar
     surfaceUniforms.uLensWet.value = s.wet;
-    surfaceUniforms.uLensSnow.value = s.snowCover ? smoothstep(0.05, 0.6, s.snow) : 0;
+    surfaceUniforms.uLensSnow.value = s.birikme; // hava menüsündeki Kar birikmesi göstergesi
 
     // Parçacıklar
     const pLight = clamp(0.35 + light * 0.6, 0.2, 1);

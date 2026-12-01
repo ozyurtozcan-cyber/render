@@ -140,8 +140,9 @@ const { chromium } = require('playwright');
   await page.click('#rail .rb.saat');
   await page.click('#saat-pop button[data-v="aksam"]');
   r.kolSaati = await page.evaluate(() => { const p = document.getElementById('saat-pop'), q = p.getBoundingClientRect(), k = document.getElementById('rail').getBoundingClientRect();
-    return { ustte: document.querySelector('#rail .rb').classList.contains('saat'), dort: [...p.children].map((b) => b.textContent).join() === 'Sabah,Öğle,Akşam,Gece',
-      solda: q.right <= k.left, aksam: window.lens.env.settings.zaman === 'aksam' && p.querySelector('.on')?.dataset.v === 'aksam' }; });
+    return { ustte: document.querySelector('#rail .rb').classList.contains('saat'), dort: [...p.querySelectorAll(':scope > button')].map((b) => b.textContent).join() === 'Sabah,Öğle,Akşam,Gece',
+      solda: q.right <= k.left, aksam: window.lens.env.settings.zaman === 'aksam' && p.querySelector('.on')?.dataset.v === 'aksam',
+      tarihSolda: p.firstElementChild.classList.contains('tarih') && !!p.querySelector('#e-day') && !!p.querySelector('#e-month') }; });
   await page.click('#rail .rb.saat');
   r.kolSaati.kapanir = await page.evaluate(() => document.getElementById('saat-pop').classList.contains('hidden'));
   // Hava: kol saatinin altında; seçenekler sola açılır, Ortam panelinde hava kartları yok.
@@ -149,30 +150,48 @@ const { chromium } = require('playwright');
   await page.click('#rail .rb.hava');
   await page.click('#hava-pop .pi[data-v="yagmur"] > button');
   r.hava = await page.evaluate(() => { const p = document.getElementById('hava-pop'), q = p.getBoundingClientRect(), k = document.getElementById('rail').getBoundingClientRect(), rb = [...document.querySelectorAll('#rail .rb')];
-    return { saatAltinda: rb[1].classList.contains('hava'), bes: [...p.querySelectorAll('.pi > button')].map((b) => b.textContent).join() === 'Açık,Bulutlu,Yağmur,Kar,Sis,Nem,Rüzgar', solda: q.right <= k.left,
+    return { saatAltinda: rb[1].classList.contains('hava'), bes: [...p.querySelectorAll('.pi > button')].map((b) => b.getAttribute('aria-label')).join() === 'Güneş,Bulutlu,Yağmur,Kar,Kar birikmesi,Sis,Islak,Rüzgar' && Math.round(p.querySelector('.pi > button').getBoundingClientRect().width) === 44 && new Set([...p.querySelectorAll('.pi > button')].map((b) => Math.round(b.getBoundingClientRect().width))).size === 1, solda: q.right <= k.left,
       saatKapandi: document.getElementById('saat-pop').classList.contains('hidden'), yagmur: window.lens.env.settings.hava === 'yagmur' && p.querySelector('.on')?.dataset.v === 'yagmur',
       ortamdaYok: getComputedStyle(document.getElementById('p-hava')).display === 'none' }; });
   { const g = await page.evaluate(() => { const q = document.querySelector('#hava-pop .pi.on .gauge').getBoundingClientRect(); return [q.left + q.width / 2, q.top + q.height * 0.2]; });
     await page.mouse.click(g[0], g[1]); }
-  r.hava.gosterge = await page.evaluate(() => { const g = [...document.querySelectorAll('#hava-pop .gauge')].filter((x) => getComputedStyle(x).display !== 'none');
+  r.hava.gosterge = await page.evaluate(() => { const g = [...document.querySelectorAll('#hava-pop .gw')].filter((x) => getComputedStyle(x).display !== 'none');
     const s = window.lens.env.settings, row = document.querySelector('#hava-pop .pi button').getBoundingClientRect(), b = document.querySelector('#rail .rb.hava').getBoundingClientRect();
-    return g.length === 1 && g[0].closest('.pi').dataset.v === 'yagmur' && Math.abs(s.rain - 0.8) < 0.015 && s.hava === 'yagmur' && /^%(79|80|81)$/.test(g[0].querySelector('b').textContent)
+    return g.length === 1 && g[0].closest('.pi').dataset.v === 'yagmur' && Math.abs(s.rain - 0.8) < 0.015 && s.hava === 'yagmur' && /^%(79|80|81)$/.test(g[0].querySelector('.pct').textContent) && g[0].querySelectorAll('.an i:not([style*="none"])').length === 12
       && Math.abs((row.top + row.bottom) / 2 - (b.top + b.bottom) / 2) <= 1; });
+  // Güneş: Açık'ın yerinde; altında güneş gücü (%0-%200, %100 normal), 150 çizgisine yakın tık 1,5'e oturur.
+  await page.click('#hava-pop .pi[data-v="acik"] > button');
+  { const g = await page.evaluate(() => { const q = document.querySelector('#hava-pop .pi[data-v="acik"] .gauge').getBoundingClientRect(); return [q.left + q.width / 2, q.top + q.height * 0.27]; });
+    await page.mouse.click(g[0], g[1]); }
+  r.hava.gunes = await page.evaluate(() => window.lens.env.settings.sunPower === 1.5 && window.lens.env.settings.hava === 'acik'
+    && document.querySelector('#hava-pop .pi[data-v="acik"] .pct').textContent === '%150' && getComputedStyle(document.querySelector('#pane-gunes .card[data-id="gucu"]')).display === 'none');
+  await page.evaluate(() => window.lens.env.set({ sunPower: 1 }));
+  await page.click('#hava-pop .pi[data-v="yagmur"] > button');
   // Nem: hava seçimini değiştirmeden kendi kaydırıcısı açılır; 50 çizgisine yakın tık 50'ye oturur.
   await page.click('#hava-pop .pi[data-v="nem"] > button');
   { const g = await page.evaluate(() => { const q = document.querySelector('#hava-pop .pi[data-v="nem"] .gauge').getBoundingClientRect(); return [q.left + q.width / 2, q.top + q.height * 0.52]; });
     await page.mouse.click(g[0], g[1]); }
-  r.hava.nem = await page.evaluate(() => { const s = window.lens.env.settings, v = [...document.querySelectorAll('#hava-pop .gauge')].filter((x) => getComputedStyle(x).display !== 'none').map((x) => x.closest('.pi').dataset.v);
+  r.hava.nem = await page.evaluate(() => { const s = window.lens.env.settings, v = [...document.querySelectorAll('#hava-pop .gw')].filter((x) => getComputedStyle(x).display !== 'none').map((x) => x.closest('.pi').dataset.v);
     return v.join() === 'yagmur,nem' && s.wet === 0.5 && s.hava === 'yagmur'; });
   await page.click('#hava-pop .pi[data-v="nem"] > button');
-  r.hava.nemKapanir = await page.evaluate(() => getComputedStyle(document.querySelector('#hava-pop .pi[data-v="nem"] .gauge')).display === 'none');
+  r.hava.nemKapanir = await page.evaluate(() => getComputedStyle(document.querySelector('#hava-pop .pi[data-v="nem"] .gw')).display === 'none');
+  // Kar birikmesi: Kar'ın hemen yanında, kendi göstergesi var.
+  r.hava.birikme = await page.evaluate(() => { const v = [...document.querySelectorAll('#hava-pop .pi')].map((x) => x.dataset.v); return v.indexOf('birikme') === v.indexOf('kar') + 1; });
   await page.click('#rail .rb.hava');
   r.hava.kapanir = await page.evaluate(() => document.getElementById('hava-pop').classList.contains('hidden'));
+  // Konum: Pusula açılınca soluna şehir/enlem/boylam açılır; Ortam'da Hava sekmesi yok.
+  if (await page.evaluate(() => window.lens.north.pinned)) await page.click('#rail .rb[aria-label="Pusula"]');
+  await page.click('#rail .rb[aria-label="Pusula"]');
+  r.konum = await page.evaluate(() => { const p = document.getElementById('konum-pop'), q = p.getBoundingClientRect(), k = document.getElementById('rail').getBoundingClientRect();
+    return !p.classList.contains('hidden') && q.right <= k.left && !!p.querySelector('#e-city') && !!p.querySelector('#e-lat') && getComputedStyle(document.getElementById('e-lat')).display !== 'none'
+      && getComputedStyle(document.querySelector('#env-tabs button[data-tab="hava"]')).display === 'none'; });
+  await page.click('#rail .rb[aria-label="Pusula"]');
+  r.konum = r.konum && await page.evaluate(() => document.getElementById('konum-pop').classList.contains('hidden'));
   await page.click('#rail button[data-mod="goruntu"]');
   await page.click('#b-info');
   r.bilgiKarti = await page.evaluate(() => { const c = document.getElementById('info-card'), a = document.getElementById('mod-goruntu');
     const q = c.getBoundingClientRect(), p = a.getBoundingClientRect();
-    return { acik: !c.classList.contains('hidden'), solda: q.right <= p.left, yenidenAl: !!c.querySelector('#b-resync'), panelBilgiYok: !a.textContent.includes('Tanım / örnek') }; });
+    return { acik: !c.classList.contains('hidden'), solda: q.right <= p.left, yenidenAl: !!c.querySelector('#b-resync'), panelBilgiYok: !a.textContent.includes('Tanım / örnek'), gunesYonu: /^(K|KD|D|GD|G|GB|B|KB) \d+° · \d/.test(document.getElementById('s-sun').textContent) }; });
   r.bilgiDugmesi = await page.evaluate(() => { const i = document.getElementById('b-info'), d = document.querySelector('#status i');
     return !!i.closest('#corner') && i.getBoundingClientRect().right <= d.getBoundingClientRect().left; });
   await page.click('#mod-goruntu [data-close]');
@@ -188,7 +207,7 @@ const { chromium } = require('playwright');
   await page.click('#status');
   r.testKapanir = await page.evaluate(() => document.getElementById('test-card').classList.contains('hidden'));
   await page.click('#b-info');
-  r.bilgiKapanir = await page.evaluate(() => document.getElementById('info-card').classList.contains('hidden')) && r.bilgiDugmesi && r.bilgiSagda && Object.values(r.hava).every(Boolean) && Object.values(r.testKarti).every(Boolean) && r.testKapanir;
+  r.bilgiKapanir = await page.evaluate(() => document.getElementById('info-card').classList.contains('hidden')) && r.bilgiDugmesi && r.bilgiSagda && Object.values(r.hava).every(Boolean) && r.konum && Object.values(r.testKarti).every(Boolean) && r.testKapanir;
   await page.click('#b-tema');
   r.temaAcik = await page.evaluate(() => ({ t: document.documentElement.dataset.t, bg: getComputedStyle(document.getElementById('bar')).backgroundColor }));
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}_acik.png` });

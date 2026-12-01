@@ -90,6 +90,7 @@ export function initEnvPanel(env, north) {
   for (const b of tabs) b.addEventListener('click', () => showTab(b.dataset.tab));
   let savedTab = 'gunes';
   try { savedTab = localStorage.getItem(TAB_KEY) || 'gunes'; } catch (e) { /* yok say */ }
+  if (savedTab === 'hava') savedTab = 'gunes'; // Hava sekmesi kalktı; hava sağ kenardaki menüde (Özcan 01.12 23:26)
   showTab(savedTab);
   for (const p of document.querySelectorAll('#mod-ortam .pane')) {
     sortables.push(makeSortable(p, { key: p.dataset.pane, item: ':scope > .card[data-id]' }));
@@ -312,10 +313,11 @@ export function initEnvPanel(env, north) {
 
     const dirName = DIRS[Math.round(((info.az % 360) + 360) % 360 / 45) % 8];
     const el = Math.round(info.el);
-    $('e-suninfo').textContent = el > 0 ? `Güneş ${el}° · ${dirName} yönünde` : el > -6 ? 'Alacakaranlık' : 'Gece: ay ışığı';
+    const az = Math.round(((info.az % 360) + 360) % 360);
+    $('e-suninfo').textContent = el > 0 ? `Güneş ${el}° · ${dirName} ${az}°` : el > -6 ? 'Alacakaranlık' : 'Gece: ay ışığı';
     $('e-suninfo').title = `Doğuş ${fmtHour(info.rise)}, batış ${fmtHour(info.set)}`;
     const ss = $('s-sun');
-    if (ss) ss.textContent = `${fmtHour(info.hour)} · ${el}°`;
+    if (ss) ss.textContent = `${dirName} ${az}° · ${fmtHour(info.hour)} · ${el}°`; // yön saatin solunda (Özcan 01.12 23:36)
   }
 
   env.onChange(() => refresh());

@@ -29,11 +29,14 @@ const { chromium } = require('playwright');
   r.zamanDegisinceHavaKalir = s.hava === 'kar' && s.zaman === 'ogle';
 
   // Sekmeler: bir anda bir bölme.
-  await page.click('#env-tabs button[data-tab="hava"]');
+  // Hava sekmesi Ortam'dan kalktı (hava menüsü sağ kenarda); sekme düğmesi gizli.
+  r.havaSekmesiGizli = await page.evaluate(() => getComputedStyle(document.querySelector('#env-tabs button[data-tab="hava"]')).display === 'none');
   r.sekme = await page.evaluate(() => [...document.querySelectorAll('#mod-ortam .pane')].filter((p) => !p.classList.contains('hidden')).map((p) => p.dataset.pane));
   r.kaydirmaYokHava = await page.evaluate(() => { const b = document.getElementById('env-body'); return b.scrollHeight <= b.clientHeight + 1; });
 
   // Dolgu kaydırıcı: tıkla, çift tık yaz, sağ tık varsayılan; elle değişince hava kartı sönür.
+  // (Hava bölmesi gizli; kaydırıcı davranışını denemek için geçici olarak açılır.)
+  await page.evaluate(() => { document.querySelectorAll('#mod-ortam .pane').forEach((p) => p.classList.toggle('hidden', p.dataset.pane !== 'hava')); });
   const [, cy, left, w] = await center('.fill[data-key="cloud"]');
   await page.mouse.click(left + w * 0.4, cy);
   r.bulutTik = +(await S()).cloud.toFixed(2);
@@ -51,24 +54,9 @@ const { chromium } = require('playwright');
   await page.click('#env-tabs button[data-tab="gunes"]');
   r.seritGizli = await page.evaluate(() => getComputedStyle(document.getElementById('e-strip')).display === 'none');
 
-  // Kuzey kadranı: sağa sürükle = 90°, ortadaki sayıya tıklayıp yaz.
-  const d = await center('#e-dial .dial');
-  await page.mouse.move(d[0] + 30, d[1] + 1);
-  await page.mouse.down();
-  await page.mouse.move(d[0] + 34, d[1]);
-  await page.mouse.up();
-  r.kadranSurukle = (await S()).north;
-  await page.click('#e-dial .dv');
-  await page.keyboard.press('Control+A');
-  await page.keyboard.type('-30');
-  await page.keyboard.press('Enter');
-  r.kadranYaz = (await S()).north;
-
-  // Rozet ve Pusula hap düğmeleri.
-  await page.click('#e-northBadge');
-  await page.click('#e-compass');
-  r.haplar = await page.evaluate(() => ({ rozet: window.lens.env.settings.northBadge, rozetOn: document.getElementById('e-northBadge').classList.contains('on'),
-    pusula: window.lens.north.pinned, pusulaOn: document.getElementById('e-compass').classList.contains('on') }));
+  // Yön (kuzey) kartı ve güneş gücü Güneş sekmesinden kalktı (kuzey Pusula'dan, güç hava menüsünde).
+  r.kuzeyGizli = await page.evaluate(() => getComputedStyle(document.querySelector('#pane-gunes .card[data-id="kuzey"]')).display === 'none'
+    && getComputedStyle(document.querySelector('#pane-gunes .card[data-id="gucu"]')).display === 'none');
 
   // Sürükle-bırak: Gece kartını en başa taşı; kuzey kartını gün kartının üstüne al.
   const drag = async (from, to, dx = 0, dy = 0) => {
@@ -82,7 +70,6 @@ const { chromium } = require('playwright');
     if (process.env.SHOT && !r.surukleGoruntu) { r.surukleGoruntu = true; await page.screenshot({ path: `${process.env.SHOT}_surukle.png` }); }
     await page.mouse.up();
   };
-  await drag('#pane-gunes .card[data-id="kuzey"] .nb .t', '#pane-gunes .card[data-id="gun"]', 0, -40);
   const order = () => page.evaluate(() => ({ zaman: [...document.querySelectorAll('#p-zaman .pc')].map((b) => b.dataset.id), gunes: [...document.querySelectorAll('#pane-gunes > .card')].map((c) => c.dataset.id) }));
   r.siraSonra = await order();
   r.surukleKartiSecmedi = (await S()).zaman !== 'gece';

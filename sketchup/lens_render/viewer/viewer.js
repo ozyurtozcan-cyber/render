@@ -968,10 +968,23 @@ const railBtns = [];
 const POPS = {
   saat: { presets: TIME_PRESETS, key: 'zaman', apply: (k) => env.applyTime(k) },
   // Etkin hava seçeneğinin altında şiddet göstergesi ve aşağı/yukarı düğmeleri (Özcan 01.12 22:01).
-  hava: { presets: WEATHER_PRESETS, key: 'hava', apply: (k) => env.applyWeather(k), level: { bulutlu: 'cloud', yagmur: 'rain', kar: 'snow', sis: 'fog' },
-    extras: { nem: { label: 'Nem', key: 'wet' }, ruzgar: { label: 'Rüzgar', key: 'wind' } } },
+  hava: { presets: WEATHER_PRESETS, key: 'hava', apply: (k) => env.applyWeather(k), level: { acik: 'sunPower', bulutlu: 'cloud', yagmur: 'rain', kar: 'snow', sis: 'fog' },
+    icons: true,
+    // Kar birikmesi Kar'ın hemen yanında (Özcan 01.12 23:24); Islak ve Rüzgar ayraçtan sonra.
+    extras: { birikme: { label: 'Kar birikmesi', key: 'birikme', after: 'kar' }, nem: { label: 'Islak', key: 'wet' }, ruzgar: { label: 'Rüzgar', key: 'wind' } } },
 };
 const popShows = [];
+// Konum (şehir, enlem, boylam): Pusula açılınca düğmenin soluna açılır (Özcan 01.12 23:28).
+// Ortam'daki alanlar buraya taşınır; olayları env_panel.js'te aynen çalışır.
+const konumPop = $('konum-pop');
+konumPop.append($('e-custom'), $('e-city')); // enlem, boylam, sağında konum (Özcan 01.12 23:30)
+function showKonum(on, b) {
+  if (on) for (const f of popShows) f(false);
+  konumPop.classList.toggle('hidden', !on);
+  if (on && b) { const q = b.getBoundingClientRect(); konumPop.style.right = `${innerWidth - q.left + 8}px`; konumPop.style.top = `${q.top + q.height / 2}px`; }
+}
+popShows.push((on) => { if (!on) showKonum(false); });
+canvas.addEventListener('pointerdown', () => showKonum(false));
 {
   const box = $('rail'), tip = $('rail-tip');
   const item = (label) => { for (const g of groups.groups) for (const it of g.items) if (it.label === label) return it; return null; };
@@ -1005,31 +1018,64 @@ const popShows = [];
       const fills = {};
       // Ortam'daki eski dolgu kaydırıcı, dikey: sürükle/tıkla, çift tık yaz, sağ tık varsayılan.
       // 25 / 50 / 75 ölçeği; çizgiye 4 puan yaklaşınca oturur (Özcan 01.12 22:13-22:14). Seçili hava adı korunur.
+      // Dar, sabit kapsül; düğmenin altında ayrı sarkar, yüzde altında, içinde o havanın hareketi (Özcan 01.12 23:08).
+      // Güneş gücü 0-2 arası (%0-%200, %100 normal); öbürleri 0-1 (Özcan 01.12 23:23: Ortam'daki güç göstergesi Güneş'in altına).
+      const RANGE = { sunPower: 2 };
+      const ANIM = { sunPower: 'gunes', birikme: 'kar', cloud: 'bulut', rain: 'yagmur', snow: 'kar', fog: 'sis', wet: 'islak', wind: 'ruzgar' };
       const gauge = (col, k, key, label, hava, def) => {
+        const w = document.createElement('div'); w.className = 'gw';
         const g = document.createElement('div');
-        g.className = 'fill gauge v'; g.dataset.min = '0'; g.dataset.max = '1'; g.dataset.step = '0.01';
-        col.appendChild(g);
-        fills[k] = makeFill(g, { label, fmt: (n) => `%${Math.round(n * 100)}`, parse: (t) => Number(String(t).replace(',', '.')) / 100,
+        const R = RANGE[key] || 1;
+        g.className = 'fill gauge v'; g.dataset.min = '0'; g.dataset.max = String(R); g.dataset.step = '0.01';
+        w.appendChild(g);
+        const pct = document.createElement('div'); pct.className = 'pct'; w.appendChild(pct);
+        col.appendChild(w);
+        const f = makeFill(g, { label, fmt: (n) => `%${Math.round(n * 100)}`, parse: (t) => Number(String(t).replace(',', '.')) / 100,
           get: () => env.settings[key] || 0, def, vertical: true,
-          set: (n) => { for (const t of [0.25, 0.5, 0.75]) if (Math.abs(n - t) <= 0.04) n = t; env.set({ [key]: n, hava: hava() }); } });
-        for (const t of [25, 50, 75]) { const m = document.createElement('i'); m.className = 'tick'; m.style.bottom = `${t}%`; m.textContent = t; g.appendChild(m); }
+          set: (n) => { for (const t of [0.25, 0.5, 0.75]) if (Math.abs(n - t * R) <= 0.04 * R) n = t * R; env.set({ [key]: n, hava: hava() }); } });
+        for (const t of [25, 50, 75]) { const m = document.createElement('i'); m.className = 'tick'; m.style.bottom = `${t}%`; m.textContent = t * R; g.appendChild(m); }
+        const an = document.createElement('div'); an.className = `an ${ANIM[key]}`; g.appendChild(an);
+        const parts = [];
+        for (let i = 0; i < 14; i++) { // şiddet arttıkça daha çoğu görünür
+          const e = document.createElement('i'), r = (n) => ((Math.sin((i + 1) * n) + 1) / 2);
+          const dur = { sunPower: 14, birikme: 4.5 + r(2.3) * 2.5, cloud: 9 + r(2.3) * 6, rain: 0.55 + r(2.3) * 0.35, snow: 3.2 + r(2.3) * 2.2, fog: 3.5 + r(2.3) * 2.5, wet: 2.4 + r(2.3) * 1.6, wind: 1.1 + r(2.3) * 0.8 }[key];
+          // Düşenler üstten, akanlar soldan başlar; yer ve süreleri sabit karışık.
+          const fall = key === 'rain' || key === 'snow' || key === 'birikme', flow = key === 'cloud' || key === 'wind';
+          e.style.left = flow ? '0' : `${Math.round(r(12.9) * 82)}%`;
+          e.style.top = fall ? '0' : `${Math.round((key === 'fog' ? (i % 4) * 0.25 + 0.06 : key === 'cloud' ? (i % 4) * 0.24 + 0.06 : r(7.3)) * 90)}%`;
+          e.style.animationDuration = `${dur.toFixed(2)}s`; e.style.animationDelay = `${(-r(3.1) * dur).toFixed(2)}s`;
+          if (key === 'snow' || key === 'birikme') e.style.setProperty('--s', `${(2.5 + r(5.7) * 3).toFixed(1)}px`);
+          if (key === 'wind') e.style.width = `${Math.round(12 + r(4.1) * 14)}px`;
+          an.appendChild(e); parts.push(e);
+        }
+        fills[k] = { render() {
+          f.render();
+          const v = env.settings[key] || 0;
+          pct.textContent = `%${Math.round(v * 100)}`;
+          const n = key === 'sunPower' ? 1 : key === 'cloud' || key === 'fog' ? 4 : Math.ceil(v * 14);
+          parts.forEach((e, i) => { e.style.display = i < n ? '' : 'none'; });
+          an.style.opacity = key === 'sunPower' ? String(0.3 + Math.min(1, v / R) * 0.7) : key === 'cloud' || key === 'fog' ? String(0.25 + v * 0.75) : '1';
+          if (key === 'sunPower') parts[0].style.setProperty('--g', String(0.6 + Math.min(1, v / R) * 0.8));
+        } };
       };
+      const label = (x, k, v) => { if (popDef.icons) { x.innerHTML = `<svg class="i"><use href="#i-h-${k}"/></svg>`; x.title = v.label; x.setAttribute('aria-label', v.label); } else x.textContent = v.label; };
       for (const [k, v] of Object.entries(popDef.presets)) {
-        const x = document.createElement('button'); x.textContent = v.label;
+        const x = document.createElement('button'); label(x, k, v);
         x.addEventListener('click', () => { popDef.apply(k); mark(); });
         if (!popDef.level) { x.dataset.v = k; pop.appendChild(x); continue; }
         const col = document.createElement('div'); col.className = 'pi'; col.dataset.v = k; col.appendChild(x);
-        if (lv[k]) gauge(col, k, lv[k], v.label, () => k, () => v[lv[k]] ?? 0);
+        if (lv[k]) gauge(col, k, lv[k], v.label, () => k, () => v[lv[k]] ?? (lv[k] === 'sunPower' ? 1 : 0));
         pop.appendChild(col);
       }
       // Ek göstergeler (Nem, Rüzgar): hava seçimini değiştirmez; basınca kendi kaydırıcısı açılır/kapanır (Özcan 01.12 22:19).
       if (Object.keys(extras).length) { const sp = document.createElement('div'); sp.className = 'psep'; pop.appendChild(sp); }
       for (const [k, v] of Object.entries(extras)) {
-        const x = document.createElement('button'); x.textContent = v.label;
+        const x = document.createElement('button'); label(x, k === 'nem' ? 'islak' : k, v);
         x.addEventListener('click', () => { if (open.has(k)) open.delete(k); else open.add(k); mark(); });
         const col = document.createElement('div'); col.className = 'pi'; col.dataset.v = k; col.appendChild(x);
         gauge(col, k, v.key, v.label, () => env.settings.hava, () => WEATHER_PRESETS[env.settings.hava]?.[v.key] ?? 0);
-        pop.appendChild(col);
+        const ref = v.after && pop.querySelector(`.pi[data-v="${v.after}"]`);
+        if (ref) ref.after(col); else pop.appendChild(col);
       }
       const show = (on) => {
         if (on) for (const f of popShows) if (f !== show) f(false);
@@ -1065,12 +1111,18 @@ const popShows = [];
     const b = document.createElement('button');
     b.className = 'rb'; b.setAttribute('aria-label', r[0]);
     b.innerHTML = `<svg class="i"><use href="#i-r-${r[1]}"/></svg>`;
-    b.addEventListener('click', () => { it.set(!it.get()); groups.refresh(); });
+    b.addEventListener('click', () => { it.set(!it.get()); groups.refresh(); if (r[0] === 'Pusula') showKonum(!!it.get(), b); });
     b.addEventListener('mouseenter', () => { const q = b.getBoundingClientRect(); tip.textContent = r[0]; tip.style.left = `${q.left - 10}px`; tip.style.top = `${q.top + q.height / 2}px`; tip.style.display = 'block'; });
     b.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
     box.appendChild(b);
     railBtns.push([b, it]);
   }
+}
+// Kol saati şeridi: solda tarih (gün, ay) (Özcan 01.12 23:31). Güneşin yönü ve yüksekliği Bilgi kartında, saatin solunda.
+{
+  const pop = $('saat-pop'), d = document.createElement('div'); d.className = 'tarih';
+  d.append($('e-day'), $('e-month'));
+  pop.prepend(d);
 }
 function railRefresh() { for (const [b, it] of railBtns) { const on = !!it.get(); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); } }
 { const r0 = groups.refresh; groups.refresh = () => { r0(); railRefresh(); }; }
