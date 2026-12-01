@@ -9,6 +9,7 @@ def decode_def(bytes)
   len = bytes.byteslice(0, 4).unpack1('V')
   header = JSON.parse(bytes.byteslice(4, len))
   body = bytes.byteslice(4 + len, bytes.bytesize - 4 - len)
+  (header['lines'] || []).each { |l| l['pos'] = body.byteslice(l['p'], l['vc'] * 12).unpack('e*') }
   header['meshes'].each do |m|
     m['pos'] = body.byteslice(m['p'], m['vc'] * 12).unpack('e*')
     m['nrm'] = body.byteslice(m['n'], m['vc'] * 3).unpack('c*')
@@ -569,5 +570,26 @@ class SyncTest < Minitest::Test
     @sync.model_closed(@model)
     @sync.tick
     assert_nil @sync.model
+  end
+  # Hürriyet bodrum: DWG'den gelen araba sembolleri yalnız kenar (yüz yok). Serbest
+  # kenarlar çizgi olarak gider; yüz kenarları gitmez.
+  def test_loose_edges_are_sent_as_lines
+    sym = @model.definitions.add('Otopark.dwg#1')
+    park = @model.layers.add('Otopark')
+    e1 = sym.entities.add_line([0, 0, 0], [M, 0, 0])
+    e1.layer = park
+    sym.entities.add_line([M, 0, 0], [M, 2 * M, 0]).layer = park
+    face_edge = sym.entities.add_line([0, 0, 0], [0, M, 0])
+    face_edge.faces = [:yuz]
+    sym.entities.add_line([5, 5, 0], [6, 6, 0]).hidden = true
+    @model.entities.add_instance(sym, Geom::Transformation.translation(2 * M, 0, 0))
+    10.times { @sync.tick }
+    d = defs_in(@server.take).find { |m| m['id'] == "d#{sym.entityID}" }
+    refute_nil d, 'sembol tanımı gitmeli'
+    assert_equal 1, d['lines'].size
+    l = d['lines'].first
+    assert_equal 4, l['vc'], 'iki serbest kenar = 4 uç; yüz kenarı ve gizli kenar yok'
+    assert_equal "l#{park.entityID}", l['tag']
+    assert_in_delta 1.0, l['pos'][3], 1e-4, 'uçlar metre'
   end
 end

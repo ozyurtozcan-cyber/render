@@ -428,6 +428,7 @@ module LensRender
       # Malzemesiz yüzeylerin ön ve arka yüz renkleri (Stiller > Düzenle > Yüz). Ters dönmüş
       # malzemesiz yüzey SketchUp'ta arka yüz rengiyle (çoğunlukla gri-mavi) görünür.
       { t: 'style', sky: sky, ground: ground, bg: bg, face_front: col.call('FaceFrontColor'), face_back: col.call('FaceBackColor'),
+        edge: col.call('ForegroundColor'),
         draw_sky: ro['DrawHorizon'] ? true : false, draw_ground: ro['DrawGround'] ? true : false }
     rescue StandardError => e
       log("stil okunamadı: #{e.message}")
@@ -676,7 +677,7 @@ module LensRender
       @style_next = t + STYLE_POLL_S
       msg = style_message
       return unless msg
-      sig = msg.values_at(:sky, :ground, :bg, :draw_sky, :draw_ground)
+      sig = msg.values_at(:sky, :ground, :bg, :draw_sky, :draw_ground, :face_front, :face_back, :edge)
       return if sig == @style_sig
       @style_sig = sig
       broadcast(msg)

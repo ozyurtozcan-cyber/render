@@ -420,6 +420,7 @@ module LensRender
 
       def reset_buffer
         @by_key = {}
+        @lines = {} # etiket => [x1,y1,z1,x2,y2,z2,...] (serbest kenarlar)
         @children = []
         @buf_tris = 0
       end
@@ -431,6 +432,12 @@ module LensRender
           n = add_face(e, inv)
           @buf_tris += n
           @tris += n
+        elsif e.is_a?(Sketchup::Edge)
+          # Yalnız yüzü olmayan (serbest) kenarlar: DWG'den gelen çizim sembolleri
+          # (Hürriyet bodrum araba sembolleri). Yüz kenarları çizilmez.
+          return if SceneExporter.hidden?(e) || !e.faces.empty?
+          add_edge(e, inv)
+          @buf_tris += 1
         elsif SceneExporter.instance?(e)
           defn = e.definition
           return if defn.nil? || (defn.respond_to?(:image?) && defn.image?)
@@ -447,6 +454,18 @@ module LensRender
           @children << child
           @child_defs << defn
         end
+      end
+
+      def add_edge(edge, inv)
+        a = edge.start.position
+        b = edge.end.position
+        if inv
+          a = a.transform(inv)
+          b = b.transform(inv)
+        end
+        l = (@lines[SceneExporter.tag_id(edge)] ||= [])
+        l << a.x.to_f * INCH << a.y.to_f * INCH << a.z.to_f * INCH
+        l << b.x.to_f * INCH << b.y.to_f * INCH << b.z.to_f * INCH
       end
 
       # Yüzeyi üçgenler. Yüzey düzlemsel olduğu için tek normal yeterli.
@@ -497,7 +516,15 @@ module LensRender
           buffers << { ref: h, key: :i, data: b[:i].pack(wide ? 'V*' : 'v*') }
           meshes << h
         end
+        lines = []
+        @lines.each do |tag, pts|
+          h = { vc: pts.length / 3 }
+          h[:tag] = tag if tag
+          buffers << { ref: h, key: :p, data: pts.pack('e*') }
+          lines << h
+        end
         header = { t: 'def', id: @id, part: @part, final: final, meshes: meshes, children: @children }
+        header[:lines] = lines unless lines.empty?
         @frames << SceneExporter.encode_binary(header, buffers)
         @part += 1
         reset_buffer

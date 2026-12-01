@@ -41,6 +41,16 @@ module DemoScene
     pane = model.entities.add_group_of(pane_def, Geom::Transformation.translation(1 * M, -2 * M, 0))
     pane.material = glass
 
+    # DEMO_CIZGI=1: yalnız kenardan oluşan otopark sembolü (DWG gibi), iki kopya.
+    if ENV['DEMO_CIZGI']
+      sym = model.definitions.add('Otopark.dwg#1')
+      w = 1.8 * M
+      h = 4.5 * M
+      [[[0, 0, 0], [w, 0, 0]], [[w, 0, 0], [w, h, 0]], [[w, h, 0], [0, h, 0]], [[0, h, 0], [0, 0, 0]],
+       [[0, 0, 0], [w, h, 0]]].each { |a, b| sym.entities.add_line(a, b) }
+      [-3.6, -1.4].each { |x| model.entities.add_instance(sym, Geom::Transformation.translation(x * M, -2.8 * M, 0.01 * M)) }
+    end
+
     { model: model, cube: cube, red: red, chair: chair }
   end
 end

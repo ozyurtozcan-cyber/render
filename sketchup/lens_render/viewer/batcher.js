@@ -228,12 +228,44 @@ export function createBatcher({ scene, world }) {
     }
   }
 
+  // Serbest kenarlar: hepsi dünya konumunda tek LineSegments (tek çizim).
+  function addLines(list) {
+    let vc = 0;
+    const box = new THREE.Box3();
+    for (const l of list) {
+      const g = l.geometry;
+      vc += g.attributes.position.count;
+      if (!g.boundingBox) g.computeBoundingBox();
+      box.union(_box.copy(g.boundingBox).applyMatrix4(l.matrixWorld));
+    }
+    const center = box.getCenter(new THREE.Vector3());
+    const P = new Float32Array(vc * 3);
+    let v0 = 0;
+    for (const l of list) {
+      writeVerts(l, P, null, v0, center, null);
+      slot.set(l, { line: true });
+      v0 += l.geometry.attributes.position.count;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(P, 3));
+    geo.boundingBox = box.clone().translate(center.clone().negate());
+    geo.boundingSphere = geo.boundingBox.getBoundingSphere(new THREE.Sphere());
+    const seg = new THREE.LineSegments(geo, list[0].material);
+    seg.position.copy(center);
+    seg.updateMatrix();
+    seg.updateMatrixWorld(true);
+    seg.matrixAutoUpdate = false;
+    group.add(seg);
+  }
+
   function build() {
     const t0 = performance.now();
     clear();
     world.updateMatrixWorld(true);
     const byMat = new Map();
+    const lines = [];
     world.traverseVisible((o) => {
+      if (o.userData.isLine) { lines.push(o); return; }
       if (!o.isMesh || !o.userData.isPart) return;
       let list = byMat.get(o.material);
       if (!list) byMat.set(o.material, (list = []));
@@ -247,6 +279,7 @@ export function createBatcher({ scene, world }) {
       if (mode === 'birlesik' && !mat.transparent) addMerged(mat, list);
       else addBatched(mat, list);
     }
+    if (lines.length) addLines(lines);
     scene.add(group);
     dirty = false;
     firstDirty = 0;
@@ -270,6 +303,7 @@ export function createBatcher({ scene, world }) {
       for (const node of nodes) {
         node.updateWorldMatrix(true, true);
         node.traverse((o) => {
+          if (o.userData.isLine && slot.has(o)) { missing = true; return; } // çizgiler: yeniden kur
           if (missing || !o.isMesh || !o.userData.isPart) return;
           const s = slot.get(o);
           if (!s) { missing = true; return; }

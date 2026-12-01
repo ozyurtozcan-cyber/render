@@ -173,6 +173,28 @@ module Sketchup
     end
   end
 
+  # Kenar: iki uç; faces boşsa serbest çizgi (DWG sembolleri gibi).
+  class Edge < Drawingelement
+    attr_accessor :faces
+
+    def initialize(a, b)
+      super()
+      @a = Geom::Point3d.new(*a)
+      @b = Geom::Point3d.new(*b)
+      @faces = []
+    end
+
+    def start
+      Vertex.new(@a)
+    end
+
+    def end
+      Vertex.new(@b)
+    end
+  end
+
+  Vertex = Struct.new(:position)
+
   class ComponentInstance < Drawingelement
     attr_accessor :definition
     attr_writer :transformation
@@ -220,6 +242,10 @@ module Sketchup
 
     def add_face(*pts)
       add(Face.new(pts))
+    end
+
+    def add_line(a, b)
+      add(Edge.new(a, b))
     end
 
     def add_instance(defn, tr)

@@ -141,7 +141,11 @@ const defaultMaterial = patchMaterial(new THREE.MeshStandardMaterial({ color: 0x
   };
   defaultMaterial.customProgramCacheKey = () => 'lens-yuzey-1-arka';
 }
+// Serbest kenarlar (yüzü olmayan çizgiler, ör. DWG'den gelen araba sembolleri):
+// SketchUp stilinin kenar rengiyle ince çizgi. Hızlı çizimde hepsi tek çizgi grubunda.
+const lineMaterial = new THREE.LineBasicMaterial({ color: 0x000000, toneMapped: false });
 function setFaceColors(msg) {
+  if (msg.edge) lineMaterial.color.setRGB(msg.edge[0] / 255, msg.edge[1] / 255, msg.edge[2] / 255, THREE.SRGBColorSpace);
   const c = (a) => a && new THREE.Color().setRGB(a[0] / 255, a[1] / 255, a[2] / 255, THREE.SRGBColorSpace);
   const f = c(msg.face_front), b = c(msg.face_back);
   if (f) defaultMaterial.color.copy(f);
@@ -203,6 +207,14 @@ function buildContent(container, depth = 0) {
     if (part.tag) { mesh.userData.tag = part.tag; mesh.visible = tagVisible.get(part.tag) !== false; }
     container.add(mesh);
   }
+  for (const part of def.lines || []) {
+    const ln = new THREE.LineSegments(part.geometry, lineMaterial);
+    ln.matrixAutoUpdate = false;
+    ln.userData.isLine = true;
+    ln.raycast = () => {}; // dönme merkezi / seçim yüzeylerden; çizgi 1 m'den yakalamasın
+    if (part.tag) { ln.userData.tag = part.tag; ln.visible = tagVisible.get(part.tag) !== false; }
+    container.add(ln);
+  }
   for (const c of def.children) {
     const g = new THREE.Group();
     g.matrixAutoUpdate = false;
@@ -261,9 +273,17 @@ function receiveDefPart(header, body) {
   if (!header.final) return;
   pendingParts.delete(header.id);
   const meshes = [];
+  const lines = [];
   const children = [];
   let tris = 0;
   for (const p of parts) {
+    for (const l of p.header.lines || []) {
+      if (!l.vc) continue;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p.body.buffer, p.body.byteOffset + l.p, l.vc * 3), 3));
+      g.computeBoundingSphere();
+      lines.push({ geometry: g, tag: l.tag || null });
+    }
     for (const m of p.header.meshes) {
       if (!m.vc) continue;
       tris += m.ic / 3;
@@ -271,17 +291,17 @@ function receiveDefPart(header, body) {
     }
     children.push(...p.header.children);
   }
-  applyDef({ id: header.id, meshes, children, tris });
+  applyDef({ id: header.id, meshes, lines, children, tris });
 }
 
 function applyDef(msg) {
   const old = defs.get(msg.id);
-  defs.set(msg.id, { meshes: msg.meshes, children: msg.children, tris: msg.tris });
+  defs.set(msg.id, { meshes: msg.meshes, lines: msg.lines || [], children: msg.children, tris: msg.tris });
   for (const node of [...(defNodes.get(msg.id) || [])]) {
     clearContent(node);
     buildContent(node);
   }
-  if (old) for (const part of old.meshes) part.geometry.dispose();
+  if (old) for (const part of [...old.meshes, ...(old.lines || [])]) part.geometry.dispose();
   boundsDirty = true;
   batch.invalidate();
 }
@@ -290,7 +310,7 @@ function removeDef(id) {
   const old = defs.get(id);
   defs.delete(id);
   for (const node of [...(defNodes.get(id) || [])]) clearContent(node);
-  if (old) for (const part of old.meshes) part.geometry.dispose();
+  if (old) for (const part of [...old.meshes, ...(old.lines || [])]) part.geometry.dispose();
   batch.invalidate();
 }
 
@@ -320,7 +340,7 @@ function applyTransform(id, m) {
 
 function resetScene() {
   clearContent(world);
-  for (const d of defs.values()) for (const part of d.meshes) part.geometry.dispose();
+  for (const d of defs.values()) for (const part of [...d.meshes, ...(d.lines || [])]) part.geometry.dispose();
   defs.clear();
   instNodes.clear();
   defNodes.clear();
