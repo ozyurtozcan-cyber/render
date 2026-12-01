@@ -79,6 +79,8 @@ uniform float uEdge;   // 0 kapalı, 1 tam
 uniform float uAO;     // 0 kapalı, 1 tam
 uniform float uOrtho;
 uniform float uOrthoSpan;
+uniform float uDepthTone;  // 0 kapalı; >0 uzak yüz açılır (pus), <0 uzak yüz koyulaşır
+uniform vec3 uHaze;        // pus rengi (sRGB)
 varying vec2 vUv;
 ${VIEW_POS}
 float viewDist(vec2 uv) {
@@ -120,8 +122,20 @@ void main() {
       k *= mix(1.0, clamp(sum / wsum, 0.0, 1.0), uAO);
     }
   }
-  // Ara görüntü ekranın birebir aynısı (sRGB, ton eşlemeli): yalnız karartılır.
-  gl_FragColor = vec4(col.rgb * k, col.a);
+  vec3 rgb = col.rgb * k;
+  if (uDepthTone != 0.0 && d < 1.0) {
+    // Mesafe tonu (Özcan 01.12): bakılan noktadan (ekran ortası) daha uzaktaki yüz kademeli
+    // farklı tonda; aynı yöne bakan öndeki pencere kenarı ile arkadaki duvar ayrışır.
+    float z = -viewPos(vUv, d).z;
+    float zc = viewDist(vec2(0.5));
+    zc = zc > 1e8 ? z : zc;
+    // Yalnız bakılan noktadan uzaktakiler tonlanır; öndekiler olduğu gibi kalır.
+    float a = clamp((z - zc) / max(zc * 0.5, 0.5), 0.0, 1.0);
+    if (uDepthTone > 0.0) rgb = mix(rgb, uHaze, a * uDepthTone);
+    else rgb *= 1.0 + a * uDepthTone;
+  }
+  // Ara görüntü ekranın birebir aynısı (sRGB, ton eşlemeli): yalnız tonlanır.
+  gl_FragColor = vec4(rgb, col.a);
 }`;
 
 export class Effects {
@@ -132,6 +146,7 @@ export class Effects {
     this.edgeStrength = 1;
     this.aoStrength = 1;
     this.aoRadius = 0.5;
+    this.depthTone = 0; // mesafe tonu gücü (deneme)
     this.rt = null;
     this.aoRT = null;
     this.quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -144,7 +159,7 @@ export class Effects {
       vertexShader: QUAD_VS, fragmentShader: COMP_FS, depthTest: false, depthWrite: false, toneMapped: false,
       uniforms: {
         tColor: { value: null }, tDepth: { value: null }, tAO: { value: null }, uTexel: { value: new THREE.Vector2() },
-        uEdge: { value: 0 }, uAO: { value: 0 }, uOrtho: { value: 0 }, uOrthoSpan: { value: 1 }, uProjInv: { value: new THREE.Matrix4() },
+        uEdge: { value: 0 }, uAO: { value: 0 }, uOrtho: { value: 0 }, uOrthoSpan: { value: 1 }, uDepthTone: { value: 0 }, uHaze: { value: new THREE.Color(0.86, 0.9, 0.95) }, uProjInv: { value: new THREE.Matrix4() },
       },
     });
     this.aoScene = new THREE.Scene(); this.aoScene.add(new THREE.Mesh(geo, this.aoMat));
@@ -152,7 +167,7 @@ export class Effects {
     this.size = new THREE.Vector2();
   }
 
-  get active() { return this.edges || this.ao; }
+  get active() { return this.edges || this.ao || this.depthTone !== 0; }
 
   ensureTargets() {
     const s = this.renderer.getDrawingBufferSize(this.size);
@@ -205,6 +220,7 @@ export class Effects {
     c.uAO.value = this.ao ? this.aoStrength : 0;
     c.uOrtho.value = ortho;
     c.uOrthoSpan.value = ortho ? (camera.top - camera.bottom) / camera.zoom : 1;
+    c.uDepthTone.value = this.depthTone;
     c.uProjInv.value.copy(projInv);
     r.render(this.compScene, this.quadCam);
   }
