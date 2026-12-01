@@ -74,8 +74,8 @@
     #status.ok i { background: var(--ok); box-shadow: 0 0 0 3px rgba(62,207,142,.18); }
     #status.bad i { background: var(--bad); box-shadow: 0 0 0 3px rgba(239,93,93,.18); }
     #status.ok #status-text { display: none; }
-    /* FPS ve Ayarlar sağ altta, üst çubuk tarzında küçük hap. Sağa yaslı: yazı uzarsa hap sola doğru büyür, başka bir şey kaymaz. */
-    #corner { position: fixed; z-index: 10; right: 16px; bottom: 16px; display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px;
+    /* Bilgi (i) ve FPS hapı alt ortada (Özcan 01.12 21:44: "bilgi solda test sağda o blok ortada"). */
+    #corner { position: fixed; z-index: 10; left: 50%; transform: translateX(-50%); bottom: 16px; display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px;
       background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--sh); color: var(--tx); }
     /* 99 ile 100 fps arasında gidip gelirken yazı oynamasın: sayıya 3 basamak yer. */
     #s-fps .n { display: inline-block; min-width: 3ch; text-align: right; }
@@ -88,8 +88,8 @@
     #progress div { height: 100%; width: 0; background: var(--fill); transition: width .2s; }
 
     /* Sağ kenar düğme sütunu (0.4.59): FPS hapının üstü; açık = yumuşak turuncu, kapalı = soluk. */
-    #rail { position: fixed; z-index: 10; right: 16px; bottom: 74px; display: flex; flex-direction: column; gap: 3px; padding: 5px;
-      max-height: calc(100% - 158px); overflow-y: auto; scrollbar-width: none;
+    #rail { position: fixed; z-index: 10; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 3px; padding: 5px;
+      max-height: calc(100% - 100px); overflow-y: auto; scrollbar-width: none;
       background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--sh); }
     #rail .rb { position: relative; display: grid; place-items: center; width: 40px; height: 40px; flex: none; border: 0; border-radius: 13px;
       background: none; color: var(--mut); opacity: .6; cursor: pointer; padding: 0; }
@@ -108,7 +108,7 @@
     body.perf-nocam #rail { backdrop-filter: none !important; }
 
     /* Panel */
-    .mod { position: fixed; z-index: 9; right: 76px; bottom: 74px; width: 356px; max-height: calc(100% - 158px); display: flex; flex-direction: column;
+    .mod { position: fixed; z-index: 9; right: 76px; bottom: 16px; width: 356px; max-height: calc(100% - 100px); display: flex; flex-direction: column;
       background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--sh);
       padding: 6px; color: var(--tx); }
     .ph { display: flex; align-items: center; gap: 8px; padding: 10px 8px 8px 10px; flex: none; }
@@ -132,11 +132,10 @@
     #corner .ib { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; border: 1px solid rgba(255,106,61,.55); background: rgba(255,106,61,.12); color: #FF8A5F; cursor: pointer; padding: 0; margin-left: -6px; flex: none; }
     #corner .ib svg.i { width: 17px; height: 17px; }
     #corner .ib[aria-pressed="true"] { background: rgba(255,106,61,.28); }
-    #info-card { position: fixed; z-index: 9; right: 76px; bottom: 74px; width: 250px; padding: 0 14px 12px; background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--sh); }
+    #info-card { position: fixed; z-index: 9; left: 50%; transform: translateX(-50%); bottom: 74px; width: 250px; padding: 0 14px 12px; background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--sh); }
     #info-card .ph { padding: 10px 0 6px; }
     #info-card .pic.ic { background: rgba(255,106,61,.12); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
     #info-card.hidden { display: none; }
-    body.mod-acik #info-card { right: 444px; }
     #info-card .btn { margin-top: 10px; }
     .x { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 10px; border: 0; background: none; color: var(--mut); cursor: pointer; padding: 0; }
     .x:hover { background: var(--hov); color: var(--tx); }

@@ -29,14 +29,14 @@ const { chromium } = require('playwright');
     const b = await box(`#mod-${m}`);
     const k = await box('#corner');
     const s = await box('#rail');
-    r.paneller[m] = { acik: await visible(), sagAlt: b[2] <= s[0] - 8 && b[3] <= k[1] - 8 && k[2] === 1264 && k[3] === 704 };
+    r.paneller[m] = { acik: await visible(), sagAlt: b[2] <= s[0] - 8 && b[3] === 704 && Math.abs((k[0] + k[2]) / 2 - 640) <= 1 && k[3] === 704 };
   }
   // Sağ kenar: Lens grupları düğmesi yok; en üstte tema tuşu + 12 yalnız ikonlu açma/kapama, FPS hapının üstünde.
   r.sagKenar = await page.evaluate(() => {
     const rail = document.getElementById('rail').getBoundingClientRect(), k = document.getElementById('corner').getBoundingClientRect();
     const bs = [...document.querySelectorAll('#rail .rb:not(.pm):not(.saat)')], pm = [...document.querySelectorAll('#rail .rb.pm')].map((b) => b.dataset.mod);
     return { grupDugmesiYok: !document.querySelector('[data-mod="gruplar"]'), ayarDisliYok: !document.querySelector('[data-mod="ayarlar"]'), panelDugmeleri: pm.join() === 'goruntu,fare', oniki: bs.length === 11, temaSagUstte: (() => { const t = document.getElementById('b-tema').getBoundingClientRect(); return Math.round(t.right) === 1264 && Math.round(t.top) === 16 && ['Koyu', 'Açık'].includes(document.getElementById('b-tema').getAttribute('aria-label')); })(), kameraBolumuYok: !document.querySelector('#mod-ayarlar #b-fit:not([tabindex])') && getComputedStyle(document.getElementById('controls')).display === 'none', yaziYok: bs.every((b) => b.textContent.trim() === ''),
-      sagda: Math.round(rail.right) === 1264, hapUstunde: rail.bottom <= k.top - 4, adlar: bs.every((b) => b.getAttribute('aria-label')) };
+      sagda: Math.round(rail.right) === 1264, hapOrtada: Math.abs((k.left + k.right) / 2 - 640) <= 1 && Math.round(rail.bottom) === 704, adlar: bs.every((b) => b.getAttribute('aria-label')) };
   });
   await page.click('#rail button[data-mod="fare"]');
   r.ikinciBasinKapanir = (await visible()).length === 0;
@@ -153,7 +153,8 @@ const { chromium } = require('playwright');
     return !!i.closest('#corner') && i.getBoundingClientRect().right <= d.getBoundingClientRect().left; });
   await page.click('#mod-goruntu [data-close]');
   r.bilgiSagda = await page.evaluate(() => { const q = document.getElementById('info-card').getBoundingClientRect(), k = document.getElementById('rail').getBoundingClientRect();
-    return !document.getElementById('info-card').classList.contains('hidden') && q.right <= k.left && q.right > k.left - 30; });
+    const h = document.getElementById('corner').getBoundingClientRect();
+    return !document.getElementById('info-card').classList.contains('hidden') && Math.abs((q.left + q.right) / 2 - 640) <= 1 && q.bottom <= h.top; });
   await page.click('#b-info');
   r.bilgiKapanir = await page.evaluate(() => document.getElementById('info-card').classList.contains('hidden')) && r.bilgiDugmesi && r.bilgiSagda;
   await page.click('#b-tema');
