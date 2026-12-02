@@ -90,11 +90,12 @@
     #progress div { height: 100%; width: 0; background: var(--fill); transition: width .2s; }
 
     /* Sağ kenar düğme sütunu (0.4.59): FPS hapının üstü; açık = yumuşak turuncu, kapalı = soluk. */
-    #rail { position: fixed; z-index: 10; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 3px; padding: 7px;
+    #rail { position: fixed; z-index: 10; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 3px; padding: 3px;
       max-height: calc(100% - 100px); overflow-y: auto; scrollbar-width: none;
       background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--sh); }
-    #rail .rb { position: relative; display: grid; place-items: center; width: 44px; /* menü düğmeleri ve göstergelerle aynı genişlik (Özcan 02.12 "genişlikler eşit olsun") */ height: 40px; flex: none; border: 0; border-radius: 13px;
+    #rail .rb { position: relative; display: grid; place-items: center; width: 52px; /* Özcan 02.12 ölçü kararı: 52×52, köşe 14 (sütun 60) */ height: 52px; flex: none; border: 0; border-radius: 14px;
       background: none; color: var(--mut); opacity: .6; cursor: pointer; padding: 0; }
+    #rail .rb svg.i { width: 24px; height: 24px; }
     #rail .rb:hover { opacity: 1; background: var(--hov); }
     #saat-pop, :is(#hava-pop, #gok-pop, #goruntu-pop, #coz-pop) { position: fixed; z-index: 11; display: flex; align-items: center; gap: 2px; padding: 4px; background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--sh); }
     #saat-pop.hidden, :is(#hava-pop, #gok-pop, #goruntu-pop, #coz-pop).hidden { display: none; }
