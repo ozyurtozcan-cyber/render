@@ -24,7 +24,7 @@ const { chromium } = require('playwright');
   // Her modül sağ altta açılır, öbürleri kapanır.
   r.paneller = {};
   // Paneller sağ kenar düğme sütununun soluna açılır (0.4.59).
-  for (const m of ['ortam', 'goruntu']) {
+  for (const m of ['ortam']) {
     await page.click(`button[data-mod="${m}"]`);
     const b = await box(`#mod-${m}`);
     const k = await box('#corner');
@@ -35,11 +35,21 @@ const { chromium } = require('playwright');
   r.sagKenar = await page.evaluate(() => {
     const rail = document.getElementById('rail').getBoundingClientRect(), k = document.getElementById('corner').getBoundingClientRect();
     const bs = [...document.querySelectorAll('#rail .rb:not(.pm):not(.saat):not(.hava)')], pm = [...document.querySelectorAll('#rail .rb.pm')].map((b) => b.dataset.mod);
-    return { grupDugmesiYok: !document.querySelector('[data-mod="gruplar"]'), ayarDisliYok: !document.querySelector('[data-mod="ayarlar"]'), panelDugmeleri: pm.join() === 'goruntu', oniki: bs.length === 5, temaSagUstte: (() => { const t = document.getElementById('b-tema').getBoundingClientRect(); return Math.round(t.right) === 1264 && Math.round(t.top) === 16 && ['Koyu', 'Açık'].includes(document.getElementById('b-tema').getAttribute('aria-label')); })(), kameraBolumuYok: !document.querySelector('#mod-ayarlar #b-fit:not([tabindex])') && getComputedStyle(document.getElementById('controls')).display === 'none', yaziYok: bs.every((b) => b.textContent.trim() === ''),
+    return { grupDugmesiYok: !document.querySelector('[data-mod="gruplar"]'), ayarDisliYok: !document.querySelector('[data-mod="ayarlar"]'), panelDugmeleri: pm.join() === '', oniki: bs.length === 6, temaSagUstte: (() => { const t = document.getElementById('b-tema').getBoundingClientRect(); return Math.round(t.right) === 1264 && Math.round(t.top) === 16 && ['Koyu', 'Açık'].includes(document.getElementById('b-tema').getAttribute('aria-label')); })(), kameraBolumuYok: !document.querySelector('#mod-ayarlar #b-fit:not([tabindex])') && getComputedStyle(document.getElementById('controls')).display === 'none', yaziYok: bs.every((b) => b.textContent.trim() === ''),
       sagda: Math.round(rail.right) === 1264, hapOrtada: Math.abs((k.left + k.right) / 2 - 640) <= 1 && Math.round(rail.bottom) === 704, adlar: bs.every((b) => b.getAttribute('aria-label')) };
   });
-  await page.click('#rail button[data-mod="goruntu"]');
+  await page.click('button[data-mod="ortam"]');
   r.ikinciBasinKapanir = (await visible()).length === 0;
+  // Görüntü: Hızlı/Dengeli/Keskin + Renkler; çözünürlük alt ortada FPS'e tıklayınca (Özcan 02.12).
+  await page.click('#rail .rb.goruntu');
+  r.goruntu = await page.evaluate(() => [...document.querySelectorAll('#goruntu-pop button')].map((b) => b.getAttribute('aria-label')).join() === 'Hızlı,Dengeli,Keskin,Renkler: SketchUp gibi,Renkler: Sinematik');
+  await page.click('#goruntu-pop .pi[data-v="hizli"] > button');
+  r.goruntu = r.goruntu && await page.evaluate(() => /%75/.test(document.getElementById('s-fps').textContent));
+  await page.click('#goruntu-pop .pi[data-v="dengeli"] > button');
+  await page.click('#rail .rb.goruntu');
+  await page.click('#s-fps');
+  r.goruntu = r.goruntu && await page.evaluate(() => !document.getElementById('coz-pop').classList.contains('hidden') && document.getElementById('test-card').classList.contains('hidden'));
+  await page.click('#s-fps');
   // Fare: üç fare ikonu; tıklayınca Döndür → Kaydır → Yok, sağ tık varsayılan (Özcan 02.12).
   await page.click('#rail .rb.fare');
   r.fare = await page.evaluate(() => { const p = document.getElementById('fare-pop'); return !p.classList.contains('hidden') && [...p.querySelectorAll('.fi span')].map((x) => x.textContent).join() === 'Yok,Döndür,Kaydır'; });
@@ -212,27 +222,27 @@ const { chromium } = require('playwright');
       && getComputedStyle(document.querySelector('#env-tabs button[data-tab="hava"]')).display === 'none'; });
   await page.click('#rail .rb[aria-label="Pusula"]');
   r.konum = r.konum && await page.evaluate(() => document.getElementById('konum-pop').classList.contains('hidden') && !window.lens.north.pinned);
-  await page.click('#rail button[data-mod="goruntu"]');
+  await page.click('button[data-mod="ortam"]');
   await page.click('#b-info');
-  r.bilgiKarti = await page.evaluate(() => { const c = document.getElementById('info-card'), a = document.getElementById('mod-goruntu');
+  r.bilgiKarti = await page.evaluate(() => { const c = document.getElementById('info-card'), a = document.getElementById('mod-ortam');
     const q = c.getBoundingClientRect(), p = a.getBoundingClientRect();
     return { acik: !c.classList.contains('hidden'), solda: q.right <= p.left, yenidenAl: !!c.querySelector('#b-resync'), panelBilgiYok: !a.textContent.includes('Tanım / örnek'), gunesYonu: /^(K|KD|D|GD|G|GB|B|KB) \d+° · \d/.test(document.getElementById('s-sun').textContent) }; });
   r.bilgiDugmesi = await page.evaluate(() => { const i = document.getElementById('b-info'), d = document.querySelector('#status i');
     return !!i.closest('#corner') && i.getBoundingClientRect().right <= d.getBoundingClientRect().left; });
-  await page.click('#mod-goruntu [data-close]');
+  await page.click('#mod-ortam [data-close]');
   r.bilgiSagda = await page.evaluate(() => { const q = document.getElementById('info-card').getBoundingClientRect(), h = document.getElementById('corner').getBoundingClientRect();
     return !document.getElementById('info-card').classList.contains('hidden') && q.right <= h.left && q.right > h.left - 20 && Math.round(q.bottom) === Math.round(h.bottom)
       && getComputedStyle(document.querySelector('#info-card .ph')).display === 'none'; });
   // Test bulguları: hapın sağındaki ışık / fps ile sağa açılır, hız testi orada.
-  await page.click('#status');
+  await page.evaluate(() => document.getElementById('status').click()); // FPS yazısı çözünürlüğü açar, hap kendisi test kartını
   await page.waitForTimeout(700);
   r.testKarti = await page.evaluate(() => { const q = document.getElementById('test-card').getBoundingClientRect(), h = document.getElementById('corner').getBoundingClientRect();
     return { acik: !document.getElementById('test-card').classList.contains('hidden'), sagda: q.left >= h.right && q.left < h.right + 20 && Math.round(q.bottom) === Math.round(h.bottom),
       dolu: document.getElementById('t-tris').textContent !== '-', hizTesti: !!document.querySelector('#test-card #perf-run') && !document.querySelector('#mod-goruntu #perf-run') }; });
-  await page.click('#status');
+  await page.evaluate(() => document.getElementById('status').click()); // FPS yazısı çözünürlüğü açar, hap kendisi test kartını
   r.testKapanir = await page.evaluate(() => document.getElementById('test-card').classList.contains('hidden'));
   await page.click('#b-info');
-  r.bilgiKapanir = await page.evaluate(() => document.getElementById('info-card').classList.contains('hidden')) && r.bilgiDugmesi && r.bilgiSagda && Object.values(r.hava).every(Boolean) && r.konum && r.pusulaIci && r.fare && Object.values(r.testKarti).every(Boolean) && r.testKapanir;
+  r.bilgiKapanir = await page.evaluate(() => document.getElementById('info-card').classList.contains('hidden')) && r.bilgiDugmesi && r.bilgiSagda && Object.values(r.hava).every(Boolean) && r.konum && r.pusulaIci && r.fare && r.goruntu && Object.values(r.testKarti).every(Boolean) && r.testKapanir;
   await page.click('#b-tema');
   r.temaAcik = await page.evaluate(() => ({ t: document.documentElement.dataset.t, bg: getComputedStyle(document.getElementById('bar')).backgroundColor }));
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}_acik.png` });

@@ -609,8 +609,8 @@ $('b-fit').addEventListener('click', () => { setFollow(false); fitView(); });
 $('b-resync').addEventListener('click', () => send({ t: 'resync' }));
 // Ayarlar > Görüntü kalitesi > Hızlı çizim; varsayılan açık.
 {
-  let on = true;
-  try { on = localStorage.getItem(FAST_KEY) !== '0'; } catch (e) { /* yok say */ }
+  // Hızlı çizim hep açık (Özcan 02.12: Görüntü üç kipe indi, düğmesi kalktı).
+  const on = true;
   $('c-fast').checked = on;
   batch.setEnabled(on);
   $('c-fast').addEventListener('change', (e) => {
@@ -687,6 +687,21 @@ setTheme(document.documentElement.dataset.t === 'acik' ? 'acik' : 'koyu');
 
 // Üst çubuk: düğmeye basılan modülün paneli sağ altta açılır; aynı anda bir panel.
 const MOD_KEY = 'lens.modul';
+// Görüntü kipleri: Hızlı %75 + otomatik azalt, Dengeli %100 + otomatik azalt, Keskin %150 (otomatik kapalı).
+// Alt ortadaki çözünürlükle ince ayar yapılınca kip seçili kalır (Özcan 02.12).
+const KIPS = { hizli: { label: 'Hızlı', pct: 75, auto: true }, dengeli: { label: 'Dengeli', pct: 100, auto: true }, keskin: { label: 'Keskin', pct: 150, auto: false } };
+const KIP_KEY = 'lens.kip';
+var goruntuMark = () => {};
+let kip = 'dengeli';
+try { kip = localStorage.getItem(KIP_KEY) || kip; } catch (e) { /* yok say */ }
+if (!(kip in KIPS)) kip = 'dengeli';
+function setKip(k) {
+  kip = k;
+  try { localStorage.setItem(KIP_KEY, k); } catch (e) { /* yok say */ }
+  setResolution(KIPS[k].pct, KIPS[k].auto);
+  $('c-res').value = KIPS[k].pct; $('c-res-auto').checked = KIPS[k].auto;
+  cozRender?.();
+}
 const popShows = []; // açılır menüler (kol saati, hava, konum): biri açılınca öbürleri kapanır
 function openModule(name) {
   if (name === 'sahne' || name === 'gruplar') name = ''; // sahneler sol altta; Lens grupları yerine sağ kenar düğmeleri (0.4.59)
@@ -1216,6 +1231,46 @@ popShows.push((on) => { if (!on) showKonum(false); });
       box.appendChild(b);
       continue;
     }
+    if (r[2] === 'goruntu') { // Görüntü: üç kip + Renkler, hava menüsü dilinde (Özcan 02.12 "şimdilik üç kip"); eski panel gizli durur.
+      const b = document.createElement('button');
+      b.className = 'rb goruntu'; b.setAttribute('aria-label', r[0]);
+      b.innerHTML = `<svg class="i"><use href="#i-${r[1]}"/></svg>`;
+      const pop = $('goruntu-pop');
+      const item2 = (k, label, icon, onClick) => {
+        const c = document.createElement('div'); c.className = 'pi'; c.dataset.v = k;
+        c.innerHTML = `<button title="${label}" aria-label="${label}"><svg class="i"><use href="#${icon}"/></svg></button>`;
+        c.querySelector('button').addEventListener('click', onClick); pop.appendChild(c); return c;
+      };
+      for (const [k, v] of Object.entries(KIPS)) item2(k, v.label, `i-k-${k}`, () => { setKip(k); goruntuMark(); });
+      const sp = document.createElement('div'); sp.className = 'psep'; pop.appendChild(sp);
+      for (const [k, label, icon] of [['sketchup', 'Renkler: SketchUp gibi', 'i-h-sketchup'], ['sinema', 'Renkler: Sinematik', 'i-klaket']]) {
+        item2(`r-${k}`, label, icon, () => { $('tone').querySelector(`[data-v="${k}"]`)?.click(); goruntuMark(); });
+      }
+      goruntuMark = () => {
+        const tone = $('tone').querySelector('.on')?.dataset.v || 'sketchup';
+        for (const c of pop.children) {
+          if (!c.dataset.v) continue;
+          const on = c.dataset.v.startsWith('r-') ? c.dataset.v === `r-${tone}` : c.dataset.v === kip;
+          c.classList.toggle('on', on); c.querySelector('button').classList.toggle('on', on);
+        }
+      };
+      goruntuMark();
+      const show = (on) => {
+        if (on) { for (const f of popShows) if (f !== show) f(false); if (document.querySelector('section.mod:not(.hidden)')) openModule(''); }
+        pop.classList.toggle('hidden', !on); b.classList.toggle('on', on);
+        if (!on) return;
+        tip.style.display = 'none';
+        const q = b.getBoundingClientRect(), p0 = pop.getBoundingClientRect();
+        pop.style.right = `${innerWidth - q.left + 8}px`; pop.style.top = `${q.top + q.height / 2 - p0.height / 2}px`;
+      };
+      popShows.push(show);
+      b.addEventListener('click', () => show(pop.classList.contains('hidden')));
+      b.addEventListener('mouseenter', () => { if (pop.classList.contains('hidden')) showTip(b); });
+      b.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
+      canvas.addEventListener('pointerdown', () => show(false));
+      box.appendChild(b);
+      continue;
+    }
     if (r[2] === 'fare') { // Fare: hava menüsü dilinde üç fare ikonu (Özcan 02.12 öneriyi onayladı); eski panel gizli durur.
       const b = document.createElement('button');
       b.className = 'rb fare'; b.setAttribute('aria-label', r[0]);
@@ -1666,6 +1721,39 @@ function setResolution(pct, auto) {
   a.addEventListener('change', () => setResolution(Number(r.value), a.checked));
 }
 showFps();
+// FPS ve çözünürlük alt ortada (Özcan 02.12 "fps ve çözünürlüğü alt ortada ayarlarız"): FPS yazısına tıklayınca
+// üstünde çözünürlük göstergesi (%50-200) ve "FPS düşünce otomatik azalt" düğmesi açılır.
+var cozRender = null;
+{
+  const pop = $('coz-pop'), fpsEl = $('s-fps');
+  const gw = document.createElement('div'); gw.className = 'gw';
+  const g = document.createElement('div'); g.className = 'fill gauge v k-res'; g.dataset.min = '0.5'; g.dataset.max = '2'; g.dataset.step = '0.05';
+  const pct = document.createElement('div'); pct.className = 'pct';
+  gw.append(g, pct); pop.appendChild(gw);
+  let tm = 0;
+  const f = makeFill(g, { label: 'Çözünürlük', vertical: true, def: () => KIPS[kip].pct / 100,
+    fmt: (n) => `%${Math.round(n * 100)}`, parse: (t) => Number(String(t).replace('%', '').replace(',', '.')) / 100,
+    get: () => resPref.pct / 100,
+    set: (n) => { const v = Math.round(n * 20) * 5; pct.textContent = `%${v}`; clearTimeout(tm); tm = setTimeout(() => { setResolution(v, resPref.auto); $('c-res').value = v; }, 120); } });
+  for (const t of [75, 100, 125, 150]) { const m = document.createElement('i'); m.className = 'tick'; m.style.bottom = `${((t - 50) / 150) * 100}%`; m.textContent = t; g.appendChild(m); }
+  const oto = document.createElement('button'); oto.title = 'FPS düşünce otomatik azalt'; oto.setAttribute('aria-label', 'FPS düşünce otomatik azalt');
+  oto.innerHTML = '<svg class="i"><use href="#i-oto"/></svg>';
+  oto.addEventListener('click', () => { setResolution(resPref.pct, !resPref.auto); $('c-res-auto').checked = resPref.auto; cozRender(); });
+  pop.appendChild(oto);
+  cozRender = () => { f.render(); pct.textContent = `%${resPref.pct}`; g.style.setProperty('--k', String((resPref.pct - 50) / 150)); oto.classList.toggle('on', !!resPref.auto); };
+  const show = (on) => {
+    if (on) for (const fn of popShows) if (fn !== show) fn(false);
+    pop.classList.toggle('hidden', !on);
+    if (!on) return;
+    cozRender();
+    const q = fpsEl.getBoundingClientRect(), p0 = pop.getBoundingClientRect();
+    pop.style.left = `${q.left + q.width / 2}px`; pop.style.top = `${q.top - p0.height - 10}px`;
+  };
+  popShows.push(show);
+  fpsEl.title = 'Çözünürlük'; fpsEl.setAttribute('role', 'button');
+  fpsEl.addEventListener('click', (e) => { e.stopPropagation(); show(pop.classList.contains('hidden')); });
+  canvas.addEventListener('pointerdown', () => show(false));
+}
 
 // Hız testi (Ayarlar > Görüntü kalitesi): görüntüyü değiştirmeden darboğazı ölçer.
 // Her aşama 3 sn; ilk 0,7 sn ısınma sayılmaz. Sonuç ekranda ve SketchUp'a gider
