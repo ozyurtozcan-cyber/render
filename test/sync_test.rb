@@ -644,4 +644,35 @@ class SyncTest < Minitest::Test
   ensure
     Sketchup.defaults.clear
   end
+
+  # Görüntü ön ayarları (Özcan 02.12): klasörde ayar başına .json, klasör yolu ve varsayılan Lens kütüphanesinde.
+  def test_onayar_save_load_default
+    require 'tmpdir'
+    Dir.mktmpdir do |dir|
+      genel = LensRender::Sync::GENEL_FILE
+      vars = LensRender::Sync::VARSAYILAN_FILE
+      eski = [genel, vars].map { |f| File.exist?(f) ? File.read(f) : nil }
+      begin
+        FileUtils.mkdir_p(File.dirname(genel))
+        File.write(genel, JSON.generate('onayar_klasor' => dir))
+        File.delete(vars) if File.exist?(vars)
+        c = @server.websocket_clients.first
+        @server.receive(c, t: 'resync')
+        durum = @server.take.find { |m| m['t'] == 'oa_durum' }
+        assert_equal dir, durum['klasor']
+        assert_equal [], durum['liste']
+        @server.receive(c, t: 'oa_kaydet', ad: 'Akşam/ışık?', ayar: { 'kip' => 'keskin' })
+        durum = @server.take.find { |m| m['t'] == 'oa_durum' }
+        assert_equal ['Akşamışık'], durum['liste'], 'yasak karakterler ayıklanır'
+        @server.receive(c, t: 'oa_yukle', ad: 'Akşamışık')
+        ayar = @server.take.find { |m| m['t'] == 'oa_ayar' }
+        assert_equal 'keskin', ayar['ayar']['kip']
+        @server.receive(c, t: 'oa_varsayilan', ayar: { 'kip' => 'hizli' })
+        durum = @server.take.find { |m| m['t'] == 'oa_durum' }
+        assert_equal 'hizli', durum['varsayilan']['kip']
+      ensure
+        [genel, vars].zip(eski).each { |f, e| e ? File.write(f, e) : (File.delete(f) if File.exist?(f)) }
+      end
+    end
+  end
 end

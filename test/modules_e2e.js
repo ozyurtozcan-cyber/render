@@ -43,7 +43,7 @@ const { chromium } = require('playwright');
   r.ikinciBasinKapanir = (await visible()).length === 0;
   // Görüntü: Hızlı/Dengeli/Keskin + Renkler; çözünürlük alt ortada kendi düğmesinde (Özcan 02.12).
   await page.click('#rail .rb.goruntu');
-  r.goruntu = await page.evaluate(() => [...document.querySelectorAll('#goruntu-pop button')].map((b) => b.getAttribute('aria-label')).join() === 'Hızlı,Dengeli,Keskin,Renkler: SketchUp gibi,Renkler: Sinematik');
+  r.goruntu = await page.evaluate(() => [...document.querySelectorAll('#goruntu-pop button')].map((b) => b.getAttribute('aria-label')).join() === 'Hızlı,Dengeli,Keskin,Renkler: SketchUp gibi,Renkler: Sinematik,Varsayılan,Yükle,Kaydet');
   await page.click('#goruntu-pop .pi[data-v="hizli"] > button');
   r.goruntu = r.goruntu && await page.evaluate(() => /%75/.test(document.getElementById('s-res').textContent));
   await page.click('#goruntu-pop .pi[data-v="dengeli"] > button');

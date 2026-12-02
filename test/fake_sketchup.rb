@@ -657,3 +657,19 @@ module Geom
     end
   end
 end
+
+# Sahte UI: zamanlayıcı hemen çalışır; klasör seçme penceresi DEMO_KLASOR ortam değişkenini döndürür.
+module UI
+  def self.start_timer(_sec, _repeat = false)
+    yield
+    0
+  end
+
+  def self.select_directory(**_opts)
+    ENV['DEMO_KLASOR']
+  end
+
+  def self.openpanel(*_args)
+    nil
+  end
+end unless defined?(UI)

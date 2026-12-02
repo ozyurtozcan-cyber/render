@@ -5,7 +5,7 @@
 
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
-import { Environment, patchMaterial, cleanSettings, surfaceUniforms, TIME_PRESETS, WEATHER_PRESETS } from './environment.js';
+import { Environment, patchMaterial, cleanSettings, surfaceUniforms, TIME_PRESETS, WEATHER_PRESETS, DEFAULTS } from './environment.js';
 import { initEnvPanel } from './env_panel.js';
 import { NorthTool } from './north_tool.js';
 import { initScenes, initGroups } from './modules.js';
@@ -700,6 +700,88 @@ const MOD_KEY = 'lens.modul';
 const KIPS = { hizli: { label: 'Hızlı', pct: 75, auto: true }, dengeli: { label: 'Dengeli', pct: 100, auto: true }, keskin: { label: 'Keskin', pct: 150, auto: false } };
 const KIP_KEY = 'lens.kip';
 var goruntuMark = () => {};
+// Görüntü ön ayarları (Özcan 02.12; davranış tasarımcının önerisi). Kaydedilen: Görüntü kipi, Renkler,
+// ortam (zaman, hava ve şiddetleri, arka plan/gökyüzü, pozlama) ve gölge düğmeleri; konum, tarih, kuzey,
+// kamera ve sahneler hariç. Klasör belirlenmeden Yükle ve Kaydet soluk; basınca klasör seçtirir.
+// Yükle'ye sağ tık klasörü değiştirir. Varsayılan: kullanıcının "varsayılan yap" dediği ayar, yoksa
+// fabrika ayarı; sağ tık: "Şimdiki ayarı varsayılan yap" / "Fabrika ayarına dön".
+const OA_SKIP = new Set(['v', 'month', 'day', 'city', 'lat', 'lon', 'tz', 'north', 'northBadge', 'preset']);
+const OA_GRUP = { 'Gölgeler': true, 'Keskin gölgeler': true, 'Güneş tonları': true, 'Mesafe tonu': false }; // fabrika değerleri
+const onAyar = {
+  klasor: null, liste: [], kullanici: null, btnYukle: null, btnKaydet: null, btnVars: null, kutu: null,
+  yenile() { for (const b of [this.btnYukle, this.btnKaydet]) b?.classList.toggle('pasif', !this.klasor); },
+  durum(msg) { this.klasor = msg.klasor || null; this.liste = Array.isArray(msg.liste) ? msg.liste : []; this.kullanici = msg.varsayilan || null; this.yenile(); },
+  grupOgesi(label) { for (const g of groups.groups) for (const it of g.items) if (it.label === label) return it; return null; },
+  topla() {
+    const ortam = {};
+    for (const [k, v] of Object.entries(env.settings)) if (!OA_SKIP.has(k)) ortam[k] = v;
+    const grup = {};
+    for (const l of Object.keys(OA_GRUP)) { const it = this.grupOgesi(l); if (it) grup[l] = !!it.get(); }
+    return { lens: 'onayar', surum: 1, kip, renk: $('tone').querySelector('.on')?.dataset.v || 'sketchup', ortam, grup };
+  },
+  uygula(a, ad) {
+    if (!a || typeof a !== 'object') return;
+    if (a.kip in KIPS) setKip(a.kip);
+    if (a.renk) $('tone').querySelector(`[data-v="${a.renk}"]:not(.on)`)?.click();
+    if (a.ortam && typeof a.ortam === 'object') {
+      const o = {};
+      for (const [k, v] of Object.entries(a.ortam)) if (!OA_SKIP.has(k)) o[k] = v;
+      const eskiHdri = env.settings.hdriName;
+      env.set(o);
+      if (env.settings.hdriName && (!env.hdri || env.settings.hdriName !== eskiHdri)) hdriFromLibrary(env.settings.hdriName, null, true);
+    }
+    for (const [l, v] of Object.entries(a.grup || {})) { const it = this.grupOgesi(l); if (it && !!it.get() !== !!v) it.set(!!v); }
+    groups.refresh(); railRefresh(); goruntuMark(); panel.refresh();
+    if (ad) flash(`${ad} yüklendi`);
+  },
+  fabrikaAyari() {
+    const ortam = {};
+    for (const [k, v] of Object.entries(DEFAULTS)) if (!OA_SKIP.has(k)) ortam[k] = v;
+    return { kip: 'dengeli', renk: 'sketchup', ortam, grup: { ...OA_GRUP } };
+  },
+  varsayilan() { this.kapat(); this.uygula(this.kullanici || this.fabrikaAyari()); flash(this.kullanici ? 'Varsayılan ayara dönüldü' : 'Fabrika ayarına dönüldü'); },
+  kapat() { this.kutu?.remove(); this.kutu = null; },
+  kutuAc(host, cls) {
+    const acik = this.kutu && this.kutu.parentElement === host && this.kutu.classList.contains(cls);
+    this.kapat();
+    if (acik) return null;
+    const k = document.createElement('div'); k.className = `oa-kutu ${cls}`;
+    k.addEventListener('click', (e) => e.stopPropagation());
+    host.appendChild(k); this.kutu = k; return k;
+  },
+  satir(k, text, fn) { const b = document.createElement('button'); b.textContent = text; b.addEventListener('click', () => { this.kapat(); fn(); }); k.appendChild(b); return b; },
+  klasorSec() { this.kapat(); send({ t: 'oa_klasor' }); },
+  yukle() {
+    if (!this.klasor) { this.klasorSec(); return; }
+    const k = this.kutuAc(this.btnYukle, 'liste');
+    if (!k) return;
+    if (!this.liste.length) { const n = document.createElement('div'); n.className = 'bos'; n.textContent = 'Kayıtlı ayar yok'; k.appendChild(n); return; }
+    for (const ad of this.liste) this.satir(k, ad, () => send({ t: 'oa_yukle', ad }));
+  },
+  kaydet() {
+    if (!this.klasor) { this.klasorSec(); return; }
+    const k = this.kutuAc(this.btnKaydet, 'ad');
+    if (!k) return;
+    let n = 1; while (this.liste.includes(`Ayar ${n}`)) n++;
+    const inp = document.createElement('input'); inp.type = 'text'; inp.value = `Ayar ${n}`; inp.maxLength = 60; inp.spellcheck = false;
+    inp.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') this.kapat();
+      if (e.key !== 'Enter') return;
+      const ad = inp.value.trim() || `Ayar ${n}`;
+      send({ t: 'oa_kaydet', ad, ayar: this.topla() });
+      this.kapat(); flash(`${ad} kaydedildi`);
+    });
+    k.appendChild(inp); inp.focus(); inp.select();
+  },
+  menu() {
+    const k = this.kutuAc(this.btnVars, 'menu');
+    if (!k) return;
+    this.satir(k, 'Şimdiki ayarı varsayılan yap', () => { const a = this.topla(); this.kullanici = a; send({ t: 'oa_varsayilan', ayar: a }); flash('Şimdiki ayar varsayılan yapıldı'); });
+    this.satir(k, 'Fabrika ayarına dön', () => { this.uygula(this.fabrikaAyari()); flash('Fabrika ayarına dönüldü'); });
+  },
+};
+document.addEventListener('click', () => onAyar.kapat());
 let kip = 'dengeli';
 try { kip = localStorage.getItem(KIP_KEY) || kip; } catch (e) { /* yok say */ }
 if (!(kip in KIPS)) kip = 'dengeli';
@@ -1292,6 +1374,22 @@ popShows.push((on) => { if (!on) showKonum(false); });
       for (const [k, label, icon] of [['sketchup', 'Renkler: SketchUp gibi', 'i-h-sketchup'], ['sinema', 'Renkler: Sinematik', 'i-klaket']]) {
         item2(`r-${k}`, label, icon, () => { $('tone').querySelector(`[data-v="${k}"]`)?.click(); goruntuMark(); });
       }
+      // Ön ayarlar (Özcan 02.12): Sinematik'ten sonra ayraç, Varsayılan; üstünde Yükle, altında Kaydet.
+      pop.appendChild(Object.assign(document.createElement('div'), { className: 'psep' }));
+      const oa = item2('oa-varsayilan', 'Varsayılan', 'i-oa-ev', (e) => { e.stopPropagation(); onAyar.varsayilan(); });
+      delete oa.dataset.v; // seçim işareti almaz
+      onAyar.btnVars = oa;
+      oa.querySelector('button').addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); onAyar.menu(); });
+      const sub = (cls, label, icon, fn) => {
+        const c = document.createElement('div'); c.className = `pi ${cls}`;
+        c.innerHTML = `<button title="${label}" aria-label="${label}"><svg class="i"><use href="#${icon}"/></svg></button>`;
+        c.querySelector('button').addEventListener('click', (ev) => { ev.stopPropagation(); fn(); });
+        oa.appendChild(c); return c;
+      };
+      onAyar.btnYukle = sub('ust oa-yukle', 'Yükle', 'i-oa-yukle', () => onAyar.yukle());
+      onAyar.btnYukle.querySelector('button').addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); onAyar.klasorSec(); });
+      onAyar.btnKaydet = sub('alt oa-kaydet', 'Kaydet', 'i-oa-kaydet', () => onAyar.kaydet());
+      onAyar.yenile();
       goruntuMark = () => {
         const tone = $('tone').querySelector('.on')?.dataset.v || 'sketchup';
         for (const c of pop.children) {
@@ -1471,6 +1569,12 @@ function handle(msg) {
     case 'hello':
       modelName = msg.model || '-';
       if (typeof msg.cizgi === 'boolean') { cizgiSunucu = msg.cizgi; cizgiIste(lineMaterial.visible); }
+      break;
+    case 'oa_durum':
+      onAyar.durum(msg);
+      break;
+    case 'oa_ayar':
+      onAyar.uygula(msg.ayar, msg.ad);
       break;
     case 'reset':
       resetScene();

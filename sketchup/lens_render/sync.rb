@@ -330,6 +330,7 @@ module LensRender
       send_to(client, sun) if sun
       send_env(client) if @env_json
       send_lscenes(client) if @lscenes_json
+      send_onayar(client)
       scenes = scenes_message
       send_to(client, scenes) if scenes
       style = style_message
@@ -377,6 +378,80 @@ module LensRender
       log("çizgiler #{on ? 'açık: tüm kenarlar' : 'kapalı: yalnız serbest kenarlar'}")
     end
 
+    # ------------------------------------------------------------------
+    # Görüntü ön ayarları (Özcan 02.12). Kullanıcının seçtiği klasörde ayar başına bir .json;
+    # klasör yolu ve kullanıcı varsayılanı Lens kütüphanesinde (her projede aynı, .skp'ye yazılmaz).
+    # ------------------------------------------------------------------
+    GENEL_FILE = File.join(LIB_DIR, 'genel.json')
+    VARSAYILAN_FILE = File.join(LIB_DIR, 'varsayilan_ayar.json')
+
+    def genel_ayar
+      File.exist?(GENEL_FILE) ? JSON.parse(File.read(GENEL_FILE, encoding: 'UTF-8')) : {}
+    rescue StandardError
+      {}
+    end
+
+    def onayar_folder
+      f = genel_ayar['onayar_klasor']
+      f.is_a?(String) && File.directory?(f) ? f : nil
+    end
+
+    def onayar_names(folder)
+      return [] unless folder
+      Dir.glob(File.join(folder.gsub('\\', '/'), '*.json')).map { |f| File.basename(f, '.json') }.sort_by { |n| [n.downcase] }
+    rescue StandardError
+      []
+    end
+
+    def send_onayar(client)
+      folder = onayar_folder
+      user = File.exist?(VARSAYILAN_FILE) ? (JSON.parse(File.read(VARSAYILAN_FILE, encoding: 'UTF-8')) rescue nil) : nil
+      send_to(client, t: 'oa_durum', klasor: folder, liste: onayar_names(folder), varsayilan: user)
+    end
+
+    def pick_onayar_folder(client)
+      dir = UI.select_directory(title: 'Lens ön ayar klasörü seç')
+      return if dir.nil? || dir.empty?
+      FileUtils.mkdir_p(LIB_DIR)
+      File.write(GENEL_FILE, JSON.pretty_generate(genel_ayar.merge('onayar_klasor' => dir)))
+      send_onayar(client)
+    rescue StandardError => e
+      log("ön ayar klasörü kaydedilemedi: #{e.message}")
+    end
+
+    def onayar_file_name(name)
+      n = name.to_s.gsub(%r{[\\/:*?"<>|\x00-\x1f]}, '').strip[0, 60]
+      n.empty? ? 'Ayar' : n
+    end
+
+    def save_onayar(client, name, ayar)
+      folder = onayar_folder
+      return unless folder && ayar.is_a?(Hash)
+      File.write(File.join(folder, "#{onayar_file_name(name)}.json"), JSON.pretty_generate(ayar))
+      send_onayar(client)
+    rescue StandardError => e
+      log("ön ayar kaydedilemedi: #{e.message}")
+    end
+
+    def load_onayar(client, name)
+      folder = onayar_folder
+      return unless folder
+      path = File.join(folder, "#{onayar_file_name(name)}.json")
+      return unless File.exist?(path)
+      send_to(client, t: 'oa_ayar', ad: File.basename(path, '.json'), ayar: JSON.parse(File.read(path, encoding: 'UTF-8')))
+    rescue StandardError => e
+      log("ön ayar okunamadı: #{e.message}")
+    end
+
+    def save_user_default(client, ayar)
+      return unless ayar.is_a?(Hash)
+      FileUtils.mkdir_p(LIB_DIR)
+      File.write(VARSAYILAN_FILE, JSON.pretty_generate(ayar))
+      send_onayar(client)
+    rescue StandardError => e
+      log("varsayılan ayar kaydedilemedi: #{e.message}")
+    end
+
     # Hız testi sonucu eklenti klasörüne yazılır (lens_render/hiz_testi.json).
     def save_perf(data)
       return unless data.is_a?(Hash)
@@ -399,6 +474,10 @@ module LensRender
       when 'perf' then save_perf(msg['data'])
       when 'hdri_pick' then UI.start_timer(0, false) { pick_hdri(client) }
       when 'cizgi' then set_all_edges(client, msg['on'] == true)
+      when 'oa_klasor' then UI.start_timer(0, false) { pick_onayar_folder(client) }
+      when 'oa_kaydet' then save_onayar(client, msg['ad'], msg['ayar'])
+      when 'oa_yukle' then load_onayar(client, msg['ad'])
+      when 'oa_varsayilan' then save_user_default(client, msg['ayar'])
       end
     rescue JSON::ParserError
       nil
