@@ -85,7 +85,7 @@ export function createBatcher({ scene, world }) {
   let showTransparent = true;
   // Hız testi için: BatchedMesh'lerin kare başına JS süresi (ms) ve kopya sayısı.
   // kurulumAdimMs: son kurulumun en uzun tek adımı (bir karede takılma sınırı).
-  const stats = { topluMs: 0, saydamKopya: 0, kurulumAdimMs: 0 };
+  const stats = { topluMs: 0, saydamKopya: 0, kurulumAdimMs: 0, inceParca: 0 };
   let lastBefore = 0;
   let detachedAt = -1;
   // Mesh -> { b: BatchedMesh, id } ya da { c: parça Mesh, v0, vc, det }
@@ -275,23 +275,88 @@ export function createBatcher({ scene, world }) {
     bg.add(seg);
   }
 
+  // İnce parça: korkuluk teli, dikme, küpeşte gibi. Doku pikseli kalınlığının 1,5 katından büyük olan
+  // gölge haritası onları seçemez, noktalı leke yapar (Özcan 02.12): o haritaya katılmazlar, yakın
+  // harita keskin çizer. Kalınlık: çizgi gibiyse ikinci küçük ölçü; ince ve seyrekse (tel takımı:
+  // yüzey alanı kutusunun %30'undan az) en küçük ölçü. İnce dolu levha (saçak, sundurma) normal kalır.
+  // Sınıflar: 0 normal, 1 <= 3 cm (tel), 2 <= 10 cm (dikme, küpeşte).
+  const THICK = [0, 0.03, 0.1];
+  function geoArea(g) {
+    if (g.userData.lensArea !== undefined) return g.userData.lensArea;
+    const p = g.attributes.position.array;
+    const idx = g.index ? g.index.array : null;
+    const n = idx ? idx.length : p.length / 3;
+    let a = 0;
+    for (let k = 0; k + 2 < n; k += 3) {
+      const i = (idx ? idx[k] : k) * 3, j = (idx ? idx[k + 1] : k + 1) * 3, l = (idx ? idx[k + 2] : k + 2) * 3;
+      const ux = p[j] - p[i], uy = p[j + 1] - p[i + 1], uz = p[j + 2] - p[i + 2];
+      const vx = p[l] - p[i], vy = p[l + 1] - p[i + 1], vz = p[l + 2] - p[i + 2];
+      const cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx;
+      a += Math.sqrt(cx * cx + cy * cy + cz * cz) / 2;
+    }
+    g.userData.lensArea = a;
+    return a;
+  }
+  function thickClass(o) {
+    if (!o.castShadow) return 0;
+    const g = o.geometry;
+    if (!g.boundingBox) g.computeBoundingBox();
+    const s = _box.copy(g.boundingBox).applyMatrix4(o.matrixWorld).getSize(_v);
+    const e = [s.x, s.y, s.z].sort((x, y) => x - y);
+    let t = Infinity;
+    if (e[1] <= THICK[2]) t = e[1];
+    else if (e[0] <= THICK[2]) {
+      const k = Math.cbrt(Math.abs(o.matrixWorld.determinant()));
+      if (geoArea(g) * k * k < 0.3 * 2 * e[1] * e[2]) t = e[0];
+    }
+    return t <= THICK[1] ? 1 : t <= THICK[2] ? 2 : 0;
+  }
+  // Gölge geçişinde: haritanın doku pikseli (gölge kamerasında lensTexel) parçaya göre kabaysa çizme.
+  function skipShadow(obj, shadowCamera) {
+    const tx = shadowCamera.userData.lensTexel;
+    return tx !== undefined && obj.userData.lensThick <= 1.5 * tx;
+  }
+  function markThin(obj, cls) {
+    obj.userData.lensThick = THICK[cls];
+    if (obj.isBatchedMesh) {
+      const ob = obj.onBeforeShadow;
+      let saved = -1;
+      obj.onBeforeShadow = function (renderer, o, camera, shadowCamera, ...rest) {
+        ob.call(this, renderer, o, camera, shadowCamera, ...rest);
+        saved = -1;
+        if (skipShadow(this, shadowCamera)) { saved = this._multiDrawCount; this._multiDrawCount = 0; }
+      };
+      obj.onAfterShadow = function () { if (saved >= 0) { this._multiDrawCount = saved; saved = -1; } };
+    } else {
+      obj.onBeforeShadow = function (renderer, o, camera, shadowCamera) { if (skipShadow(this, shadowCamera)) this.geometry.drawRange.count = 0; };
+      obj.onAfterShadow = function () { this.geometry.drawRange.count = Infinity; };
+    }
+  }
+
   function* buildSteps() {
     world.updateMatrixWorld(true);
     yield;
-    const byMat = new Map();
+    const byMat = new Map(); // [malzeme, ince mi] => parçalar
     const lines = [];
     world.traverseVisible((o) => {
       if (o.userData.isLine) { lines.push(o); return; }
       if (!o.isMesh || !o.userData.isPart) return;
-      let list = byMat.get(o.material);
-      if (!list) byMat.set(o.material, (list = []));
-      list.push(o);
+      let m = byMat.get(o.material);
+      if (!m) byMat.set(o.material, (m = [[], [], []]));
+      m[thickClass(o)].push(o);
     });
     yield;
     stats.saydamKopya = 0;
-    for (const [mat, list] of byMat) {
-      if (mode === 'birlesik' && !mat.transparent) yield* addMerged(mat, list);
-      else { addBatched(mat, list); yield; }
+    stats.inceParca = 0;
+    for (const [mat, pair] of byMat) {
+      for (let t = 0; t < 3; t++) {
+        const list = pair[t];
+        if (!list.length) continue;
+        const n0 = bg.children.length;
+        if (mode === 'birlesik' && !mat.transparent) yield* addMerged(mat, list);
+        else { addBatched(mat, list); yield; }
+        if (t) { stats.inceParca += list.length; for (let k = n0; k < bg.children.length; k++) markThin(bg.children[k], t); }
+      }
     }
     stats.cizgiNokta = 0;
     if (lines.length) yield* addLines(lines);

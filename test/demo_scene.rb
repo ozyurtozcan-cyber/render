@@ -75,10 +75,13 @@ module DemoScene
       model.entities.add_group_of(slab, Geom::Transformation.translation(-20 * M, 4 * M, 0))
       post = model.definitions.add('Dikme')
       post.entities.add_box(0.02 * M, 0.02 * M, 1.0 * M)
-      333.times { |i| model.entities.add_instance(post, Geom::Transformation.translation((-20 + i * 0.12) * M, 9.8 * M, 0.2 * M)) }
+      333.times { |i| model.entities.add_instance(post, Geom::Transformation.translation((-20 + i * 0.12) * M, 4.2 * M, 0.2 * M)) }
       rail = model.definitions.add('Küpeşte')
       rail.entities.add_box(40 * M, 0.05 * M, 0.05 * M)
-      model.entities.add_group_of(rail, Geom::Transformation.translation(-20 * M, 9.785 * M, 1.2 * M))
+      model.entities.add_group_of(rail, Geom::Transformation.translation(-20 * M, 4.185 * M, 1.2 * M))
+      wire = model.definitions.add('Tel')
+      wire.entities.add_box(40 * M, 0.006 * M, 0.006 * M)
+      5.times { |k| model.entities.add_group_of(wire, Geom::Transformation.translation(-20 * M, 4.3 * M, (0.35 + k * 0.17) * M)) }
       far = model.definitions.add('Uzak bina')
       far.entities.add_box(10 * M, 10 * M, 20 * M)
       model.entities.add_group_of(far, Geom::Transformation.translation(120 * M, 120 * M, 0))
