@@ -757,7 +757,9 @@ function setFollow(v) {
 const nav = initNavigation({ canvas, controls, getCamera: () => camera, pickables: () => [world, ground], onFit: () => { setFollow(false); fitView(); } });
 
 // Ayarlar > Fare: her tuşa Döndür / Kaydır / Yok atanır, tarayıcıda hatırlanır.
+let fareRender = null; // sağ sütundaki Fare menüsü
 function renderMouse() {
+  fareRender?.();
   const m = nav.mouse;
   for (const seg of document.querySelectorAll('#mouse-sec .seg[data-btn]')) {
     for (const b of seg.children) b.classList.toggle('on', b.dataset.v === m[seg.dataset.btn]);
@@ -975,7 +977,7 @@ panel.onCompass(() => groups.refresh());
 // En üstte kol saati: Sabah / Öğle / Akşam / Gece seçimlerini açar (Özcan 23:47).
 // Kol saatinin altında hava: Açık / Bulutlu / Yağmur / Kar / Sis (Özcan 01.12 21:59; Hava Ortam'dan kalktı).
 // Görüntü kalitesi Hava grubunun altında (Özcan 02.12 "butonunu havanın altına al").
-const RAIL = [['Zaman', 'r-saat', 'saat'], ['Hava', 'r-hava', 'hava'], ['Gökyüzü', 'r-gok', 'gok'], ['Görüntü kalitesi', 'ekran', 'goruntu'], null, /* ['Eksenler', 'eksen'], ['Kuzey rozeti', 'kuzey'], Pusula'nın içinde (Özcan 02.12) */ ['Pusula', 'pusula2'], null,
+const RAIL = [['Zaman', 'r-saat', 'saat'], ['Hava', 'r-hava', 'hava'], ['Arka Plan', 'r-gok', 'gok'] /* ad: Özcan 02.12 "Arka Plan ok" */, ['Görüntü', 'ekran', 'goruntu'] /* ad: Özcan 02.12 */, null, /* ['Eksenler', 'eksen'], ['Kuzey rozeti', 'kuzey'], Pusula'nın içinde (Özcan 02.12) */ ['Pusula', 'pusula2'], null,
   /* ['Görünüm paneli', 'gpanel'], kalktı: Özcan 01.12 "gereksiz" (view_pad.js IZGARA) */
   /* ['Gölgeler', 'golge'], ['Keskin gölgeler', 'keskin'], ['Güneş tonları', 'gton'], ['Mesafe tonu', 'mesafe'], null,
      hava menüsüne taşındılar: Gölge Güneş'in solunda, üstünde Keskin, altında Mesafe tonu; Güneş tonları SU'nun üstünde (Özcan 02.12) */
@@ -1000,14 +1002,16 @@ const POPS = {
 // Ortam'daki alanlar buraya taşınır; olayları env_panel.js'te aynen çalışır.
 const konumPop = $('konum-pop');
 konumPop.append($('e-custom'), $('e-city')); // enlem, boylam, sağında konum (Özcan 01.12 23:30)
+let konumCompass = null; // büyük pusula menüyle birlikte açılır/kapanır
 function showKonum(on, b) {
   if (on) for (const f of popShows) f(false);
   konumPop.classList.toggle('hidden', !on);
+  konumCompass?.(on);
   if (on && b) { const q = b.getBoundingClientRect(); konumPop.style.right = `${innerWidth - q.left + 8}px`; konumPop.style.top = `${q.top + q.height / 2}px`; }
   railRefresh();
 }
 popShows.push((on) => { if (!on) showKonum(false); });
-canvas.addEventListener('pointerdown', () => showKonum(false));
+// Görüntüye tıklamak Pusula menüsünü kapatmaz: büyük pusula harflerinden çevrilirken açık kalmalı.
 {
   const box = $('rail'), tip = $('rail-tip');
   const item = (label) => { for (const g of groups.groups) for (const it of g.items) if (it.label === label) return it; return null; };
@@ -1187,6 +1191,38 @@ canvas.addEventListener('pointerdown', () => showKonum(false));
       box.appendChild(b);
       continue;
     }
+    if (r[2] === 'fare') { // Fare: hava menüsü dilinde üç fare ikonu (Özcan 02.12 öneriyi onayladı); eski panel gizli durur.
+      const b = document.createElement('button');
+      b.className = 'rb fare'; b.setAttribute('aria-label', r[0]);
+      b.innerHTML = `<svg class="i"><use href="#i-${r[1]}"/></svg>`;
+      const pop = $('fare-pop');
+      const ADI = { dondur: 'Döndür', kaydir: 'Kaydır', yok: 'Yok' }, SIRA = ['dondur', 'kaydir', 'yok'];
+      const TUS = [['sol', 'Sol tuş'], ['orta', 'Orta tuş'], ['sag', 'Sağ tuş']];
+      for (const [k, l] of TUS) {
+        const c = document.createElement('div'); c.className = 'fi'; c.dataset.btn = k;
+        c.innerHTML = `<button title="${l}: tıkla değiştir · sağ tık: varsayılan" aria-label="${l}"><svg class="i"><use href="#i-fare-${k}"/></svg></button><span></span>`;
+        c.querySelector('button').addEventListener('click', () => { const v = nav.mouse[k]; nav.setMouse({ ...nav.mouse, [k]: SIRA[(SIRA.indexOf(v) + 1) % 3] }); renderMouse(); });
+        c.querySelector('button').addEventListener('contextmenu', (e) => { e.preventDefault(); nav.setMouse(MOUSE_DEFAULTS); renderMouse(); flash('Fare ayarı varsayılana döndü: orta tuş döndürür, sağ tuş kaydırır.'); });
+        pop.appendChild(c);
+      }
+      fareRender = () => { for (const c of pop.children) { const v = nav.mouse[c.dataset.btn]; const t = c.querySelector('span'); t.textContent = ADI[v] || ''; t.classList.toggle('yok', v === 'yok'); } };
+      fareRender();
+      const show = (on) => {
+        if (on) { for (const f of popShows) if (f !== show) f(false); if (document.querySelector('section.mod:not(.hidden)')) openModule(''); }
+        pop.classList.toggle('hidden', !on); b.classList.toggle('on', on);
+        if (!on) return;
+        tip.style.display = 'none';
+        const q = b.getBoundingClientRect();
+        pop.style.right = `${innerWidth - q.left + 8}px`; pop.style.top = `${q.top + q.height / 2}px`;
+      };
+      popShows.push(show);
+      b.addEventListener('click', () => show(pop.classList.contains('hidden')));
+      b.addEventListener('mouseenter', () => { if (pop.classList.contains('hidden')) showTip(b); });
+      b.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
+      canvas.addEventListener('pointerdown', () => show(false));
+      box.appendChild(b);
+      continue;
+    }
     if (r[2]) { // panel açan düğme
       const b = document.createElement('button');
       b.className = 'rb pm'; b.dataset.mod = r[2]; b.setAttribute('aria-label', r[0]);
@@ -1205,17 +1241,20 @@ canvas.addEventListener('pointerdown', () => showKonum(false));
     // Pusula düğmesi kendi menüsünü açar: Pusula, Kuzey rozeti, Eksenler açma/kapamaları + konum
     // (Özcan 02.12 "yön rozetini pusula içine koy", "ekseni de pusula içine koy").
     if (r[0] === 'Pusula') {
+      // Menü açıkken büyük pusula görünür (ayar yapılır), düğmeyle kapanınca kaybolur (Özcan 02.12).
       b.addEventListener('click', () => showKonum(konumPop.classList.contains('hidden'), b));
-      const tg = document.createElement('div'); tg.className = 'kp-tog';
-      for (const [l, ic] of [['Pusula', 'pusula2'], ['Kuzey rozeti', 'kuzey'], ['Eksenler', 'eksen']]) {
+      konumCompass = (on) => { if (!!it.get() !== on) { it.set(on); groups.refresh(); } };
+      // Eksenler solda, Kuzey rozeti en sağda (Özcan 02.12 "bu en sağda").
+      for (const [l, ic, sag] of [['Eksenler', 'eksen', false], ['Kuzey rozeti', 'kuzey', true]]) {
         const t = item(l); if (!t) continue;
+        const tg = document.createElement('div'); tg.className = `kp-tog${sag ? ' sag' : ''}`;
         const x = document.createElement('button'); x.className = 'kt'; x.title = l; x.setAttribute('aria-label', l);
         x.innerHTML = `<svg class="i"><use href="#i-r-${ic}"/></svg>`;
         x.addEventListener('click', () => { t.set(!t.get()); groups.refresh(); });
         tg.appendChild(x); railBtns.push([x, t]);
+        if (sag) konumPop.append(tg); else konumPop.prepend(tg);
       }
-      konumPop.prepend(tg);
-      railBtns.push([b, { get: () => it.get() || !konumPop.classList.contains('hidden') }]);
+      railBtns.push([b, { get: () => !konumPop.classList.contains('hidden') }]);
     } else b.addEventListener('click', () => { it.set(!it.get()); groups.refresh(); });
     b.addEventListener('mouseenter', () => { const q = b.getBoundingClientRect(); tip.textContent = r[0]; tip.style.left = `${q.left - 10}px`; tip.style.top = `${q.top + q.height / 2}px`; tip.style.display = 'block'; });
     b.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
@@ -1233,6 +1272,7 @@ function railRefresh() { for (const [b, it] of railBtns) { const on = !!it.get()
 { const r0 = groups.refresh; groups.refresh = () => { r0(); railRefresh(); }; }
 try { const m = localStorage.getItem(MOD_KEY); if (m) openModule(m); } catch (e) { /* yok say */ } // sağ kenar panel düğmeleri de işaretlensin
 railRefresh();
+konumCompass?.(false); // büyük pusula yalnız Pusula menüsü açıkken
 // Ortam ayarı SketchUp'a gönderilir; Lens onu bellekte tutar ve model kaydedilirken
 // .skp'ye yazar (Geri Al listesine adım eklemez).
 let saveTimer = 0;
