@@ -33,7 +33,7 @@
       border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--sh); color: var(--tx); }
     /* Live: Lens logosu = SketchUp kamerasını izle. Kapalıyken gri çizgi, açıkken renkli logo + seçilen hareket.
        Hareketler yalnız döndürme/saydamlık (ekran kartına yük bindirmez). Windows'ta animasyonlar kapalı olsa da görünür. */
-    .lens { position: relative; margin-right: -2px; }
+    .lens { position: relative; }
     .lens .k { position: absolute; inset: 0; display: grid; place-items: center; transition: opacity .35s, transform .45s cubic-bezier(.3,1.4,.5,1); }
     .lens .off svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 6.5; stroke-linecap: round; stroke-linejoin: round; }
     .lens .on { opacity: 0; transform: rotate(60deg) scale(.7); }
@@ -69,7 +69,7 @@
     .tb[data-tip]:hover::after { content: attr(data-tip); position: absolute; top: calc(100% + 10px); left: 50%; transform: translateX(-50%);
       background: var(--tipbg); color: var(--tiptx); font-size: 12px; font-weight: 500; white-space: nowrap; height: 32px; line-height: 32px; box-sizing: border-box; padding: 0 12px;
       border-radius: 10px; pointer-events: none; box-shadow: 0 4px 14px rgba(0,0,0,.25); z-index: 20; }
-    .sep { width: 1px; height: 22px; background: var(--line); flex: none; }
+    .sep { width: 1px; height: 22px; background: var(--line); flex: none; margin-right: -1px; } /* ayraç dahil grup arası 8 (Testçi 0.4.80) */
     #status { display: flex; align-items: center; gap: 7px; color: var(--mut); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; padding: 0 2px; }
     #status i { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); box-shadow: 0 0 0 3px rgba(245,185,66,.18); flex: none; }
     #status.ok i { background: var(--ok); box-shadow: 0 0 0 3px rgba(62,207,142,.18); }
@@ -91,7 +91,7 @@
     #progress div { height: 100%; width: 0; background: var(--fill); transition: width .2s; }
 
     /* Sağ kenar düğme sütunu (0.4.59): FPS hapının üstü; açık = yumuşak turuncu, kapalı = soluk. */
-    #rail { position: fixed; z-index: 10; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 4px; padding: 3px;
+    #rail { position: fixed; z-index: 10; right: 16px; bottom: 16px; width: 60px; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px; padding: 3px;
       max-height: calc(100% - 100px); overflow-y: auto; scrollbar-width: none;
       background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--sh); }
     #rail .rb { position: relative; display: grid; place-items: center; width: 52px; /* Özcan 02.12 ölçü kararı: 52×52, köşe 14 (sütun 60) */ height: 52px; flex: none; border: 0; border-radius: 14px;
@@ -100,7 +100,7 @@
     #rail .rb:hover { opacity: 1; background: var(--hov); }
     #saat-pop, :is(#hava-pop, #gok-pop, #goruntu-pop, #coz-pop) { position: fixed; z-index: 11; display: flex; align-items: center; gap: 4px; padding: 3px; background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--sh); }
     #saat-pop.hidden, :is(#hava-pop, #gok-pop, #goruntu-pop, #coz-pop).hidden { display: none; }
-    :is(#hava-pop, #gok-pop, #goruntu-pop, #coz-pop) .psep { width: 1px; align-self: stretch; max-height: 32px; margin: 6px 0; background: var(--line); }
+    :is(#hava-pop, #gok-pop, #goruntu-pop, #coz-pop) .psep { width: 1px; align-self: stretch; max-height: 32px; margin: 6px -1px 6px 0; background: var(--line); }
     :is(#hava-pop, #gok-pop, #goruntu-pop, #coz-pop) .pi { position: relative; display: flex; flex-direction: column; }
     /* Düğmeler sabit ve eşit genişlikte; seçilince genişlemez (Özcan 01.12 23:09). */
     #saat-pop > button { width: 44px; height: 44px; border-radius: 10px; padding: 0 !important; display: grid; place-items: center; } /* ikonlu (Özcan 02.12) */
@@ -261,7 +261,7 @@
     #gok-pop .pi[data-v="renk"]:not(.on) > :is(.pi.ust.renk, .pi.ust.renk-sec) { display: none; }
     #gok-pop .gk-ek input[type=color] { width: 34px; height: 20px; border: 0; padding: 0; background: none; cursor: pointer; }
     #rail .rb.on { opacity: 1; background: rgba(255,106,61,.16); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
-    #rail .rsep { height: 1px; margin: 0 7px; background: var(--line); flex: none; }
+    #rail .rsep { height: 1px; margin: 0 7px -1px; background: var(--line); flex: none; }
     #rail-tip { position: fixed; z-index: 21; pointer-events: none; background: var(--tipbg); color: var(--tiptx); font-size: 12px; font-weight: 500;
       white-space: nowrap; height: 32px; line-height: 32px; box-sizing: border-box; padding: 0 12px; border-radius: 10px; box-shadow: 0 4px 14px rgba(0,0,0,.25); transform: translate(-100%, -50%); display: none; }
     body.perf-nocam #rail { backdrop-filter: none !important; }
