@@ -1,4 +1,11 @@
 // Lens - sahne bölümü (sol alt, görünüm panelinin altında).
+// Lens sahnesini silme simgesi: çöp kutusu (Özcan 02.12 "çöp kutusu olsun").
+// Lens logosu (üst çubuktakinin küçüğü): turuncu disk, koyu diyafram altıgeni.
+const LOGO = '<svg class="lz-logo" viewBox="0 0 100 100" width="16" height="16"><defs><linearGradient id="lz-ga" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFC857"/><stop offset="1" stop-color="#FF5E3A"/></linearGradient></defs>'
+  + '<circle cx="50" cy="50" r="46" fill="url(#lz-ga)"/><g stroke="#141A2B" stroke-width="6" stroke-linecap="round"><path d="M50 33 21.5 16.5M64.7 41.5V8.5M64.7 58.5l28.6-16.5M50 67l28.6 16.5M35.3 58.5v33M35.3 41.5 6.7 58"/></g>'
+  + '<polygon points="50,33 64.72,41.5 64.72,58.5 50,67 35.28,58.5 35.28,41.5" fill="#141A2B"/></svg>';
+const COP = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">'
+  + '<path d="M4 7h16M9.5 7V4.8h5V7M6.5 7l1 12.2a1.5 1.5 0 0 0 1.5 1.3h6a1.5 1.5 0 0 0 1.5-1.3L17.5 7M10 11v6M14 11v6"/></svg>';
 // Tek liste, SketchUp sahne sırasıyla (Özcan 01.12, tasarım "etkin sahne kendi sırasında"):
 // etkin sahne yukarı çıkmaz, kendi satırında resimli karta açılır; sağda küçük sıra numaraları.
 // Fare bir adın üstüne gelince satır vurgulanır ve sağında o sahnenin küçük resmi açılır;
@@ -52,9 +59,17 @@ export function initSceneStage(root, { scenes, getThumb, requestThumbs, reserve 
     list.innerHTML = items.length
       ? items.map((s, i) => {
         const n = esc(s.name);
-        return s.name === sel
-          ? `<div class="sn a" data-name="${n}">${imgHtml(s.name)}<div class="nm"><i></i><span>${n}</span><em>${i + 1}</em></div></div>`
-          : `<div class="sn${s.name === hovered ? ' hov' : ''}" data-name="${n}"><i></i><span>${n}</span><em>${i + 1}</em></div>`;
+        const lz = s.kind === 'lens';
+        // Lens sahneleri üstte, başlıkta Lens logosu; turuncu halka noktalı (Özcan 02.12).
+        // SketchUp sahneleri altta, araya ince çizgi.
+        const sep = lz && i === 0 ? `<div class="sep lz-h" title="Lens sahneleri">${LOGO}</div>`
+          : !lz && i > 0 && items[i - 1].kind === 'lens' ? '<div class="sep su-h"></div>' : '';
+        // Eski "Lens sahne N" SketchUp sahnesi: küçük "Lens'e taşı" düğmesi.
+        const mv = s.old_lens ? '<b class="mv" title="Lens\'e taşı" aria-label="Lens\'e taşı">Lens\'e taşı</b>' : '';
+        const cls = lz ? ' lz' : '';
+        return sep + (s.name === sel
+          ? `<div class="sn a${cls}" data-name="${n}">${imgHtml(s.name)}${lz ? `<b class="xr" title="Sil" aria-label="Lens sahnesini sil">${COP}</b>` : ''}<div class="nm"><i></i><span>${n}</span>${mv}<em>${i + 1}</em></div></div>`
+          : `<div class="sn${cls}${s.name === hovered ? ' hov' : ''}" data-name="${n}"><i></i><span>${n}</span>${mv}<em>${i + 1}</em></div>`);
       }).join('')
       : '<div class="sn a none"><i class="ph"></i><div class="nm"><i></i><span>Etkin sahne yok</span></div></div>';
     fit();
@@ -99,6 +114,8 @@ export function initSceneStage(root, { scenes, getThumb, requestThumbs, reserve 
   });
   list.addEventListener('click', (e) => {
     const el = e.target.closest('.sn');
+    if (el && e.target.closest('.xr')) { scenes.remove(el.dataset.name); return; }
+    if (el && e.target.closest('.mv')) { scenes.move(el.dataset.name); return; }
     if (el && !el.classList.contains('none')) { hovered = null; scenes.go(el.dataset.name); }
   });
   list.addEventListener('scroll', () => setHover(null));

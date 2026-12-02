@@ -51,18 +51,21 @@ const { chromium } = require('playwright');
       acikkenDugmeYok: getComputedStyle(document.getElementById('b-sahne')).display === 'none', ucgenYok: !document.querySelector('#b-sahne .chev'),
       gorunumDugmeleriVar: getComputedStyle(document.querySelector('#vpad .vp-grid')).display !== 'none',
       raydaGorunumYok: ![...document.querySelectorAll('#rail button')].some((b) => b.getAttribute('aria-label') === 'Görünüm paneli'),
-      yesilArti: getComputedStyle(document.querySelector('#vpad .vp-add')).backgroundColor === 'rgb(62, 207, 142)' };
+      yesilArti: getComputedStyle(document.querySelector('#vpad .vp-add')).backgroundColor === 'rgb(46, 204, 113)',
+      kirmiziCarpi: getComputedStyle(document.querySelector('#vpad .vp-x')).backgroundColor === 'rgb(229, 72, 58)',
+      artiIzgaraAltinda: y('#vpad .vp-head') > y('#vpad .vp-grid') };
   });
   await page.evaluate(() => window.lens.openModule('sahne'));
   r.sahnePaneliYok = (await visible()).length === 0;
   // Sahne ekle: iki sahne eklenir, sayaç güncellenir, etkin sahne üstteki kartta.
-  const n0 = await page.evaluate(() => window.lens.scenes.list.length);
+  const n0 = await page.evaluate(() => window.lens.scenes.lensList.length);
   const NAME = `Giriş ${Date.now() % 100000}`;
   await page.evaluate((n) => window.lens.scenes.add(n), NAME);
   await page.click('#vpad .vp-add');
-  await page.waitForFunction((n) => window.lens.scenes.list.length === n + 2, n0, { timeout: 5000 });
+  await page.waitForFunction((n) => window.lens.scenes.lensList.length === n + 2, n0, { timeout: 5000 });
   await page.waitForTimeout(300);
-  r.sahneler = await page.evaluate((n) => ({ list: window.lens.scenes.list.slice(n).map((s) => s.name), secili: window.lens.scenes.selected }), n0);
+  r.sahneler = await page.evaluate((n) => ({ list: window.lens.scenes.lensList.slice(n).map((s) => s.name), secili: window.lens.scenes.selected,
+    lensUstte: window.lens.scenes.list[0].kind === 'lens', logo: !!document.querySelector('#stage .sep.lz-h svg') }), n0);
   await page.waitForFunction(() => window.lens.scenes.list.filter((s) => s.cam).every((s) => window.lens.thumbs.has(s.name)), null, { timeout: 15000 });
   // Tek liste SketchUp sırasıyla (Özcan 01.12): etkin sahne kendi satırında resimli kart, sağda sıra numaraları.
   r.kart = await page.evaluate(() => {
@@ -220,7 +223,7 @@ const { chromium } = require('playwright');
     r.ipucuGorunur === '"Ortam"' && r.temaVarsayilan === 'koyu' && r.temaAcik.t === 'acik' && /251, 249, 246/.test(r.temaAcik.bg) && r.temaHatirlandi === 'acik' &&
     Object.entries(p).every(([m, v]) => v.sagAlt && v.acik.length === 1 && v.acik[0] === `mod-${m}`) && r.ikinciBasinKapanir && Object.values(r.sagKenar).every(Boolean) &&
     Object.values(r.solAlt).every(Boolean) && r.sahnePaneliYok && r.duzlem &&
-    r.sahneler.list[0] === NAME && /^Lens sahne \d+$/.test(r.sahneler.list[1]) && r.sahneler.secili === r.sahneler.list[1] &&
+    r.sahneler.list[0] === NAME && /^Lens sahne \d+$/.test(r.sahneler.list[1]) && r.sahneler.secili === r.sahneler.list[1] && r.sahneler.lensUstte && r.sahneler.logo &&
     Object.values(r.kart).every(Boolean) && Object.values(r.uzerinde).every(Boolean) && r.seritSecim && r.ayrilinca &&
     r.uzunListe.satirYuksekligi >= 21.5 && r.uzunListe.kayar && r.uzunListe.ustCubuguAsmaz && r.uzunListe.tamSatir &&
     Object.values(r.dugme).every(Boolean) &&

@@ -673,11 +673,14 @@ setTheme(document.documentElement.dataset.t === 'acik' ? 'acik' : 'koyu');
 
 // Üst çubuk: düğmeye basılan modülün paneli sağ altta açılır; aynı anda bir panel.
 const MOD_KEY = 'lens.modul';
+const popShows = []; // açılır menüler (kol saati, hava, konum): biri açılınca öbürleri kapanır
 function openModule(name) {
   if (name === 'sahne' || name === 'gruplar') name = ''; // sahneler sol altta; Lens grupları yerine sağ kenar düğmeleri (0.4.59)
   for (const sec of document.querySelectorAll('section.mod')) sec.classList.toggle('hidden', sec.id !== `mod-${name}`);
   for (const b of document.querySelectorAll('#bar button[data-mod], #corner button[data-mod], #rail button[data-mod]')) b.classList.toggle('on', b.dataset.mod === name);
   try { localStorage.setItem(MOD_KEY, name || ''); } catch (e) { /* tarayıcı belleği kapalı olabilir */ }
+  // Panel açılınca kol saati / hava menüsü kapanır; üst üste binmesinler (Testçi 02.12).
+  if (name) for (const f of popShows) f(false);
 }
 for (const b of document.querySelectorAll('#bar button[data-mod], #corner button[data-mod]')) {
   b.addEventListener('click', () => openModule(b.classList.contains('on') ? '' : b.dataset.mod));
@@ -973,7 +976,6 @@ const POPS = {
     // Kar birikmesi Kar'ın hemen yanında (Özcan 01.12 23:24); Islak ve Rüzgar ayraçtan sonra.
     extras: { birikme: { label: 'Kar birikmesi', key: 'birikme', above: 'kar' }, nem: { label: 'Islak', key: 'wet' }, ruzgar: { label: 'Rüzgar', key: 'wind' } } },
 };
-const popShows = [];
 // Konum (şehir, enlem, boylam): Pusula açılınca düğmenin soluna açılır (Özcan 01.12 23:28).
 // Ortam'daki alanlar buraya taşınır; olayları env_panel.js'te aynen çalışır.
 const konumPop = $('konum-pop');
@@ -1090,6 +1092,8 @@ canvas.addEventListener('pointerdown', () => showKonum(false));
       }
       const show = (on) => {
         if (on) for (const f of popShows) if (f !== show) f(false);
+        // Hava menüsü/kol saati açılınca sağ alttaki panel kapanır (göstergeler Ortam başlığına binmesin).
+        if (on && document.querySelector('section.mod:not(.hidden)')) openModule('');
         pop.classList.toggle('hidden', !on); b.classList.toggle('on', on);
         if (!on) return;
         mark(); tip.style.display = 'none';
@@ -1205,6 +1209,12 @@ function handle(msg) {
     }
     case 'scenes':
       scenes.update(msg);
+      break;
+    case 'lscenes': // Lens sahneleri (.skp içinde saklı)
+      scenes.setLens(msg.list);
+      break;
+    case 'scene_moved': // eski "Lens sahne N" SketchUp sahnesi Lens'e taşındı
+      scenes.moved(msg.name, msg.cam);
       break;
     case 'sun':
       env.setSketchUpSun(msg);

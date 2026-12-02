@@ -428,6 +428,13 @@ module Sketchup
       pg
     end
 
+    def erase(pg)
+      return false unless @list.delete(pg)
+      @selected_page = @list.first if @selected_page.equal?(pg)
+      notify(:onElementRemoved, self, pg)
+      true
+    end
+
     def selected_page=(pg)
       @selected_page = pg
       @view.camera = Camera.new([pg.camera.eye.x, pg.camera.eye.y, pg.camera.eye.z], [pg.camera.target.x, pg.camera.target.y, pg.camera.target.z], [0, 0, 1], pg.camera.fov)

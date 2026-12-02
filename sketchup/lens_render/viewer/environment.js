@@ -739,7 +739,8 @@ export class Environment {
     if (p.snowCover) patch.snowCover = true;
     // Bulut, yağmur, kar ve sis fiziksel gökyüzünde görünür.
     if (key !== 'acik' && this.settings.sky === 'sketchup') patch.sky = 'fiziksel';
-    for (const k of WEATHER_KEYS) if (k in p) patch[k] = p[k];
+    // Islak ve Rüzgar kendi göstergeleriyle ayarlanır; hava seçimi onları değiştirmez (Testçi 02.12).
+    for (const k of WEATHER_KEYS) if (k in p && k !== 'wet' && k !== 'wind') patch[k] = p[k];
     this.set(patch);
   }
 

@@ -142,6 +142,11 @@
     #hava-pop .gauge .fill-edit { width: 40px !important; padding: 1px 2px !important; font-size: 11px; text-align: center; }
     #hava-pop .gauge .tick { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid var(--line); font-style: normal; font-size: 7.5px; line-height: 1; color: var(--mut); padding: 1px 0 0 3px; pointer-events: none; }
     #hava-pop .pct { width: 44px; box-sizing: border-box; text-align: center; font-size: 12px; font-weight: 700; color: var(--tx); background: var(--bg); backdrop-filter: blur(22px); border: 1px solid var(--line); border-radius: 8px; padding: 2px 6px; font-variant-numeric: tabular-nums; }
+    /* Hız (Testçi 02.12: menü açıkken %15-20 düşüş): göstergeler, yüzde etiketleri ve üstteki birikme düğmesi
+       canlı görüntünün üstünde ayrı ayrı bulanıklık hesaplatmasın; yarı saydam düz zemin yeter. */
+    #hava-pop .gauge, #hava-pop .pct, #hava-pop .pi.ust > button { backdrop-filter: none !important; background-color: rgba(28,27,30,.82); }
+    [data-t=acik] #hava-pop .gauge, [data-t=acik] #hava-pop .pct, [data-t=acik] #hava-pop .pi.ust > button { background-color: rgba(251,249,246,.88); }
+    #hava-pop .gauge, #hava-pop .pct { box-shadow: 0 6px 18px rgba(0,0,0,.35); }
     /* Göstergenin içindeki hava hareketi: yalnız görünürken çalışır, çizimi yormaz. */
     #hava-pop .an { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
     #hava-pop .an i { position: absolute; animation-iteration-count: infinite; animation-timing-function: linear; }
@@ -181,7 +186,9 @@
     #saat-pop button.on { background: rgba(255,106,61,.16); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
     #hava-pop .pi:not(.ust) > button.on { background: rgba(255,106,61,.16); color: var(--tx); box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
     /* Hava ikonları normalde tek renk; seçiliyken vurgu renkleri çıkar (Özcan 02.12 03:54) */
-    #hava-pop button.on { --ac-o: #F6A623; --ac-b: #4FA6EE; --ac-lb: #9BD3F7; --ac-r: #E5483A; }
+    #hava-pop button.on { --ac-o: #F6A623; --ac-b: #4FA6EE; --ac-lb: #9BD3F7; --ac-r: #E5483A; --ac-s: #B9C9D8; --ac-m: #7FDCC0; }
+    /* Seçili olmayanlar soluk gri değil, beyaz (koyu temada) (Testçi 02.12) */
+    #hava-pop .pi > button { color: var(--tx); }
     #b-tema { position: fixed; z-index: 10; top: 16px; right: 16px; display: grid; place-items: center; width: 50px; height: 50px; padding: 0; border-radius: 16px; cursor: pointer;
       color: var(--tx); background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); box-shadow: var(--sh); }
     #b-tema svg.i { width: 22px; height: 22px; }
@@ -422,16 +429,24 @@
     #b-sahne.hidden { display: none; } /* bölüm açıkken düğme yok; × kapatır */
     #dock > *, #dock-body > * { pointer-events: auto; }
     #dock-body { pointer-events: none !important; }
-    #vpad { position: relative; z-index: 2; width: 180px; box-sizing: border-box; padding: 6px 6px 10px; background: var(--sbg); border: 1px solid var(--line); border-radius: 16px;
+    #vpad { position: relative; z-index: 2; width: 180px; box-sizing: border-box; padding: 6px; background: var(--sbg); border: 1px solid var(--line); border-radius: 16px;
       box-shadow: 0 10px 24px rgba(0,0,0,.4); }
     #vpad.hidden { display: none; }
-    #vpad .vp-head { display: flex; align-items: center; gap: 6px; padding-bottom: 6px; }
+    #vpad:not(.hidden) { display: flex; flex-direction: column; }
+    /* Özcan (02.12): yeşil artı ve kırmızı çarpı görünüm düğmelerinin altında, sahne listesinin hemen üstünde. */
+    #vpad .vp-head { order: 2; display: flex; align-items: center; gap: 6px; padding-top: 6px; }
     #vpad .vp-t { flex: 1; text-align: center; font-size: 12px; font-weight: 600; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #vpad button { position: relative; border: 0; border-radius: 10px; background: var(--fld); color: var(--tx); cursor: pointer; display: grid; place-items: center; padding: 0; }
     #vpad button:hover { background: var(--hov); }
     #vpad .vp-add, #vpad .vp-x { width: 26px; height: 22px; border-radius: 7px; color: var(--mut); }
-    #vpad .vp-add { background: #3ECF8E; color: #fff; }
+    /* Yeşil + büyük ve belirgin (Özcan 02.12 04:25): Lens sahnesi ekler */
+    #vpad .vp-add { width: 38px; height: 32px; border-radius: 10px; background: #2ECC71; color: #fff; box-shadow: 0 2px 8px rgba(46,204,113,.45); }
+    #vpad .vp-add .vp-i { width: 22px !important; height: 22px !important; stroke-width: 2.6; }
     #vpad .vp-add:hover { background: #2fb97a; }
+    /* Kapat × kırmızı ve + ile aynı boyda (Özcan 02.12 04:25) */
+    #vpad .vp-x { width: 38px; height: 32px; border-radius: 10px; background: #E5483A; color: #fff; box-shadow: 0 2px 8px rgba(229,72,58,.4); }
+    #vpad .vp-x .vp-i { width: 20px !important; height: 20px !important; }
+    #vpad .vp-x:hover { background: #F25A4B; }
     #vpad .vp-x:hover { color: #fff; background: #d9534f; }
     #vpad .vp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
     #vpad .vp-b { height: 42px; transition: background .12s, color .12s, transform .12s; }
@@ -456,6 +471,18 @@
     #stage .sn.a .nm { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 7px; font-size: 13px; font-weight: 650; color: var(--tx); }
     #stage .sn.a .nm i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--acc); }
     #stage .sn.a.none .nm i { background: var(--mut); opacity: .6; }
+    /* Lens sahneleri (0.4.72, Özcan 02.12): üstte Lens logosu başlığı, turuncu halka nokta, seçili kartta sağ üstte kırmızı çöp kutusu; altta SketchUp sahneleri */
+    #stage .sep { width: auto; background: none; display: flex; align-items: center; white-space: nowrap; height: 22px; padding: 0 8px; margin-top: 6px; border-top: 1px solid var(--line); font-size: 10.5px; letter-spacing: .04em; color: var(--mut); text-transform: uppercase; }
+    #stage .sep.lz-h { margin-top: 0; border-top: 0; height: 24px; padding: 2px 8px 0; }
+    #stage .sep.lz-h .lz-logo { display: block; filter: drop-shadow(0 1px 2px rgba(0,0,0,.35)); }
+    #stage .sep.su-h { height: 0; padding: 0; margin: 6px 8px; }
+    #stage .sn.lz:not(.a) > i, #stage .sn.lz .nm > i { width: 9px !important; height: 9px !important; border-radius: 50%; background: none !important; box-shadow: inset 0 0 0 2px #FF8A5F; }
+    #stage .sn.a.lz { position: relative; }
+    #stage .sn .xr { position: absolute; top: 5px; right: 5px; z-index: 2; width: 26px; height: 26px; display: grid; place-items: center; color: #FF4A3D; background: none; cursor: pointer;
+      filter: drop-shadow(0 0 1.5px rgba(0,0,0,.75)) drop-shadow(0 1px 2px rgba(0,0,0,.5)); transition: transform .12s, color .12s; }
+    #stage .sn .xr:hover { color: #FF6A5E; transform: scale(1.12); }
+    #stage .sn .mv { flex: none; margin-left: 4px; padding: 1px 5px; border-radius: 6px; font-size: 9.5px; font-weight: 600; color: #FF8A5F; background: rgba(255,106,61,.14); box-shadow: inset 0 0 0 1px rgba(255,106,61,.5); cursor: pointer; white-space: nowrap; }
+    #stage .sn .mv:hover { background: rgba(255,106,61,.26); }
     #stage .sn em { flex: none; margin-left: auto; font-style: normal; font-size: 10.5px; color: var(--mut); font-variant-numeric: tabular-nums; }
     #stage .sn.a em { color: #FF8A5F; }
     /* Ad listesi: iç boşluk saydam 4px kenarlıkla verilir, böylece kayan satırlar tam o çizgide kesilir; yükseklik tam satır
@@ -518,9 +545,9 @@
     <symbol id="i-h-bulutlu" viewBox="0 0 24 24"><path style="stroke:var(--ac-o,currentColor)" d="M13.6 6.6a3.6 3.6 0 0 1 6.2 3.3M16.8 2.4v1.4M21.4 6.4H20M20.2 3.4l-1 1"/><path d="M6.6 19.5h9.8a3.7 3.7 0 0 0 .5-7.4 5.1 5.1 0 0 0-9.9 1 3.2 3.2 0 0 0-.4 6.4z"/></symbol>
     <symbol id="i-h-yagmur" viewBox="0 0 24 24"><path d="M7.2 15h10.3a3.9 3.9 0 0 0 .5-7.8 5.4 5.4 0 0 0-10.4 1.1 3.4 3.4 0 0 0-.4 6.7z"/><path style="stroke:var(--ac-b,currentColor)" d="M9.4 17.4 8.2 20.6M12.6 17.4l-1.2 3.2M15.8 17.4l-1.2 3.2"/></symbol>
     <symbol id="i-h-kar" viewBox="0 0 24 24"><g style="stroke:var(--ac-lb,currentColor)"><path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9"/><path d="M10 4.6 12 6.4l2-1.8M10 19.4l2-1.8 2 1.8M4.9 10.2l2.6-.6-.7-2.6M19.1 13.8l-2.6.6.7 2.6M4.9 13.8l2.6.6-.7 2.6M19.1 10.2l-2.6-.6.7-2.6"/></g></symbol>
-    <symbol id="i-h-sis" viewBox="0 0 24 24"><path d="M3.5 8.2c1.6-1.4 3.2-1.4 4.8 0s3.2 1.4 4.8 0 3.2-1.4 4.8 0 2.4 1 2.6.6M3.5 12.4c1.6-1.4 3.2-1.4 4.8 0s3.2 1.4 4.8 0 3.2-1.4 4.8 0 2.4 1 2.6.6"/><path stroke-opacity=".6" d="M5.5 16.6c1.3-1.1 2.6-1.1 3.9 0s2.6 1.1 3.9 0 2.6-1.1 3.9 0"/></symbol>
+    <symbol id="i-h-sis" viewBox="0 0 24 24"><path style="stroke:var(--ac-s,currentColor)" d="M3.5 8.2c1.6-1.4 3.2-1.4 4.8 0s3.2 1.4 4.8 0 3.2-1.4 4.8 0 2.4 1 2.6.6M3.5 12.4c1.6-1.4 3.2-1.4 4.8 0s3.2 1.4 4.8 0 3.2-1.4 4.8 0 2.4 1 2.6.6"/><path style="stroke:var(--ac-s,currentColor)" stroke-opacity=".6" d="M5.5 16.6c1.3-1.1 2.6-1.1 3.9 0s2.6 1.1 3.9 0 2.6-1.1 3.9 0"/></symbol>
     <symbol id="i-h-islak" viewBox="0 0 24 24"><path style="stroke:var(--ac-b,currentColor)" d="M12 3.2s6 6.6 6 10.9a6 6 0 0 1-12 0C6 9.8 12 3.2 12 3.2z"/><path d="M9.2 14.4a2.9 2.9 0 0 0 2.6 2.9"/></symbol>
-    <symbol id="i-h-ruzgar" viewBox="0 0 24 24"><path d="M3 9.2h11.2a2.6 2.6 0 1 0-2.5-3.3M3 13h15.4a2.8 2.8 0 1 1-2.7 3.5"/><path stroke-opacity=".6" d="M3 16.8h7.5"/></symbol>
+    <symbol id="i-h-ruzgar" viewBox="0 0 24 24"><path style="stroke:var(--ac-m,currentColor)" d="M3 9.2h11.2a2.6 2.6 0 1 0-2.5-3.3M3 13h15.4a2.8 2.8 0 1 1-2.7 3.5"/><path style="stroke:var(--ac-m,currentColor)" stroke-opacity=".6" d="M3 16.8h7.5"/></symbol>
     <symbol id="i-h-birikme" viewBox="0 0 24 24"><!-- kardan adam: kırmızı atkı, havuç sola (Özcan 02.12 03:52) --><circle cx="12" cy="15.6" r="4.6"/><circle cx="12" cy="7.6" r="3"/><path style="stroke:var(--ac-o,currentColor)" d="M11.4 7.7 8.6 8.6l2.9.4"/><path style="stroke:var(--ac-r,currentColor)" d="M9.2 10.4c1.9.8 3.7.8 5.6 0M13.9 10.8l.7 2.6"/><path d="M7.6 14 4.6 12M16.4 14l3-2"/><path style="stroke:var(--ac-lb,currentColor)" d="M3 21.4c3-1.4 6-1.4 9 0s6 1.4 9 0"/></symbol>
     <symbol id="i-test" viewBox="0 0 24 24"><path d="M3.8 17.5A9 9 0 1 1 20.2 17.5"/><path d="M12 14.5l4.3-4.6"/><circle cx="12" cy="14.5" r="1.4"/></symbol>
     <symbol id="i-r-hava" viewBox="0 0 24 24"><g transform="translate(2.2 -0.6) scale(.82)"><circle cx="9" cy="8" r="3.2" vector-effect="non-scaling-stroke"/><path d="M9 1.8v1.4M3.6 3.6l1 1M1.8 8h1.4M14.4 3.6l-1 1" vector-effect="non-scaling-stroke"/><path d="M7.5 20h10a4 4 0 0 0 .4-8A5.5 5.5 0 0 0 7.6 13.6 3.2 3.2 0 0 0 7.5 20z" vector-effect="non-scaling-stroke"/></g><path d="M9.6 18.6l-.9 2.6M13.4 18.6l-.9 2.6M17.2 18.6l-.9 2.6"/></symbol>

@@ -4,65 +4,124 @@ const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 /**
- * Sahne modülü: SketchUp sahneleri listelenir, tıklanınca SketchUp o sahneye
- * geçer (Lens kamerası izler). "Sahne ekle" SketchUp'a gerçek bir sahne ekler;
- * Lens'te kamera elle gezdirildiyse sahne o bakışla kaydedilir.
+ * Sahne modülü (0.4.72, Özcan 02.12): iki tür sahne tek listede.
+ * - SketchUp sahneleri: tıklanınca SketchUp o sahneye geçer (Lens kamerası izler). Lens'te silinmez.
+ * - Lens sahneleri: SketchUp'ın sahne listesine geçmez; Lens'te eklenir, kartın sağ üstündeki
+ *   kırmızı × ile silinir. Model kaydedilince .skp içinde saklanır. Tıklanınca SketchUp'ın
+ *   bakışı o kameraya alınır (seçili SketchUp sahnesi değişmez).
+ * Eski "Lens sahne N" SketchUp sahneleri "Lens'e taşı" ile Lens sahnesine çevrilir.
  */
 export function initScenes({ send, isFollowing, setFollow, currentView, flash }) {
-  let list = [];
-  let selected = null;
+  let su = [];          // SketchUp sahneleri [{ name, cam, old_lens }]
+  let lens = [];        // Lens sahneleri [{ name, cam }]
+  let suSel = null;     // SketchUp'ta seçili sahne
+  let lensSel = null;   // Lens'te seçili Lens sahnesi (varsa o öne çıkar)
   const box = $('sc-list');
+  const listeners = [];
+  const changed = () => { render(); listeners.forEach((cb) => cb()); };
+  // Lens sahneleri varsa üstte (Özcan 02.12 "bunlar üstte"), SketchUp sahneleri altta.
+  const all = () => [...lens.map((s) => ({ ...s, kind: 'lens' })), ...su.map((s) => ({ ...s, kind: 'su' }))];
+  const selected = () => lensSel ?? suSel;
 
   function render() {
-    if (!list.length) {
-      box.innerHTML = '<div class="note">Bu modelde henüz sahne yok. Aşağıdan ekleyebilirsiniz.</div>';
-      return;
-    }
-    box.innerHTML = list.map((s, i) => `<button class="scene${s.name === selected ? ' on' : ''}" data-i="${i}" title="SketchUp'ta bu sahneye geç">${esc(s.name)}</button>`).join('');
+    if (!box) return;
+    const items = all();
+    box.innerHTML = items.length
+      ? items.map((s, i) => `<button class="scene${s.name === selected() ? ' on' : ''}" data-i="${i}">${esc(s.name)}</button>`).join('')
+      : '<div class="note">Bu modelde henüz sahne yok.</div>';
   }
-
-  const listeners = [];
-  function go(name) {
-    if (!list.some((s) => s.name === name)) return;
-    if (!isFollowing()) setFollow(true);
-    send({ t: 'scene_go', name });
-    selected = name;
-    render();
-    listeners.forEach((cb) => cb());
-  }
-  box.addEventListener('click', (e) => {
+  box?.addEventListener('click', (e) => {
     const b = e.target.closest('button.scene');
-    if (!b) return;
-    const s = list[Number(b.dataset.i)];
+    const s = b && all()[Number(b.dataset.i)];
     if (s) go(s.name);
   });
 
+  const saveLens = () => send({ t: 'lscenes', list: lens });
+  const uniqueName = (base) => {
+    const taken = new Set([...su, ...lens].map((s) => s.name));
+    if (base && !taken.has(base)) return base;
+    let n = 1;
+    const root = base || 'Lens sahne';
+    while (taken.has(base ? `${root} (${n + 1})` : `${root} ${n}`)) n++;
+    return base ? `${root} (${n + 1})` : `${root} ${n}`;
+  };
+
+  function go(name) {
+    const l = lens.find((s) => s.name === name);
+    if (!isFollowing()) setFollow(true);
+    if (l) {
+      send({ t: 'camera_set', cam: l.cam });
+      lensSel = name;
+    } else {
+      if (!su.some((s) => s.name === name)) return;
+      send({ t: 'scene_go', name });
+      suSel = name;
+      lensSel = null;
+    }
+    changed();
+  }
+
+  // Yeşil +: Lens sahnesi ekler (SketchUp'a sahne eklemez).
   function add(given) {
     const input = $('sc-name');
-    const name = typeof given === 'string' ? given : input.value.trim();
-    const msg = { t: 'scene_add', name };
-    // Kamera SketchUp'ı izliyorsa SketchUp'ın bakışı zaten aynı; değilse Lens'teki bakış gider.
-    if (!isFollowing()) Object.assign(msg, { cam: currentView() });
-    send(msg);
-    input.value = '';
-    flash(isFollowing() ? 'Sahne SketchUp\'a eklendi.' : 'Lens\'teki bakış SketchUp\'a sahne olarak eklendi.');
-    if (!isFollowing()) setFollow(true);
+    const typed = typeof given === 'string' ? given : (input?.value || '').trim();
+    const name = uniqueName(typed.slice(0, 64));
+    lens.push({ name, cam: currentView() });
+    lensSel = name;
+    if (input) input.value = '';
+    saveLens();
+    flash('Lens sahnesi eklendi.');
+    changed();
+    return name;
   }
-  $('sc-add').addEventListener('click', () => add());
-  $('sc-name').addEventListener('keydown', (e) => { if (e.key === 'Enter') add(); });
+
+  function remove(name) {
+    const i = lens.findIndex((s) => s.name === name);
+    if (i < 0) return;
+    lens.splice(i, 1);
+    if (lensSel === name) lensSel = null;
+    saveLens();
+    flash(`"${name}" silindi.`);
+    changed();
+  }
+
+  // Eski "Lens sahne N" SketchUp sahnesini Lens'e taşı: eklenti kamerasını yollar, SketchUp'tan siler.
+  const move = (name) => { if (su.some((s) => s.name === name && s.old_lens)) send({ t: 'scene_move', name }); };
+
+  $('sc-add')?.addEventListener('click', () => add());
+  $('sc-name')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') add(); });
 
   render();
   return {
     update(msg) {
-      list = Array.isArray(msg.list) ? msg.list : [];
-      selected = msg.selected ?? null;
-      render();
-      listeners.forEach((cb) => cb());
+      su = Array.isArray(msg.list) ? msg.list : [];
+      const sel = msg.selected ?? null;
+      if (sel !== suSel) lensSel = null; // SketchUp'ta başka sahneye geçildi
+      suSel = sel;
+      changed();
     },
-    go, add,
+    setLens(list) {
+      lens = Array.isArray(list) ? list.filter((s) => s && typeof s.name === 'string' && s.cam) : [];
+      if (lensSel && !lens.some((s) => s.name === lensSel)) lensSel = null;
+      changed();
+    },
+    moved(name, cam) {
+      if (!cam) return;
+      su = su.filter((s) => s.name !== name); // SketchUp'tan silindi (liste birazdan eklentiden de gelir)
+      // Aynı adlı başka bir Lens sahnesi varsa taşınan "(2)" gibi yeni adla eklenir; aynı kamera ise tekrar eklenmez.
+      const same = lens.find((s) => s.name === name && JSON.stringify(s.cam) === JSON.stringify(cam));
+      const nm = same ? same.name : uniqueName(name);
+      if (!same) lens.push({ name: nm, cam });
+      lensSel = nm;
+      saveLens();
+      flash(`"${name}" Lens'e taşındı.`);
+      changed();
+    },
+    go, add, remove, move,
     onChange: (cb) => listeners.push(cb),
-    get list() { return list; },
-    get selected() { return selected; },
+    get list() { return all(); },
+    get lensList() { return lens; },
+    get selected() { return selected(); },
   };
 }
 

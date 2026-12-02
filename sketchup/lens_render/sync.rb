@@ -20,6 +20,9 @@ module LensRender
     PROTOCOL = 3
     ENV_DICT = 'LensRender'
     ENV_KEY = 'env'
+    LSCENES_KEY = 'scenes'      # Lens sahneleri (SketchUp sahnesi değil; 0.4.72)
+    MAX_LSCENES_BYTES = 128 * 1024
+    OLD_LENS_SCENE = /\ALens sahne \d+\z/ # 0.4.72 öncesi Lens'in SketchUp'a eklediği sahneler
     MAX_ENV_BYTES = 16 * 1024 # ortam ayarı JSON'u için üst sınır
     MAX_PENDING = 64 * 1024 * 1024 # istemci başına bekleyen veri sınırı
     SCENES_POLL_S = 0.5           # sahne listesi/seçili sahne denetim aralığı
@@ -48,6 +51,7 @@ module LensRender
       @tags_dirty = false
       @sun_dirty = false
       @env_json = nil       # modelde kayıtlı ortam ayarı (JSON metni)
+      @lscenes_json = nil   # Lens sahneleri (JSON dizi metni)
       @scenes_sig = nil     # son gönderilen sahne listesi imzası
       @scenes_next = 0.0
       @style_sig = nil      # son gönderilen stil renkleri
@@ -122,6 +126,7 @@ module LensRender
       @page_rechecks = []
       @vis_scan = nil
       @env_json = read_env
+      @lscenes_json = read_lscenes
       model.active_view.add_observer(@view_observer) if model.respond_to?(:active_view) && model.active_view
       log("modele bağlanıldı: #{model_title}")
       @server.websocket_clients.each { |c| start_initial_sync(c) }
@@ -316,6 +321,7 @@ module LensRender
       sun = SceneExporter.sun_message(@model)
       send_to(client, sun) if sun
       send_env(client) if @env_json
+      send_lscenes(client) if @lscenes_json
       scenes = scenes_message
       send_to(client, scenes) if scenes
       style = style_message
@@ -349,6 +355,9 @@ module LensRender
       when 'env' then save_env(client, msg['env'])
       when 'scene_go' then go_scene(msg['name'])
       when 'scene_add' then add_scene(msg['name'], msg['cam'])
+      when 'lscenes' then save_lscenes(client, msg['list'])
+      when 'camera_set' then set_camera(msg['cam'])
+      when 'scene_move' then move_scene(msg['name'])
       when 'perf' then save_perf(msg['data'])
       end
     rescue JSON::ParserError
@@ -380,8 +389,9 @@ module LensRender
 
     # Kaydetmeden hemen önce: bellekteki ayar modeldekinden farklıysa yaz.
     def flush_env(model = @model)
-      return unless @model && model.equal?(@model) && @env_json
-      write_env unless read_env == @env_json
+      return unless @model && model.equal?(@model)
+      write_env if @env_json && read_env != @env_json
+      write_lscenes if @lscenes_json && read_lscenes != @lscenes_json
     end
 
     # Saydam işlem: önceki SketchUp işlemine katılır, Geri Al'da ayrı adım olmaz.
@@ -391,6 +401,64 @@ module LensRender
       @model.start_operation('Lens ortam ayarı', true, false, true)
       @model.set_attribute(ENV_DICT, ENV_KEY, @env_json)
       @model.commit_operation
+    end
+
+    # ------------------------------------------------------------------
+    # Lens sahneleri (Özcan 02.12): SketchUp'ın sahne listesine geçmez, Lens'te
+    # eklenir/silinir. Ortam ayarı gibi bellekte tutulur, model kaydedilirken
+    # saydam işlemle .skp'ye yazılır (Geri Al adımı yok, ek dosya yok).
+    # ------------------------------------------------------------------
+
+    def save_lscenes(client, list)
+      return unless @model && list.is_a?(Array)
+      clean = list.first(200).filter_map do |it|
+        next unless it.is_a?(Hash) && it['name'].is_a?(String) && it['cam'].is_a?(Hash) && valid_cam?(it['cam'])
+        { 'name' => it['name'].strip[0, MAX_SCENE_NAME], 'cam' => it['cam'] }
+      end
+      json = JSON.generate(clean)
+      return if json.bytesize > MAX_LSCENES_BYTES || json == @lscenes_json
+      @lscenes_json = json
+      @server.websocket_clients.each { |c| send_lscenes(c) unless c.equal?(client) }
+    end
+
+    def send_lscenes(client)
+      @server.send_text(client, %({"t":"lscenes","list":#{@lscenes_json}}))
+    end
+
+    def write_lscenes
+      @model.start_operation('Lens sahneleri', true, false, true)
+      @model.set_attribute(ENV_DICT, LSCENES_KEY, @lscenes_json)
+      @model.commit_operation
+    end
+
+    def read_lscenes
+      v = @model.get_attribute(ENV_DICT, LSCENES_KEY)
+      return nil unless v.is_a?(String) && !v.empty? && v.bytesize <= MAX_LSCENES_BYTES
+      JSON.parse(v).is_a?(Array) ? v : nil
+    rescue JSON::ParserError
+      nil
+    end
+
+    # Lens sahnesine geçiş: SketchUp'ın bakışı o kameraya alınır (Lens izler).
+    # Kamera değişimi SketchUp'ta Geri Al adımı değildir; seçili sahne değişmez.
+    def set_camera(cam)
+      return unless @model && cam.is_a?(Hash) && valid_cam?(cam)
+      @model.active_view.camera.set(point_in(cam['eye']), point_in(cam['target']), Geom::Vector3d.new(*cam['up'].map(&:to_f)))
+    end
+
+    # Eski "Lens sahne N" SketchUp sahnesini Lens sahnesine taşı: kamerası
+    # görüntüleyiciye gider, SketchUp sahnesi silinir (Özcan basınca; Geri Al ile döner).
+    def move_scene(name)
+      return unless @model.respond_to?(:pages) && name.is_a?(String)
+      page = @model.pages.find { |pg| pg.name == name }
+      return unless page
+      cam = SceneExporter.page_camera(page.camera)
+      return unless cam
+      @model.start_operation('Lens sahnesine taşı', true)
+      @model.pages.erase(page)
+      @model.commit_operation
+      broadcast(t: 'scene_moved', name: name, cam: cam)
+      scenes_changed
     end
 
     def read_env
@@ -412,6 +480,7 @@ module LensRender
       sel = pages.selected_page
       list = pages.map do |pg|
         item = { name: pg.name.to_s }
+        item[:old_lens] = true if pg.name.to_s =~ OLD_LENS_SCENE
         cam = pg.respond_to?(:camera) ? SceneExporter.page_camera(pg.camera) : nil
         item[:cam] = cam if cam
         item
