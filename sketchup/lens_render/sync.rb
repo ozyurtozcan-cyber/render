@@ -419,6 +419,10 @@ module LensRender
       return if json.bytesize > MAX_LSCENES_BYTES || json == @lscenes_json
       @lscenes_json = json
       @server.websocket_clients.each { |c| send_lscenes(c) unless c.equal?(client) }
+      # 0.4.73 (Testçi 02.12): sahne ekleme/silme modeli "değişti" işaretlemiyordu; kaydetmeden
+      # kapatılırsa Lens sahneleri kayboluyordu. Artık hemen saydam işlemle yazılır (SketchUp
+      # sahnesi eklemek gibi model değişmiş sayılır), Geri Al'da ayrı adım olmaz.
+      write_lscenes
     end
 
     def send_lscenes(client)

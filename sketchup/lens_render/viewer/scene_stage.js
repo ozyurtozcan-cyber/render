@@ -24,6 +24,7 @@ export function initSceneStage(root, { scenes, getThumb, requestThumbs, reserve 
   const pv = root.querySelector('.stage-pv');
   const TOP_GAP = 92; // üst çubuğun altında bırakılan boşluk
   let hovered = null;
+  let lastHtml = null;
   let leaveTimer = 0;
   let shownSel; // listeyi etkin karta kaydırmak için son gösterilen etkin sahne
 
@@ -58,7 +59,7 @@ export function initSceneStage(root, { scenes, getThumb, requestThumbs, reserve 
     const known = sel && items.some((s) => s.name === sel);
     if (hovered && (hovered === sel || !items.some((s) => s.name === hovered))) hovered = null;
     root.classList.toggle('empty', !items.length);
-    list.innerHTML = items.length
+    const html = items.length
       ? items.map((s, i) => {
         const n = esc(s.name);
         const lz = s.kind === 'lens';
@@ -76,6 +77,9 @@ export function initSceneStage(root, { scenes, getThumb, requestThumbs, reserve 
           : `<div class="sn${cls}${s.name === hovered ? ' hov' : ''}" data-name="${n}"><i></i><span>${n}</span>${mv}<em>${i + 1}</em></div>`);
       }).join('')
       : '<div class="sn a none"><i class="ph"></i><div class="nm"><i></i><span>Etkin sahne yok</span></div></div>';
+    // 0.4.73 (Testçi 02.12): liste aynıysa yeniden yazılmaz; yoksa seçimden hemen sonra gelen
+    // güncelleme düğmeyi tıklama sırasında değiştiriyor, yukarı ok bir kez çalışmıyordu.
+    if (html !== lastHtml) { list.innerHTML = html; lastHtml = html; }
     fit();
     if ((known ? sel : null) !== shownSel) { shownSel = known ? sel : null; scrollToActive(); }
     renderPreview();
