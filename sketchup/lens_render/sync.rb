@@ -443,6 +443,19 @@ module LensRender
       log("ön ayar okunamadı: #{e.message}")
     end
 
+    # Yükle (Özcan 02.12, Lens içinde liste yok): Windows dosya penceresi ayar klasöründe açılır.
+    def pick_onayar_file(client)
+      folder = onayar_folder
+      return unless folder
+      path = UI.openpanel('Lens ayarı yükle', folder + File::SEPARATOR, 'Lens ayarı (*.json)|*.json||')
+      return if path.nil? || path.empty? || !File.exist?(path)
+      ayar = JSON.parse(File.read(path, encoding: 'UTF-8'))
+      return unless ayar.is_a?(Hash)
+      send_to(client, t: 'oa_ayar', ad: File.basename(path, '.json'), ayar: ayar)
+    rescue StandardError => e
+      log("ön ayar okunamadı: #{e.message}")
+    end
+
     def save_user_default(client, ayar)
       return unless ayar.is_a?(Hash)
       FileUtils.mkdir_p(LIB_DIR)
@@ -477,6 +490,7 @@ module LensRender
       when 'oa_klasor' then UI.start_timer(0, false) { pick_onayar_folder(client) }
       when 'oa_kaydet' then save_onayar(client, msg['ad'], msg['ayar'])
       when 'oa_yukle' then load_onayar(client, msg['ad'])
+      when 'oa_sec' then UI.start_timer(0, false) { pick_onayar_file(client) }
       when 'oa_varsayilan' then save_user_default(client, msg['ayar'])
       end
     rescue JSON::ParserError

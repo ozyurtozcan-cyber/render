@@ -667,6 +667,11 @@ class SyncTest < Minitest::Test
         @server.receive(c, t: 'oa_yukle', ad: 'Akşamışık')
         ayar = @server.take.find { |m| m['t'] == 'oa_ayar' }
         assert_equal 'keskin', ayar['ayar']['kip']
+        ENV['DEMO_DOSYA'] = File.join(dir, 'Akşamışık.json')
+        @server.receive(c, t: 'oa_sec')
+        ayar = @server.take.find { |m| m['t'] == 'oa_ayar' }
+        ENV.delete('DEMO_DOSYA')
+        assert_equal ['Akşamışık', 'keskin'], [ayar['ad'], ayar['ayar']['kip']], 'Yükle dosya penceresinden seçileni uygular'
         @server.receive(c, t: 'oa_varsayilan', ayar: { 'kip' => 'hizli' })
         durum = @server.take.find { |m| m['t'] == 'oa_durum' }
         assert_equal 'hizli', durum['varsayilan']['kip']

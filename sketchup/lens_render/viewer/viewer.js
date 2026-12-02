@@ -703,14 +703,15 @@ var goruntuMark = () => {};
 // Görüntü ön ayarları (Özcan 02.12; davranış tasarımcının önerisi). Kaydedilen: Görüntü kipi, Renkler,
 // ortam (zaman, hava ve şiddetleri, arka plan/gökyüzü, pozlama) ve gölge düğmeleri; konum, tarih, kuzey,
 // kamera ve sahneler hariç. Klasör belirlenmeden Yükle ve Kaydet soluk; basınca klasör seçtirir.
-// Yükle'ye sağ tık klasörü değiştirir. Varsayılan: kullanıcının "varsayılan yap" dediği ayar, yoksa
-// fabrika ayarı; sağ tık: "Şimdiki ayarı varsayılan yap" / "Fabrika ayarına dön".
+// Yükle'ye sağ tık klasörü değiştirir. Lens içinde liste, ad kutusu ve sağ tık menüsü yok (Özcan 02.12 "gerek yok"):
+// Kaydet adı sormadan sıradaki adla (Ayar 1, 2...) kaydeder; Yükle Windows dosya penceresini ayar klasöründe açar;
+// Varsayılan şimdilik fabrika ayarına döner ("varsayılan yap" menüsü "gerek yok şimdilik").
 const OA_SKIP = new Set(['v', 'month', 'day', 'city', 'lat', 'lon', 'tz', 'north', 'northBadge', 'preset']);
 const OA_GRUP = { 'Gölgeler': true, 'Keskin gölgeler': true, 'Güneş tonları': true, 'Mesafe tonu': false }; // fabrika değerleri
 const onAyar = {
-  klasor: null, liste: [], kullanici: null, btnYukle: null, btnKaydet: null, btnVars: null, kutu: null,
+  klasor: null, liste: [], btnYukle: null, btnKaydet: null, btnVars: null,
   yenile() { for (const b of [this.btnYukle, this.btnKaydet]) b?.classList.toggle('pasif', !this.klasor); },
-  durum(msg) { this.klasor = msg.klasor || null; this.liste = Array.isArray(msg.liste) ? msg.liste : []; this.kullanici = msg.varsayilan || null; this.yenile(); },
+  durum(msg) { this.klasor = msg.klasor || null; this.liste = Array.isArray(msg.liste) ? msg.liste : []; this.yenile(); },
   grupOgesi(label) { for (const g of groups.groups) for (const it of g.items) if (it.label === label) return it; return null; },
   topla() {
     const ortam = {};
@@ -739,49 +740,21 @@ const onAyar = {
     for (const [k, v] of Object.entries(DEFAULTS)) if (!OA_SKIP.has(k)) ortam[k] = v;
     return { kip: 'dengeli', renk: 'sketchup', ortam, grup: { ...OA_GRUP } };
   },
-  varsayilan() { this.kapat(); this.uygula(this.kullanici || this.fabrikaAyari()); flash(this.kullanici ? 'Varsayılan ayara dönüldü' : 'Fabrika ayarına dönüldü'); },
-  kapat() { this.kutu?.remove(); this.kutu = null; },
-  kutuAc(host, cls) {
-    const acik = this.kutu && this.kutu.parentElement === host && this.kutu.classList.contains(cls);
-    this.kapat();
-    if (acik) return null;
-    const k = document.createElement('div'); k.className = `oa-kutu ${cls}`;
-    k.addEventListener('click', (e) => e.stopPropagation());
-    host.appendChild(k); this.kutu = k; return k;
-  },
-  satir(k, text, fn) { const b = document.createElement('button'); b.textContent = text; b.addEventListener('click', () => { this.kapat(); fn(); }); k.appendChild(b); return b; },
-  klasorSec() { this.kapat(); send({ t: 'oa_klasor' }); },
+  varsayilan() { this.uygula(this.fabrikaAyari()); flash('Fabrika ayarına dönüldü'); },
+  klasorSec() { send({ t: 'oa_klasor' }); },
   yukle() {
     if (!this.klasor) { this.klasorSec(); return; }
-    const k = this.kutuAc(this.btnYukle, 'liste');
-    if (!k) return;
-    if (!this.liste.length) { const n = document.createElement('div'); n.className = 'bos'; n.textContent = 'Kayıtlı ayar yok'; k.appendChild(n); return; }
-    for (const ad of this.liste) this.satir(k, ad, () => send({ t: 'oa_yukle', ad }));
+    send({ t: 'oa_sec' }); // SketchUp dosya penceresi; seçilen ayar oa_ayar ile gelir
   },
   kaydet() {
     if (!this.klasor) { this.klasorSec(); return; }
-    const k = this.kutuAc(this.btnKaydet, 'ad');
-    if (!k) return;
     let n = 1; while (this.liste.includes(`Ayar ${n}`)) n++;
-    const inp = document.createElement('input'); inp.type = 'text'; inp.value = `Ayar ${n}`; inp.maxLength = 60; inp.spellcheck = false;
-    inp.addEventListener('keydown', (e) => {
-      e.stopPropagation();
-      if (e.key === 'Escape') this.kapat();
-      if (e.key !== 'Enter') return;
-      const ad = inp.value.trim() || `Ayar ${n}`;
-      send({ t: 'oa_kaydet', ad, ayar: this.topla() });
-      this.kapat(); flash(`${ad} kaydedildi`);
-    });
-    k.appendChild(inp); inp.focus(); inp.select();
-  },
-  menu() {
-    const k = this.kutuAc(this.btnVars, 'menu');
-    if (!k) return;
-    this.satir(k, 'Şimdiki ayarı varsayılan yap', () => { const a = this.topla(); this.kullanici = a; send({ t: 'oa_varsayilan', ayar: a }); flash('Şimdiki ayar varsayılan yapıldı'); });
-    this.satir(k, 'Fabrika ayarına dön', () => { this.uygula(this.fabrikaAyari()); flash('Fabrika ayarına dönüldü'); });
+    const ad = `Ayar ${n}`;
+    this.liste = [...this.liste, ad];
+    send({ t: 'oa_kaydet', ad, ayar: this.topla() });
+    flash(`${ad} kaydedildi`);
   },
 };
-document.addEventListener('click', () => onAyar.kapat());
 let kip = 'dengeli';
 try { kip = localStorage.getItem(KIP_KEY) || kip; } catch (e) { /* yok say */ }
 if (!(kip in KIPS)) kip = 'dengeli';
@@ -1379,7 +1352,6 @@ popShows.push((on) => { if (!on) showKonum(false); });
       const oa = item2('oa-varsayilan', 'Varsayılan', 'i-oa-ev', (e) => { e.stopPropagation(); onAyar.varsayilan(); });
       delete oa.dataset.v; // seçim işareti almaz
       onAyar.btnVars = oa;
-      oa.querySelector('button').addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); onAyar.menu(); });
       const sub = (cls, label, icon, fn) => {
         const c = document.createElement('div'); c.className = `pi ${cls}`;
         c.innerHTML = `<button title="${label}" aria-label="${label}"><svg class="i"><use href="#${icon}"/></svg></button>`;

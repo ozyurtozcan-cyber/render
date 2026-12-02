@@ -658,7 +658,7 @@ module Geom
   end
 end
 
-# Sahte UI: zamanlayıcı hemen çalışır; klasör seçme penceresi DEMO_KLASOR ortam değişkenini döndürür.
+# Sahte UI: zamanlayıcı hemen çalışır; klasör seçme penceresi DEMO_KLASOR, dosya penceresi DEMO_DOSYA ortam değişkenini döndürür.
 module UI
   def self.start_timer(_sec, _repeat = false)
     yield
@@ -670,6 +670,6 @@ module UI
   end
 
   def self.openpanel(*_args)
-    nil
+    ENV['DEMO_DOSYA'] # dosya penceresi: testte seçilecek dosya
   end
 end unless defined?(UI)
