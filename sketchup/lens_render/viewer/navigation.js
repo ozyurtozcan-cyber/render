@@ -15,9 +15,11 @@ const SIN_MAX = Math.sin(MAX_PITCH);
 const NEAR_MAX = 0.05;  // kameranın en büyük yakın kırpma uzaklığı (m)
 const NEAR_MIN = 0.002;
 const BTN = ['LEFT', 'MIDDLE', 'RIGHT'];
-export const MOUSE_ACTIONS = { dondur: 'Döndür', kaydir: 'Kaydır', yok: 'Yok' };
-export const MOUSE_DEFAULTS = Object.freeze({ sol: 'yok', orta: 'dondur', sag: 'kaydir' });
-const KEYS = ['sol', 'orta', 'sag'];
+// 0.4.75 Fare menüsü (Özcan 02.12, tasarım B): dört tuş (sol, tekerlek, sağ, yan) ve yedi işlev.
+// Tekerleği çevirmek hep yakınlaştırır; "Zoom" atanan tuş basılı sürüklenince yakınlaştırır.
+export const MOUSE_ACTIONS = { dondur: 'Orbit', kaydir: 'Pan', zoom: 'Zoom', bak: 'Etrafa bak', gunes: 'Güneş', sahne: 'Sahne', yok: 'Boş' };
+export const MOUSE_DEFAULTS = Object.freeze({ sol: 'yok', orta: 'dondur', sag: 'kaydir', yan: 'sahne' });
+const KEYS = ['sol', 'orta', 'sag', 'yan', 'yan']; // ev.button 3 (geri) ve 4 (ileri) yan tuşlar
 const STORE = 'lens.fare';
 
 export function loadMouse() {
@@ -28,7 +30,7 @@ export function loadMouse() {
   return out;
 }
 
-export function initNavigation({ canvas, controls, getCamera, pickables, onFit }) {
+export function initNavigation({ canvas, controls, getCamera, pickables, onFit, onSun, onScene }) {
   let map = loadMouse();
   controls.mouseButtons = { LEFT: null, MIDDLE: null, RIGHT: null };
   controls.zoomToCursor = true; // dik görünümde (OrbitControls yakınlaştırması)
@@ -36,7 +38,7 @@ export function initNavigation({ canvas, controls, getCamera, pickables, onFit }
 
   const raycaster = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
-  let orbit = null;      // { id, x, y, pivot }
+  let orbit = null;      // { id, x, y, pivot, mode: dondur | zoom | bak | gunes }
   let lastMiddle = null; // { t, x, y } çift tık için
   let lastPivot = null;
 
@@ -115,9 +117,18 @@ export function initNavigation({ canvas, controls, getCamera, pickables, onFit }
   }
 
   function onDown(ev) {
-    if (ev.button > 2 || !controls.enabled) return;
+    if (ev.button > 4 || !controls.enabled) return;
     const action = map[KEYS[ev.button]];
     const now = performance.now();
+    // Sahne: tıklayınca sıradaki sahne (yan tuşlarda geri tuşu öncekine döner).
+    if (action === 'sahne' || ev.button > 2) {
+      if (ev.button <= 2) controls.mouseButtons[BTN[ev.button]] = null;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      if (action === 'sahne') onScene?.(ev.button === 3 ? -1 : 1);
+      else if (action !== 'yok') startDrag(ev, action);
+      return;
+    }
     // Çift orta tık: noktayı ortala.
     if (ev.button === 1 && lastMiddle && now - lastMiddle.t < 350 && Math.hypot(ev.clientX - lastMiddle.x, ev.clientY - lastMiddle.y) < 6) {
       lastMiddle = null;
@@ -154,10 +165,16 @@ export function initNavigation({ canvas, controls, getCamera, pickables, onFit }
       return;
     }
     controls.mouseButtons[name] = null;
+    if (action === 'zoom' || action === 'bak' || action === 'gunes') {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      startDrag(ev, action);
+      return;
+    }
     if (action !== 'dondur') return;
     ev.preventDefault();
     ev.stopImmediatePropagation();
-    orbit = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, pivot: pivotAt(ev) };
+    orbit = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, pivot: pivotAt(ev), mode: 'dondur' };
     lastPivot = orbit.pivot.clone();
     stopInertia();
     const cam = getCamera();
@@ -171,6 +188,15 @@ export function initNavigation({ canvas, controls, getCamera, pickables, onFit }
     controls.dispatchEvent({ type: 'start' });
   }
 
+  // Zoom / Etrafa bak / Güneş sürüklemesi (yan tuşta da: kayıtlı işlev hangisiyse).
+  function startDrag(ev, mode) {
+    if (mode === 'kaydir' || mode === 'dondur') return; // yan tuşa Orbit/Pan: tarayıcı yan tuşu sürüklemeyi desteklemez, yok say
+    stopInertia();
+    orbit = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, mode, pivot: mode === 'zoom' ? pivotAt(ev) : null };
+    try { canvas.setPointerCapture(ev.pointerId); } catch (e) { /* yok say */ }
+    if (mode !== 'gunes') controls.dispatchEvent({ type: 'start' });
+  }
+
   function onMove(ev) {
     if (!orbit || ev.pointerId !== orbit.id) return;
     const dx = ev.clientX - orbit.x;
@@ -179,6 +205,32 @@ export function initNavigation({ canvas, controls, getCamera, pickables, onFit }
     orbit.y = ev.clientY;
     const h = canvas.clientHeight || 1;
     const cam = getCamera();
+    if (orbit.mode === 'gunes') { onSun?.(dx / (canvas.clientWidth || 1), dy / h); return; }
+    if (orbit.mode === 'zoom') {
+      // Aşağı sürükle: yaklaş, yukarı: uzaklaş (tıklanan noktaya doğru).
+      if (!cam.isPerspectiveCamera || !dy) return;
+      const p = orbit.pivot, dist = cam.position.distanceTo(p);
+      let k = Math.exp(-dy * 0.006);
+      if (dist * k < 0.02) k = Math.min(1, 0.02 / Math.max(dist, 1e-6));
+      cam.position.sub(p).multiplyScalar(k).add(p);
+      setDepth(p.clone().sub(cam.position).dot(fwdOf(cam)));
+      fitNear(dist * k);
+      controls.update();
+      return;
+    }
+    if (orbit.mode === 'bak') {
+      // Etrafa bak: kamera yerinde döner (SketchUp Etrafa Bak gibi); sağa sürükle sağa bakar.
+      cam.up.copy(Z);
+      const eye = cam.position.clone();
+      rotateAbout(eye, Z, (-Math.PI * dx) / h);
+      const fwd = fwdOf(cam);
+      const pitch = Math.asin(THREE.MathUtils.clamp(fwd.z, -1, 1));
+      let d = (-Math.PI * dy) / h;
+      d = THREE.MathUtils.clamp(pitch + d, -MAX_PITCH, MAX_PITCH) - pitch;
+      if (Math.abs(d) > 1e-6) rotateAbout(eye, rightOf(cam), d);
+      controls.update();
+      return;
+    }
     cam.up.copy(Z);
     // Yatay: dünya Z ekseni etrafında. Dikey: kameranın sağ ekseni etrafında, tepeye/alta takılmadan.
     rotateAbout(orbit.pivot, Z, (-2 * Math.PI * dx) / h);
@@ -196,8 +248,9 @@ export function initNavigation({ canvas, controls, getCamera, pickables, onFit }
   function onUp(ev) {
     if (!orbit || ev.pointerId !== orbit.id) return;
     try { canvas.releasePointerCapture(ev.pointerId); } catch (e) { /* yok say */ }
+    const mode = orbit.mode;
     orbit = null;
-    controls.dispatchEvent({ type: 'end' });
+    if (mode !== 'gunes') controls.dispatchEvent({ type: 'end' });
   }
 
   // Tekerlek: imlecin altındaki noktaya doğru, o noktaya uzaklıkla orantılı adım
@@ -234,6 +287,8 @@ export function initNavigation({ canvas, controls, getCamera, pickables, onFit }
   canvas.addEventListener('pointerup', onUp);
   canvas.addEventListener('pointercancel', onUp);
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  // Yan tuşlar (geri/ileri) sayfayı geri/ileri götürmesin.
+  for (const t of ['mouseup', 'auxclick']) canvas.addEventListener(t, (e) => { if (e.button > 2) e.preventDefault(); });
   window.addEventListener('keydown', (e) => {
     const tag = (e.target && e.target.tagName) || '';
     if (/INPUT|SELECT|TEXTAREA/.test(tag)) return;
@@ -243,7 +298,7 @@ export function initNavigation({ canvas, controls, getCamera, pickables, onFit }
     get orbiting() { return !!orbit; },
     stopInertia,
     get lastPivot() { return lastPivot; },
-    /** Fare tuş atamaları: { sol, orta, sag } -> dondur | kaydir | yok */
+    /** Fare tuş atamaları: { sol, orta, sag, yan } -> MOUSE_ACTIONS anahtarları */
     get mouse() { return { ...map }; },
     setMouse(m) {
       map = { ...MOUSE_DEFAULTS, ...m };

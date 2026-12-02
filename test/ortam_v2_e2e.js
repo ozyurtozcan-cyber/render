@@ -79,12 +79,14 @@ const { chromium } = require('playwright');
 
   // Sağ tık: Ortam düğmesinde artık mini saat şeridi açılmaz (zaman kol saatinde).
   await page.evaluate(() => window.lens.openModule(''));
-  await page.click('#bar button[data-mod="ortam"]', { button: 'right' });
-  r.miniKapali = await page.evaluate(() => document.getElementById('mini').classList.contains('hidden'));
+  // Ortam düğmesi kalktı (Özcan 02.12); mini şerit hiç açılmaz.
+  r.miniKapali = await page.evaluate(() => !document.querySelector('#bar button[data-mod="ortam"]') && document.getElementById('mini').classList.contains('hidden'));
 
   // Varsayılan: ayarlar, pusula ve sıra sıfırlanır.
-  await page.evaluate(() => window.lens.openModule('ortam'));
-  await page.click('#env-reset');
+  // "Varsayılan" Bilgi kartında (Özcan 02.12).
+  await page.click('#b-info');
+  await page.click('#info-card #env-reset');
+  await page.click('#b-info');
   r.varsayilan = { ...(await order()), pusula: await page.evaluate(() => window.lens.north.pinned), zaman: (await S()).zaman, bulut: (await S()).cloud };
   // SketchUp stil renkleri: gökyüzü varsayılan "SketchUp", zemin stilin rengi, canlı değişir.
   r.stil = await page.evaluate(() => {

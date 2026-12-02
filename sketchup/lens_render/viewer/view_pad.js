@@ -42,13 +42,14 @@ const KEY = 'lens.gorunumPaneli'; // 'acik' | 'kapali'
 // açma/kapama düğmesiydi, o kalktı). Gizlemek için false yap.
 export const IZGARA = true;
 
-export function initViewPad(root, { setView, onAdd, onLayout, onClose, headHost }) {
+export function initViewPad(root, { setView, onAdd, onLayout, onClose, headHost, onRefresh }) {
   let state = 'acik';
   // Sağ sütunda açma/kapama düğmesi olmadığı için eski 'kapali' kaydı okunmaz; panel hep açık gelir.
 
   root.innerHTML = '<div class="vp-head"><button class="vp-add" type="button" aria-label="Lens sahnesi ekle">'
     + '<svg viewBox="0 0 24 24" class="vp-i"><path d="M6 12h12M12 6v12" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button>'
-    + '<span class="vp-t"><img class="vp-logo" src="lens.svg" alt="Lens"></span>'
+    // Lens logosu "Yenile": sahneyi SketchUp'tan yeniden alır (Özcan 02.12; Bilgi kartındaki düğme kalktı).
+    + '<span class="vp-t"><button class="vp-logo-b" type="button" title="Yenile" aria-label="Yenile"><img class="vp-logo" src="lens.svg" alt=""></button></span>'
     + '<button class="vp-x" type="button" aria-label="Kapat">'
     + '<svg viewBox="0 0 24 24" class="vp-i"><path d="M7 7l10 10M17 7L7 17" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg></button></div>'
     + `<div class="vp-grid">${PAD.map((p) => `<button type="button" class="vp-b" data-id="${p.id}" aria-label="${esc(p.tip)}">${p.icon}</button>`).join('')}</div>`;
@@ -66,6 +67,7 @@ export function initViewPad(root, { setView, onAdd, onLayout, onClose, headHost 
   function set(s) { state = s === 'kapali' ? 'kapali' : 'acik'; apply(); }
 
   head.querySelector('.vp-add').addEventListener('click', () => onAdd?.());
+  head.querySelector('.vp-logo-b').addEventListener('click', () => onRefresh?.());
   // × bütün sol alt bölümü kapatır (onClose); verilmemişse yalnız bu paneli.
   head.querySelector('.vp-x').addEventListener('click', () => (onClose ? onClose() : set('kapali')));
   root.querySelector('.vp-grid').addEventListener('click', (e) => {

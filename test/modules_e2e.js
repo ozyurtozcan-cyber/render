@@ -16,15 +16,17 @@ const { chromium } = require('playwright');
   r.cubuk = await box('#bar');
   // Ada: ikonların altında yazı yok, ad fare üstüne gelince ipucu olarak çıkar.
   r.ikonlar = await page.evaluate(() => [...document.querySelectorAll('#bar .tb')].map((b) => ({ yazi: b.textContent.trim(), ipucu: b.dataset.tip })));
-  await page.hover('#bar button[data-mod="ortam"]');
-  r.ipucuGorunur = await page.evaluate(() => getComputedStyle(document.querySelector('#bar button[data-mod="ortam"]'), '::after').content);
+  // Ortam düğmesi kalktı (Özcan 02.12); ipucu denetimi Malzeme düğmesiyle.
+  r.ortamYok = await page.evaluate(() => !document.querySelector('#bar button[data-mod="ortam"]') && !!document.querySelector('#info-card #env-reset'));
+  await page.hover('#bar button[aria-label="Malzeme"]');
+  r.ipucuGorunur = await page.evaluate(() => getComputedStyle(document.querySelector('#bar button[aria-label="Malzeme"]'), '::after').content);
   // Tema: varsayılan koyu, açığa geçince renkler değişir ve hatırlanır.
   r.temaVarsayilan = await page.evaluate(() => document.documentElement.dataset.t);
   r.acikBaslangic = await visible();
   // Her modül sağ altta açılır, öbürleri kapanır.
   r.paneller = {};
   // Paneller sağ kenar düğme sütununun soluna açılır (0.4.59).
-  for (const m of ['ortam']) {
+  for (const m of []) {
     await page.click(`button[data-mod="${m}"]`);
     const b = await box(`#mod-${m}`);
     const k = await box('#corner');
@@ -38,7 +40,6 @@ const { chromium } = require('playwright');
     return { grupDugmesiYok: !document.querySelector('[data-mod="gruplar"]'), ayarDisliYok: !document.querySelector('[data-mod="ayarlar"]'), panelDugmeleri: pm.join() === '', oniki: bs.length === 6, temaSagUstte: (() => { const t = document.getElementById('b-tema').getBoundingClientRect(); return Math.round(t.right) === 1264 && Math.round(t.top) === 16 && ['Koyu', 'Açık'].includes(document.getElementById('b-tema').getAttribute('aria-label')); })(), kameraBolumuYok: !document.querySelector('#mod-ayarlar #b-fit:not([tabindex])') && getComputedStyle(document.getElementById('controls')).display === 'none', yaziYok: bs.every((b) => b.textContent.trim() === ''),
       sagda: Math.round(rail.right) === 1264, hapOrtada: Math.abs((k.left + k.right) / 2 - 640) <= 1 && Math.round(rail.bottom) === 704, adlar: bs.every((b) => b.getAttribute('aria-label')) };
   });
-  await page.click('button[data-mod="ortam"]');
   r.ikinciBasinKapanir = (await visible()).length === 0;
   // Görüntü: Hızlı/Dengeli/Keskin + Renkler; çözünürlük alt ortada kendi düğmesinde (Özcan 02.12).
   await page.click('#rail .rb.goruntu');
@@ -54,13 +55,15 @@ const { chromium } = require('playwright');
   await page.click('#s-fps');
   r.fpsKarti = await page.evaluate(() => { const t = document.getElementById('test-card'); return !t.classList.contains('hidden') && !!t.querySelector('#c-res-auto') && !!t.querySelector('#perf-run') && document.getElementById('coz-pop').classList.contains('hidden'); });
   await page.click('#s-fps');
-  // Fare: üç fare ikonu; tıklayınca Döndür → Kaydır → Yok, sağ tık varsayılan (Özcan 02.12).
+  // Fare (tasarım A, yalnız ikon): dört fare, altında işlev ikonu; tıklayınca işlev listesi, sağ tık varsayılan.
   await page.click('#rail .rb.fare');
-  r.fare = await page.evaluate(() => { const p = document.getElementById('fare-pop'); return !p.classList.contains('hidden') && [...p.querySelectorAll('.fi span')].map((x) => x.textContent).join() === 'Yok,Döndür,Kaydır'; });
+  r.fare = await page.evaluate(() => { const p = document.getElementById('fare-pop'); return !p.classList.contains('hidden') && [...p.querySelectorAll('.fi > button')].map((x) => x.dataset.v).join() === 'yok,dondur,kaydir,sahne' && getComputedStyle(p.querySelector('.fi[data-btn="sol"] svg.alt')).display === 'none' && !p.querySelector('.fi span'); });
   await page.click('#fare-pop .fi[data-btn="sol"] > button');
-  r.fare = r.fare && await page.evaluate(() => document.querySelector('#fare-pop .fi[data-btn="sol"] span').textContent === 'Döndür' && window.lens.nav?.mouse?.sol !== 'yok');
+  r.fare = r.fare && await page.evaluate(() => { const l = document.querySelector('#fare-pop .fl'); return !l.classList.contains('hidden') && [...l.querySelectorAll('button')].map((x) => x.title).join() === 'Orbit,Pan,Zoom,Etrafa bak,Güneş,Sahne,Boş' && !l.querySelector('span') && l.querySelector('button.on').dataset.v === 'yok'; });
+  await page.click('#fare-pop .fl button[data-v="zoom"]');
+  r.fare = r.fare && await page.evaluate(() => document.querySelector('#fare-pop .fi[data-btn="sol"] > button').dataset.v === 'zoom' && document.querySelector('#fare-pop .fl').classList.contains('hidden'));
   await page.click('#fare-pop .fi[data-btn="sol"] > button', { button: 'right' });
-  r.fare = r.fare && await page.evaluate(() => document.querySelector('#fare-pop .fi[data-btn="sol"] span').textContent === 'Yok');
+  r.fare = r.fare && await page.evaluate(() => document.querySelector('#fare-pop .fi[data-btn="sol"] > button').dataset.v === 'yok');
   await page.click('#rail .rb.fare');
   r.fare = r.fare && await page.evaluate(() => document.getElementById('fare-pop').classList.contains('hidden'));
   // Sol alt: Sahne düğmesi çubukta değil; sağda panel açılmaz. Üstten aşağı görünüm paneli,
@@ -226,14 +229,11 @@ const { chromium } = require('playwright');
       && getComputedStyle(document.querySelector('#env-tabs button[data-tab="hava"]')).display === 'none'; });
   await page.click('#rail .rb[aria-label="Pusula"]');
   r.konum = r.konum && await page.evaluate(() => document.getElementById('konum-pop').classList.contains('hidden') && !window.lens.north.pinned);
-  await page.click('button[data-mod="ortam"]');
   await page.click('#b-info');
   r.bilgiKarti = await page.evaluate(() => { const c = document.getElementById('info-card'), a = document.getElementById('mod-ortam');
-    const q = c.getBoundingClientRect(), p = a.getBoundingClientRect();
-    return { acik: !c.classList.contains('hidden'), solda: q.right <= p.left, yenidenAl: !!c.querySelector('#b-resync'), panelBilgiYok: !a.textContent.includes('Tanım / örnek'), gunesYonu: /^(K|KD|D|GD|G|GB|B|KB) \d+° · \d/.test(document.getElementById('s-sun').textContent) }; });
+    return { acik: !c.classList.contains('hidden'), varsayilan: !!c.querySelector('#env-reset'), yenidenAlYok: getComputedStyle(document.getElementById('b-resync')).display === 'none' && document.querySelector('#stage .vp-logo-b')?.title === 'Yenile', panelBilgiYok: !a.textContent.includes('Tanım / örnek'), gunesYonu: /^(K|KD|D|GD|G|GB|B|KB) \d+° · \d/.test(document.getElementById('s-sun').textContent) }; });
   r.bilgiDugmesi = await page.evaluate(() => { const i = document.getElementById('b-info'), d = document.querySelector('#status i');
     return !!i.closest('#corner') && i.getBoundingClientRect().right <= d.getBoundingClientRect().left; });
-  await page.click('#mod-ortam [data-close]');
   r.bilgiSagda = await page.evaluate(() => { const q = document.getElementById('info-card').getBoundingClientRect(), h = document.getElementById('corner').getBoundingClientRect();
     return !document.getElementById('info-card').classList.contains('hidden') && q.right <= h.left && q.right > h.left - 20 && Math.round(q.bottom) === Math.round(h.bottom)
       && getComputedStyle(document.querySelector('#info-card .ph')).display === 'none'; });
@@ -241,7 +241,7 @@ const { chromium } = require('playwright');
   await page.evaluate(() => document.getElementById('status').click()); // FPS yazısı çözünürlüğü açar, hap kendisi test kartını
   await page.waitForTimeout(700);
   r.testKarti = await page.evaluate(() => { const q = document.getElementById('test-card').getBoundingClientRect(), h = document.getElementById('corner').getBoundingClientRect();
-    return { acik: !document.getElementById('test-card').classList.contains('hidden'), sagda: q.left >= h.right && q.left < h.right + 20 && Math.round(q.bottom) === Math.round(h.bottom),
+    return { acik: !document.getElementById('test-card').classList.contains('hidden'), sagda: q.left >= h.right && q.left < h.right + 20 && (() => { const b = document.getElementById('perf-run').getBoundingClientRect(); return Math.abs((b.top + b.height / 2) - (h.top + h.height / 2)) <= 1; })(),
       dolu: document.getElementById('t-tris').textContent !== '-', hizTesti: !!document.querySelector('#test-card #perf-run') && !document.querySelector('#mod-goruntu #perf-run') }; });
   await page.evaluate(() => document.getElementById('status').click()); // FPS yazısı çözünürlüğü açar, hap kendisi test kartını
   r.testKapanir = await page.evaluate(() => document.getElementById('test-card').classList.contains('hidden'));
@@ -256,7 +256,7 @@ const { chromium } = require('playwright');
   await page.evaluate(() => { localStorage.removeItem('lens.tema'); });
   const p = r.paneller;
   const ok = errs.length === 0 && r.cubuk[1] === 14 && r.acikBaslangic.length === 0 && r.ikonlar.every((i) => i.yazi === '' && i.ipucu) &&
-    r.ipucuGorunur === '"Ortam"' && r.temaVarsayilan === 'koyu' && r.temaAcik.t === 'acik' && /251, 249, 246/.test(r.temaAcik.bg) && r.temaHatirlandi === 'acik' &&
+    r.ortamYok && r.ipucuGorunur === '"Malzeme (yakında)"' && r.temaVarsayilan === 'koyu' && r.temaAcik.t === 'acik' && /251, 249, 246/.test(r.temaAcik.bg) && r.temaHatirlandi === 'acik' &&
     Object.entries(p).every(([m, v]) => v.sagAlt && v.acik.length === 1 && v.acik[0] === `mod-${m}`) && r.ikinciBasinKapanir && Object.values(r.sagKenar).every(Boolean) &&
     Object.values(r.solAlt).every(Boolean) && r.sahnePaneliYok && r.duzlem &&
     r.sahneler.list[0] === NAME && /^Lens sahne \d+$/.test(r.sahneler.list[1]) && r.sahneler.secili === r.sahneler.list[1] && r.sahneler.lensAltta && r.sahneler.logo &&

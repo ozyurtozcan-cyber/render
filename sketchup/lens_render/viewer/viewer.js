@@ -725,7 +725,15 @@ function showInfo(v) {
 }
 // Test bulguları: hapın sağındaki ışık / fps; kart hapın sağına açılır, açıkken yarım saniyede bir yenilenir.
 let testTimer = 0;
-function placeTest() { $('test-card').style.left = `${Math.round($('corner').getBoundingClientRect().right + 8)}px`; }
+function placeTest() {
+  const c = $('test-card'), k = $('corner').getBoundingClientRect();
+  c.style.left = `${Math.round(k.right + 8)}px`;
+  // Hız testi düğmesi alttaki hapla aynı hizada (Özcan 02.12).
+  const b = $('perf-run').getBoundingClientRect();
+  if (!b.height) return;
+  const cur = parseFloat(c.style.bottom) || (innerHeight - c.getBoundingClientRect().bottom);
+  c.style.bottom = `${Math.round(cur + (b.top + b.height / 2) - (k.top + k.height / 2))}px`;
+}
 function fillTest() {
   const info = renderer.info.render, tr = (n) => n.toLocaleString('tr-TR');
   $('t-fps').textContent = lastFps == null ? '-' : String(Math.round(lastFps));
@@ -734,6 +742,7 @@ function fillTest() {
   $('t-tris').textContent = tr(info.triangles);
   $('t-mem').textContent = performance.memory ? `${Math.round(performance.memory.usedJSHeapSize / 1048576)} MB` : '-';
   $('t-hitch').textContent = String(hitch.count);
+  placeTest();
 }
 function showTest(v) {
   $('test-card').classList.toggle('hidden', !v);
@@ -757,7 +766,9 @@ $('b-info').addEventListener('click', () => showInfo($('info-card').classList.co
   for (const m of mods) mo.observe(m, { attributes: true, attributeFilter: ['class'] });
   sync();
 }
-try { const m = localStorage.getItem(MOD_KEY); if (m) openModule(m); } catch (e) { /* yok say */ }
+try { const m = localStorage.getItem(MOD_KEY); if (m && m !== 'ortam') openModule(m); } catch (e) { /* yok say */ }
+// "Varsayılan" (tüm ortamı sıfırla) Ortam panelinden Bilgi kartına (Özcan 02.12).
+$('info-card').appendChild($('env-reset'));
 
 // SketchUp kamerasının son hâli (mm / 0,01° yuvarlanmış): yalnız gerçek değişim sayılır.
 let lastSuCam = null;
@@ -771,7 +782,34 @@ function setFollow(v) {
 }
 
 // Kullanıcı görüntüleyicide kamerayı kendisi oynatırsa izlemeyi bırak.
-const nav = initNavigation({ canvas, controls, getCamera: () => camera, pickables: () => [world, ground], onFit: () => { setFollow(false); fitView(); } });
+const nav = initNavigation({ canvas, controls, getCamera: () => camera, pickables: () => [world, ground], onFit: () => { setFollow(false); fitView(); },
+  // Fare "Güneş" (0.4.75): yatay sürükleme saati (pencere genişliği = 12 saat), dikey günü değiştirir
+  // (yukarı ileri, aşağı geri; pencere yüksekliği = 6 ay). SketchUp gölgelerini izleme kapanır.
+  // Sürükleme olayları birikir, karede bir kez uygulanır (gökyüzü/gölge yenilemesi ağır).
+  onSun: (() => {
+    let acc = 0, fxs = 0, fys = 0, raf = 0;
+    const apply = () => {
+      raf = 0;
+      const st = env.settings;
+      const hour = THREE.MathUtils.clamp(st.hour + fxs * 12, 0, 23.99);
+      acc += -fys * 182; fxs = 0; fys = 0;
+      const g = Math.trunc(acc); acc -= g;
+      const patch = { follow: false, hour };
+      if (g) {
+        const y0 = new Date(2026, 0, 1), doy = Math.round((new Date(2026, st.month - 1, st.day) - y0) / 864e5);
+        const nd = new Date(2026, 0, 1 + (((doy + g) % 365) + 365) % 365);
+        patch.month = nd.getMonth() + 1; patch.day = nd.getDate();
+      }
+      env.set(patch);
+    };
+    return (fx, fy) => { fxs += fx; fys += fy; if (!raf) raf = requestAnimationFrame(apply); };
+  })(),
+  // Fare "Sahne": sıradaki / önceki sahne (liste sırasıyla, sonda başa döner).
+  onScene: (dir) => {
+    const l = scenes.list; if (!l.length) return;
+    const i = l.findIndex((x) => x.name === scenes.selected);
+    scenes.go(l[(i < 0 ? (dir > 0 ? 0 : l.length - 1) : (i + dir + l.length) % l.length)].name);
+  } });
 
 // Ayarlar > Fare: her tuşa Döndür / Kaydır / Yok atanır, tarayıcıda hatırlanır.
 let fareRender = null; // sağ sütundaki Fare menüsü
@@ -976,7 +1014,7 @@ function setView(key, corner) {
   controls.update();
   viewPad.mark(key, key === 'izo' ? izoCorner : undefined);
 }
-const viewPad = initViewPad($('vpad'), { setView: (k, c) => setView(k, c), onAdd: () => scenes.add(''), onLayout: () => { syncDockButton(); groups.refresh(); }, onClose: () => setDock(false), headHost: $('stage') });
+const viewPad = initViewPad($('vpad'), { setView: (k, c) => setView(k, c), onAdd: () => scenes.add(''), onLayout: () => { syncDockButton(); groups.refresh(); }, onClose: () => setDock(false), headHost: $('stage'), onRefresh: () => $('b-resync').click() });
 padRef = viewPad;
 syncDockButton();
 controls.addEventListener('start', () => viewPad.mark(null));
@@ -1276,21 +1314,49 @@ popShows.push((on) => { if (!on) showKonum(false); });
       b.className = 'rb fare'; b.setAttribute('aria-label', r[0]);
       b.innerHTML = `<svg class="i"><use href="#i-${r[1]}"/></svg>`;
       const pop = $('fare-pop');
-      const ADI = { dondur: 'Döndür', kaydir: 'Kaydır', yok: 'Yok' }, SIRA = ['dondur', 'kaydir', 'yok'];
-      const TUS = [['sol', 'Sol tuş'], ['orta', 'Orta tuş'], ['sag', 'Sağ tuş']];
+      // Özcan 02.12, tasarım A (yalnız ikon): dört fare (sol, tekerlek, sağ, yan tuş), altında atanan işlevin küçük ikonu.
+      // Fareye tıklayınca altında işlev listesi açılır; sağ tık varsayılana döner. Tekerleği çevirmek hep yakınlaştırır.
+      const ISLEV = [['dondur', 'Orbit'], ['kaydir', 'Pan'], ['zoom', 'Zoom'], ['bak', 'Etrafa bak'], ['gunes', 'Güneş'], ['sahne', 'Sahne'], ['yok', 'Boş']];
+      const ADI = Object.fromEntries(ISLEV);
+      const TUS = [['sol', 'Sol tuş'], ['orta', 'Tekerlek'], ['sag', 'Sağ tuş'], ['yan', 'Yan tuş']];
+      const VARS = 'Fare ayarı varsayılana döndü: tekerlek Orbit, sağ tuş Pan, yan tuş Sahne.';
+      const list = document.createElement('div'); list.className = 'fl hidden'; list.setAttribute('role', 'menu');
+      let secili = null;
+      const listeyiKapat = () => { secili = null; list.classList.add('hidden'); for (const c of pop.querySelectorAll('.fi')) c.classList.remove('sec'); };
       for (const [k, l] of TUS) {
         const c = document.createElement('div'); c.className = 'fi'; c.dataset.btn = k;
-        c.innerHTML = `<button title="${l}: tıkla değiştir · sağ tık: varsayılan" aria-label="${l}"><svg class="i"><use href="#i-fare-${k}"/></svg></button><span></span>`;
-        c.querySelector('button').addEventListener('click', () => { const v = nav.mouse[k]; nav.setMouse({ ...nav.mouse, [k]: SIRA[(SIRA.indexOf(v) + 1) % 3] }); renderMouse(); });
-        c.querySelector('button').addEventListener('contextmenu', (e) => { e.preventDefault(); nav.setMouse(MOUSE_DEFAULTS); renderMouse(); flash('Fare ayarı varsayılana döndü: orta tuş döndürür, sağ tuş kaydırır.'); });
+        c.innerHTML = `<button title="${l}" aria-label="${l}"><svg class="i"><use href="#i-fare-${k}"/></svg><svg class="i alt"><use href=""/></svg></button>`;
+        c.querySelector('button').addEventListener('click', () => {
+          if (secili === k) { listeyiKapat(); return; }
+          listeyiKapat(); secili = k; c.classList.add('sec'); fareRender();
+          list.classList.remove('hidden', 'yukari');
+          if (pop.getBoundingClientRect().bottom + list.offsetHeight + 16 > innerHeight) list.classList.add('yukari');
+          list.style.left = `${c.offsetLeft + (c.offsetWidth - list.offsetWidth) / 2}px`;
+        });
+        c.querySelector('button').addEventListener('contextmenu', (e) => { e.preventDefault(); listeyiKapat(); nav.setMouse(MOUSE_DEFAULTS); renderMouse(); flash(VARS); });
         pop.appendChild(c);
       }
-      fareRender = () => { for (const c of pop.children) { const v = nav.mouse[c.dataset.btn]; const t = c.querySelector('span'); t.textContent = ADI[v] || ''; t.classList.toggle('yok', v === 'yok'); } };
+      for (const [v, l] of ISLEV) {
+        const it = document.createElement('button'); it.dataset.v = v; it.setAttribute('role', 'menuitem');
+        it.innerHTML = `<svg class="i"><use href="#i-f-${v}"/></svg>`; it.title = l; it.setAttribute('aria-label', l);
+        it.addEventListener('click', () => { if (!secili) return; nav.setMouse({ ...nav.mouse, [secili]: v }); listeyiKapat(); renderMouse(); });
+        list.appendChild(it);
+      }
+      pop.appendChild(list);
+      fareRender = () => {
+        const m = nav.mouse;
+        for (const c of pop.querySelectorAll('.fi')) {
+          const v = m[c.dataset.btn], l = TUS.find((x) => x[0] === c.dataset.btn)[1], u = c.querySelector('svg.alt');
+          u.style.display = v === 'yok' ? 'none' : ''; u.querySelector('use').setAttribute('href', `#i-f-${v}`);
+          const bt = c.querySelector('button'); bt.title = `${l}: ${ADI[v]}`; bt.dataset.v = v;
+        }
+        for (const it of list.children) it.classList.toggle('on', !!secili && m[secili] === it.dataset.v);
+      };
       fareRender();
       const show = (on) => {
         if (on) { for (const f of popShows) if (f !== show) f(false); if (document.querySelector('section.mod:not(.hidden)')) openModule(''); }
         pop.classList.toggle('hidden', !on); b.classList.toggle('on', on);
-        if (!on) return;
+        if (!on) { listeyiKapat(); return; }
         tip.style.display = 'none';
         const q = b.getBoundingClientRect();
         pop.style.right = `${innerWidth - q.left + 8}px`; pop.style.top = `${q.top + q.height / 2}px`;
@@ -1698,9 +1764,12 @@ function showFps() {
   const pct = Math.round((pixelRatio / BASE_PIXEL_RATIO) * 100);
   $('s-fps').innerHTML = `<span class="n">${lastFps == null ? '-' : Math.round(lastFps)}</span> fps`;
   $('s-res').querySelector('.v').textContent = `%${pct}`;
-  $('s-res').querySelector('.kd').dataset.k = String(pct >= 150 ? 4 : pct >= 100 ? 3 : pct >= 75 ? 2 : 1);
-  // FPS çubuğu 120 fps'te dolar; renk açık yeşilden koyu yeşile.
-  $('status').style.setProperty('--f', String(lastFps == null ? 0 : Math.min(1, lastFps / 120)));
+  // 50 / 100 / 150 / 200 → 1-4 çubuk (Özcan 02.12).
+  $('s-res').querySelector('.kd').dataset.k = String(pct >= 200 ? 4 : pct >= 150 ? 3 : pct >= 100 ? 2 : 1);
+  // FPS dairesi: 60 fps ve üstü tam boy yeşil; düştükçe küçülür, sarıdan kırmızıya döner (Özcan 02.12).
+  const f = lastFps == null ? 0 : Math.min(1, lastFps / 60);
+  $('status').style.setProperty('--f', String(f));
+  $('status').style.setProperty('--fc', `hsl(${Math.round(f * 135)} 72% 52%)`);
 }
 
 // Ayarlar > Görüntü kalitesi: çözünürlük kaydırıcısı ve otomatik düşürme.
@@ -1728,20 +1797,29 @@ showFps();
 // FPS ve çözünürlük alt ortada, ayrı (Özcan 02.12 "ayırıp tıklayınca kendi işleri ile alakalı şeyleri açsınlar"):
 // FPS'e tıklayınca test kartı (bulgular, "FPS düşünce otomatik azalt", Hız testi); çözünürlüğe tıklayınca
 // üstünde çözünürlük göstergesi (%50-200) açılır.
-$('test-card').insertBefore($('c-res-auto').closest('label'), $('perf-run'));
+{
+  // Test kartında: solda "Çözünürlük", sağda "FPS'ye göre" ve aç/kapa (açıkken yeşil; Özcan 02.12).
+  const cb = $('c-res-auto'), lb = cb.closest('label');
+  lb.textContent = ''; lb.title = 'FPS düşünce çözünürlüğü otomatik azalt';
+  const ad = document.createElement('span'); ad.className = 'ad'; ad.textContent = 'Çözünürlük';
+  const sg = document.createElement('span'); sg.className = 'sg'; sg.append('FPS\'ye göre', cb);
+  lb.append(ad, sg);
+  $('test-card').insertBefore(lb, $('perf-run'));
+}
 var cozRender = null;
 {
   const pop = $('coz-pop'), resEl = $('s-res');
   const gw = document.createElement('div'); gw.className = 'gw';
-  const g = document.createElement('div'); g.className = 'fill gauge v k-res'; g.dataset.min = '0.5'; g.dataset.max = '2'; g.dataset.step = '0.05';
-  const pct = document.createElement('div'); pct.className = 'pct';
-  gw.append(g, pct); pop.appendChild(gw);
+  const g = document.createElement('div'); g.className = 'fill gauge v k-res'; g.dataset.min = '0.5'; g.dataset.max = '2'; g.dataset.step = '0.5';
+  gw.append(g); pop.appendChild(gw); // alttaki % kutusu yok (Özcan 02.12 "buna gerek yok"): değer alttaki yazıda
+  const pct = { textContent: '' };
   let tm = 0;
   const f = makeFill(g, { label: 'Çözünürlük', vertical: true, def: () => KIPS[kip].pct / 100,
     fmt: (n) => `%${Math.round(n * 100)}`, parse: (t) => Number(String(t).replace('%', '').replace(',', '.')) / 100,
     get: () => resPref.pct / 100,
-    set: (n) => { const v = Math.round(n * 20) * 5; pct.textContent = `%${v}`; clearTimeout(tm); tm = setTimeout(() => { setResolution(v, resPref.auto); $('c-res').value = v; }, 120); } });
-  for (const t of [75, 100, 125, 150]) { const m = document.createElement('i'); m.className = 'tick'; m.style.bottom = `${((t - 50) / 150) * 100}%`; m.textContent = t; g.appendChild(m); }
+    // 50 / 100 / 150 / 200'e oturur (Özcan 02.12 "50 100 150 200 ayarlı olsun").
+    set: (n) => { const v = Math.min(200, Math.max(50, Math.round(n * 2) * 50)); pct.textContent = `%${v}`; clearTimeout(tm); tm = setTimeout(() => { setResolution(v, resPref.auto); $('c-res').value = v; }, 120); } });
+  for (const t of [100, 150]) { const m = document.createElement('i'); m.className = 'tick'; m.style.bottom = `${((t - 50) / 150) * 100}%`; m.textContent = t; g.appendChild(m); }
   cozRender = () => { f.render(); pct.textContent = `%${resPref.pct}`; g.style.setProperty('--k', String((resPref.pct - 50) / 150)); $('c-res-auto').checked = !!resPref.auto; };
   const show = (on) => {
     if (on) { for (const fn of popShows) if (fn !== show) fn(false); showTest(false); }
