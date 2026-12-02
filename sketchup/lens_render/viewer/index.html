@@ -28,9 +28,9 @@
     .hidden { display: none !important; }
 
     /* Çubuk */
-    #bar { position: fixed; z-index: 10; left: 50%; transform: translateX(-50%); top: 14px; display: flex; align-items: center;
-      gap: 8px; padding: 6px 8px 6px 12px; max-width: calc(100vw - 24px); background: var(--bg); backdrop-filter: blur(22px) saturate(1.5);
-      border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--sh); color: var(--tx); }
+    #bar { position: fixed; z-index: 10; left: 50%; transform: translateX(-50%); top: 16px; display: flex; align-items: center;
+      gap: 8px; padding: 9px 8px 9px 12px; max-width: calc(100vw - 24px); background: var(--bg); backdrop-filter: blur(22px) saturate(1.5);
+      border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--sh); color: var(--tx); }
     /* Live: Lens logosu = SketchUp kamerasını izle. Kapalıyken gri çizgi, açıkken renkli logo + seçilen hareket.
        Hareketler yalnız döndürme/saydamlık (ekran kartına yük bindirmez). Windows'ta animasyonlar kapalı olsa da görünür. */
     .lens { position: relative; margin-right: -2px; }
@@ -90,9 +90,9 @@
     #progress div { height: 100%; width: 0; background: var(--fill); transition: width .2s; }
 
     /* Sağ kenar düğme sütunu (0.4.59): FPS hapının üstü; açık = yumuşak turuncu, kapalı = soluk. */
-    #rail { position: fixed; z-index: 10; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 3px; padding: 5px;
+    #rail { position: fixed; z-index: 10; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 3px; padding: 7px;
       max-height: calc(100% - 100px); overflow-y: auto; scrollbar-width: none;
-      background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--sh); }
+      background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--sh); }
     #rail .rb { position: relative; display: grid; place-items: center; width: 44px; /* menü düğmeleri ve göstergelerle aynı genişlik (Özcan 02.12 "genişlikler eşit olsun") */ height: 40px; flex: none; border: 0; border-radius: 13px;
       background: none; color: var(--mut); opacity: .6; cursor: pointer; padding: 0; }
     #rail .rb:hover { opacity: 1; background: var(--hov); }
@@ -230,7 +230,7 @@
     :is(#hava-pop, #gok-pop, #goruntu-pop, #coz-pop) button.on { --ac-f: #FFD35A; --ac-o: #F6A623; --ac-b: #4FA6EE; --ac-lb: #9BD3F7; --ac-r: #E5483A; --ac-s: #B9C9D8; --ac-m: #7FDCC0; }
     /* Seçili olmayanlar soluk gri değil, beyaz (koyu temada) (Testçi 02.12) */
     :is(#hava-pop, #gok-pop, #goruntu-pop, #coz-pop) .pi > button { color: var(--tx); }
-    #b-tema { position: fixed; z-index: 10; top: 16px; right: 16px; display: grid; place-items: center; width: 50px; height: 50px; padding: 0; border-radius: 16px; cursor: pointer;
+    #b-tema { position: fixed; z-index: 10; top: 16px; right: 16px; display: grid; place-items: center; width: 60px; height: 60px; padding: 0; border-radius: 16px; cursor: pointer;
       color: var(--tx); background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); box-shadow: var(--sh); }
     #b-tema svg.i { width: 22px; height: 22px; }
     #b-tema:hover { background: var(--fld, var(--bg)); }
@@ -262,7 +262,7 @@
     body.perf-nocam #rail { backdrop-filter: none !important; }
 
     /* Panel */
-    .mod { position: fixed; z-index: 9; right: 80px; bottom: 16px; width: 356px; max-height: calc(100% - 100px); display: flex; flex-direction: column;
+    .mod { position: fixed; z-index: 9; right: 84px; bottom: 16px; width: 356px; max-height: calc(100% - 100px); display: flex; flex-direction: column;
       background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--sh);
       padding: 6px; color: var(--tx); }
     .ph { display: flex; align-items: center; gap: 8px; padding: 10px 8px 8px 10px; flex: none; }
