@@ -158,7 +158,7 @@ const { chromium } = require('playwright');
   const secinceKapandi = await page.evaluate(() => document.getElementById('saat-pop').classList.contains('hidden'));
   await page.click('#rail .rb.saat');
   r.kolSaati = await page.evaluate(() => { const p = document.getElementById('saat-pop'), q = p.getBoundingClientRect(), k = document.getElementById('rail').getBoundingClientRect();
-    return { ustte: document.querySelector('#rail .rb').classList.contains('saat'), dort: [...p.querySelectorAll(':scope > button')].map((b) => b.textContent).join() === 'Sabah,Öğle,Akşam,Gece',
+    return { ustte: document.querySelector('#rail .rb').classList.contains('saat'), dort: [...p.querySelectorAll(':scope > button')].map((b) => b.getAttribute('aria-label')).join() === 'Sabah,Öğle,Akşam,Gece',
       solda: q.right <= k.left, aksam: window.lens.env.settings.zaman === 'aksam' && p.querySelector('.on')?.dataset.v === 'aksam',
       tarihSolda: p.firstElementChild.classList.contains('tarih') && !!p.querySelector('#e-day') && !!p.querySelector('#e-month') }; });
   await page.click('#rail .rb.saat');

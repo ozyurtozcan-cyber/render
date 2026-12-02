@@ -991,7 +991,7 @@ const railBtns = [];
 const SKY_PRESETS = { sketchup: { label: 'SketchUp stili', skyPower: 1 }, fiziksel: { label: 'Fiziksel gökyüzü', skyPower: 1 }, hdri: { label: 'HDRI', skyPower: 1 }, renk: { label: 'Düz renk', skyPower: 1 } };
 const POPS = {
   // Sabah/Öğle/Akşam/Gece seçilince ayar kapanır (Özcan 02.12 "zamanda ikinci tık ayarı kapatsın").
-  saat: { presets: TIME_PRESETS, key: 'zaman', apply: (k) => env.applyTime(k), closeOnPick: true },
+  saat: { presets: TIME_PRESETS, key: 'zaman', apply: (k) => env.applyTime(k), closeOnPick: true, icons: true },
   // Etkin hava seçeneğinin altında şiddet göstergesi ve aşağı/yukarı düğmeleri (Özcan 01.12 22:01).
   hava: { presets: WEATHER_PRESETS, key: 'hava', apply: (k) => env.applyWeather(k), level: { acik: 'sunPower', bulutlu: 'cloud', yagmur: 'rain', kar: 'snow', sis: 'fog' },
     icons: true,
@@ -1179,16 +1179,16 @@ popShows.push((on) => { if (!on) showKonum(false); });
         }
         // Düz renk paleti Renk düğmesinin üstünde, düğme boyutunda (Özcan 02.12 "renk paleti üste gelsin buton boyutunda").
         const rp = pop.querySelector('.pi[data-v="renk"]'), ci = $('e-color');
-        // Üstünde de serbest renk seçici (Özcan 02.12 "renk seçici ekleyelim"): renk penceresi, Windows'ta damlalığıyla.
+        // Paletin son karesi serbest renk seçici (Özcan 02.12 "renk seçici ekleyelim", "paletin içinde olsun").
         if (rp && ci) {
           const pal = document.createElement('div'); pal.className = 'pi ust renk'; pal.title = 'Renk paleti';
-          for (const c of ['#FFFFFF', '#BFD9F2', '#EDE3D1', '#D9D9D9', '#7A7A7E', '#1C1C1E']) {
+          for (const c of ['#FFFFFF', '#BFD9F2', '#EDE3D1', '#D9D9D9', '#1C1C1E']) {
             const sw = document.createElement('button'); sw.style.setProperty('--sw', c); sw.title = c; sw.setAttribute('aria-label', `Renk ${c}`);
             sw.addEventListener('click', () => { env.set({ color: c.toLowerCase() }); ci.value = c.toLowerCase(); });
             pal.appendChild(sw);
           }
-          const sec = document.createElement('label'); sec.className = 'pi ust renk-sec'; sec.title = 'Renk seçici'; sec.setAttribute('aria-label', 'Renk seçici');
-          sec.appendChild(ci); rp.append(pal, sec);
+          const sec = document.createElement('label'); sec.className = 'renk-sec'; sec.title = 'Renk seçici'; sec.setAttribute('aria-label', 'Renk seçici');
+          sec.appendChild(ci); pal.appendChild(sec); rp.appendChild(pal);
         }
       }
       const show = (on) => {
