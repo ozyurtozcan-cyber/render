@@ -43,12 +43,12 @@
     .lens.is-on .off { opacity: 0; transform: rotate(-60deg) scale(.7); }
     .lens.is-on .on { opacity: 1; transform: none; }
     .lens .pt { fill: url(#lv-gr); opacity: 0; }
-    .lens .even { position: absolute; width: 36px; height: 36px; left: 3px; top: 2px; border-radius: 50%; pointer-events: none; opacity: 0;
+    .lens .even { position: absolute; width: 36px; height: 36px; left: calc(50% - 18px); top: calc(50% - 18px); border-radius: 50%; pointer-events: none; opacity: 0;
       background: conic-gradient(from 0deg, rgba(255,94,58,0) 0deg, rgba(255,94,58,.55) 110deg, #FF8A5F 165deg, #FFC857 200deg, transparent 200.5deg);
       -webkit-mask: radial-gradient(circle, transparent 15.25px, #000 15.35px, #000 17.65px, transparent 17.75px);
               mask: radial-gradient(circle, transparent 15.25px, #000 15.35px, #000 17.65px, transparent 17.75px); }
     .lens .even i { position: absolute; width: 2.4px; height: 2.4px; border-radius: 50%; background: #FFC857; }
-    .lens .glow { position: absolute; width: 34px; height: 34px; left: 4px; top: 3px; border-radius: 50%; opacity: 0; pointer-events: none;
+    .lens .glow { position: absolute; width: 52px; height: 52px; left: calc(50% - 26px); top: calc(50% - 26px); /* logonun ortasında, her yanda eşit (Özcan 02.12) */ border-radius: 50%; opacity: 0; pointer-events: none;
       background: radial-gradient(closest-side, rgba(255,106,61,.85), rgba(255,106,61,0)); }
     .lens.is-on[data-v=isik] .even { opacity: 1; animation: lv-spin 2.4s linear infinite; }
     .lens.is-on[data-v=kanat] .pt { animation: lv-petal 2.4s ease-in-out infinite; animation-delay: calc(var(--d) * .4s - 2.4s); }
