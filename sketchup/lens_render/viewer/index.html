@@ -457,11 +457,11 @@
     #test-card .chk { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; font-size: 12px; cursor: pointer; }
     #test-card .chk .ad { color: var(--mut); } #test-card .chk .sg { display: flex; align-items: center; gap: 8px; }
     #test-card .chk input:checked { background: #2ECC71; } /* aç/kapa sağda, açıkken yeşil (Özcan 02.12) */
-    #fare-pop { position: fixed; z-index: 11; display: flex; gap: 2px; padding: 3px; transform: translateY(-50%); background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--sh); }
+    #fare-pop { position: fixed; z-index: 11; display: flex; gap: 2px; padding: 1px 3px; transform: translateY(-50%); background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--sh); }
     #fare-pop.hidden { display: none; }
     /* Fare menüsü A · yalnız ikon (Özcan 02.12): 4 fare (yan tuş en solda); her birinin altında şeridin dışında işlev düğmesi. */
-    #fare-pop .fi { display: flex; flex-direction: column; align-items: center; gap: 0; width: 56px; }
-    #fare-pop .fi > button { display: grid; place-items: center; width: 52px; height: 44px; border: 0; border-radius: 12px; background: none; color: var(--tx); cursor: pointer; padding: 0; position: relative; }
+    #fare-pop .fi { display: flex; flex-direction: column; align-items: center; gap: 0; width: 50px; }
+    #fare-pop .fi > button { display: grid; place-items: center; width: 48px; height: 48px; border: 0; border-radius: 12px; background: none; color: var(--tx); cursor: pointer; padding: 0; position: relative; }
     #fare-pop .fi > button:hover { background: var(--hov); }
     #fare-pop .fi > button svg.i { width: 26px; height: 26px; }
     /* Her farenin altında, şeridin dışında ayrı işlev düğmesi (hava menüsündeki alt düğmeler gibi). */
@@ -475,7 +475,7 @@
     #fare-pop .fi > .fb.on { background: linear-gradient(rgba(255,106,61,.16), rgba(255,106,61,.16)), rgba(28,27,30,.58); box-shadow: inset 0 0 0 1px rgba(255,106,61,.55), var(--sh); } /* seçilen işlev alttaki düğmede etkin */
     #fare-pop .fi.secili > button:not(.fb) { background: rgba(255,106,61,.16); box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
     /* İşlev listesi seçilen farenin altında: 44x34 ikon düğmeleri, dikey, koyu kap. */
-    #fare-pop .fl { position: absolute; top: calc(100% + 8px); left: 0; display: flex; flex-direction: column; gap: 2px; padding: 4px; box-sizing: border-box;
+    #fare-pop .fl { position: absolute; top: calc(100% + 8px); left: 0; display: flex; flex-direction: column; gap: 2px; padding: 1px; box-sizing: border-box;
       background: rgba(28,27,30,.82); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--sh); }
     #fare-pop .fl.hidden { display: none; }
     #fare-pop .fl.yukari { top: auto; bottom: calc(100% + 8px); } /* altta yer yoksa yukarı açılır */
