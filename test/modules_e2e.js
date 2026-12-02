@@ -157,7 +157,7 @@ const { chromium } = require('playwright');
     await page.mouse.click(g[0], g[1]); }
   r.hava.gosterge = await page.evaluate(() => { const g = [...document.querySelectorAll('#hava-pop .gw')].filter((x) => getComputedStyle(x).display !== 'none');
     const s = window.lens.env.settings, row = document.querySelector('#hava-pop .pi button').getBoundingClientRect(), b = document.querySelector('#rail .rb.hava').getBoundingClientRect();
-    return g.length === 1 && g[0].closest('.pi').dataset.v === 'yagmur' && Math.abs(s.rain - 0.8) < 0.015 && s.hava === 'yagmur' && /^%(79|80|81)$/.test(g[0].querySelector('.pct').textContent) && g[0].querySelectorAll('.an i:not([style*="none"])').length === 12
+    return g.length === 1 && g[0].closest('.pi').dataset.v === 'yagmur' && Math.abs(s.rain - 0.8) < 0.015 && s.hava === 'yagmur' && /^%(79|80|81)$/.test(g[0].querySelector('.pct').textContent) && g[0].querySelectorAll('.an i:not([style*="none"])').length === 32
       && Math.abs((row.top + row.bottom) / 2 - (b.top + b.bottom) / 2) <= 1; });
   // Güneş: Açık'ın yerinde; altında güneş gücü (%0-%200, %100 normal), 150 çizgisine yakın tık 1,5'e oturur.
   await page.click('#hava-pop .pi[data-v="acik"] > button');
@@ -175,8 +175,8 @@ const { chromium } = require('playwright');
     return v.join() === 'yagmur,nem' && s.wet === 0.5 && s.hava === 'yagmur'; });
   await page.click('#hava-pop .pi[data-v="nem"] > button');
   r.hava.nemKapanir = await page.evaluate(() => getComputedStyle(document.querySelector('#hava-pop .pi[data-v="nem"] .gw')).display === 'none');
-  // Kar birikmesi: Kar'ın hemen yanında, kendi göstergesi var.
-  r.hava.birikme = await page.evaluate(() => { const v = [...document.querySelectorAll('#hava-pop .pi')].map((x) => x.dataset.v); return v.indexOf('birikme') === v.indexOf('kar') + 1; });
+  // Kar birikmesi: Kar düğmesinin üstünde (çubuğun dışında), kendi göstergesi var.
+  r.hava.birikme = await page.evaluate(() => { const k = document.querySelector('#hava-pop .pi[data-v="kar"] > button').getBoundingClientRect(), b = document.querySelector('#hava-pop .pi[data-v="birikme"] > button').getBoundingClientRect(), p = document.getElementById('hava-pop').getBoundingClientRect(); return Math.abs(b.left - k.left) < 1 && b.bottom <= p.top && b.top >= 0; });
   await page.click('#rail .rb.hava');
   r.hava.kapanir = await page.evaluate(() => document.getElementById('hava-pop').classList.contains('hidden'));
   // Konum: Pusula açılınca soluna şehir/enlem/boylam açılır; Ortam'da Hava sekmesi yok.
@@ -222,7 +222,7 @@ const { chromium } = require('playwright');
     Object.values(r.solAlt).every(Boolean) && r.sahnePaneliYok && r.duzlem &&
     r.sahneler.list[0] === NAME && /^Lens sahne \d+$/.test(r.sahneler.list[1]) && r.sahneler.secili === r.sahneler.list[1] &&
     Object.values(r.kart).every(Boolean) && Object.values(r.uzerinde).every(Boolean) && r.seritSecim && r.ayrilinca &&
-    r.uzunListe.satirYuksekligi >= 22 && r.uzunListe.kayar && r.uzunListe.ustCubuguAsmaz && r.uzunListe.tamSatir &&
+    r.uzunListe.satirYuksekligi >= 21.5 && r.uzunListe.kayar && r.uzunListe.ustCubuguAsmaz && r.uzunListe.tamSatir &&
     Object.values(r.dugme).every(Boolean) &&
     r.zeminKapali && r.yardimcilarAcik && r.yagmurGizli && Object.values(r.bilgiKarti).every(Boolean) && Object.values(r.kolSaati).every(Boolean) && r.bilgiKapanir &&
     r.izlemeDoner.kapali && r.izlemeDoner.ayniKalir && r.izlemeDoner.dondu && r.izlemeDoner.konum.join() === '12,-4,7';

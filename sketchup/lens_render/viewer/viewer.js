@@ -971,7 +971,7 @@ const POPS = {
   hava: { presets: WEATHER_PRESETS, key: 'hava', apply: (k) => env.applyWeather(k), level: { acik: 'sunPower', bulutlu: 'cloud', yagmur: 'rain', kar: 'snow', sis: 'fog' },
     icons: true,
     // Kar birikmesi Kar'ın hemen yanında (Özcan 01.12 23:24); Islak ve Rüzgar ayraçtan sonra.
-    extras: { birikme: { label: 'Kar birikmesi', key: 'birikme', after: 'kar' }, nem: { label: 'Islak', key: 'wet' }, ruzgar: { label: 'Rüzgar', key: 'wind' } } },
+    extras: { birikme: { label: 'Kar birikmesi', key: 'birikme', above: 'kar' }, nem: { label: 'Islak', key: 'wet' }, ruzgar: { label: 'Rüzgar', key: 'wind' } } },
 };
 const popShows = [];
 // Konum (şehir, enlem, boylam): Pusula açılınca düğmenin soluna açılır (Özcan 01.12 23:28).
@@ -1007,7 +1007,7 @@ canvas.addEventListener('pointerdown', () => showKonum(false));
       const extras = popDef.extras || {};
       const open = new Set(); // açık ek göstergeler (Nem, Rüzgar)
       const mark = () => {
-        for (const x of pop.children) {
+        for (const x of pop.querySelectorAll('[data-v]')) {
           const k = x.dataset.v; if (!k) continue;
           const on = k in extras ? open.has(k) : k === env.settings[popDef.key];
           x.classList.toggle('on', on);
@@ -1026,7 +1026,8 @@ canvas.addEventListener('pointerdown', () => showKonum(false));
         const w = document.createElement('div'); w.className = 'gw';
         const g = document.createElement('div');
         const R = RANGE[key] || 1;
-        g.className = 'fill gauge v'; g.dataset.min = '0'; g.dataset.max = String(R); g.dataset.step = '0.01';
+        // Dolgu rengi havanın kendi açık tonu (Özcan 02.12 02:57).
+        g.className = `fill gauge v k-${key}`; g.dataset.min = '0'; g.dataset.max = String(R); g.dataset.step = '0.01';
         w.appendChild(g);
         const pct = document.createElement('div'); pct.className = 'pct'; w.appendChild(pct);
         col.appendChild(w);
@@ -1036,23 +1037,32 @@ canvas.addEventListener('pointerdown', () => showKonum(false));
         for (const t of [25, 50, 75]) { const m = document.createElement('i'); m.className = 'tick'; m.style.bottom = `${t}%`; m.textContent = t * R; g.appendChild(m); }
         const an = document.createElement('div'); an.className = `an ${ANIM[key]}`; g.appendChild(an);
         const parts = [];
-        for (let i = 0; i < 14; i++) { // şiddet arttıkça daha çoğu görünür
+        // Şiddet arttıkça daha çoğu görünür; yağmurda damla sayısı belirgin artar (Özcan 02.12 03:17).
+        const N = { rain: 40, snow: 24, birikme: 24, wet: 18 }[key] || 14;
+        for (let i = 0; i < N; i++) {
           const e = document.createElement('i'), r = (n) => ((Math.sin((i + 1) * n) + 1) / 2);
-          const dur = { sunPower: 14, birikme: 4.5 + r(2.3) * 2.5, cloud: 9 + r(2.3) * 6, rain: 0.55 + r(2.3) * 0.35, snow: 3.2 + r(2.3) * 2.2, fog: 3.5 + r(2.3) * 2.5, wet: 2.4 + r(2.3) * 1.6, wind: 1.1 + r(2.3) * 0.8 }[key];
+          const dur = { sunPower: 14, birikme: 4.5 + r(2.3) * 2.5, cloud: 9 + r(2.3) * 6, rain: 0.55 + r(2.3) * 0.35, snow: 3.2 + r(2.3) * 2.2, fog: 3.5 + r(2.3) * 2.5, wet: 4 + r(2.3) * 3, wind: 1.1 + r(2.3) * 0.8 }[key];
           // Düşenler üstten, akanlar soldan başlar; yer ve süreleri sabit karışık.
           const fall = key === 'rain' || key === 'snow' || key === 'birikme', flow = key === 'cloud' || key === 'wind';
           e.style.left = flow ? '0' : `${Math.round(r(12.9) * 82)}%`;
           e.style.top = fall ? '0' : `${Math.round((key === 'fog' ? (i % 4) * 0.25 + 0.06 : key === 'cloud' ? (i % 4) * 0.24 + 0.06 : r(7.3)) * 90)}%`;
           e.style.animationDuration = `${dur.toFixed(2)}s`; e.style.animationDelay = `${(-r(3.1) * dur).toFixed(2)}s`;
-          if (key === 'snow' || key === 'birikme') e.style.setProperty('--s', `${(2.5 + r(5.7) * 3).toFixed(1)}px`);
+          if (key === 'snow' || key === 'birikme') {
+            // Her üç taneden biri gerçek altı kollu kar kristali, dönerek düşer (Özcan 02.12 03:11).
+            if (i % 3 === 1) e.classList.add('tane');
+            e.style.setProperty('--s', `${(i % 3 === 1 ? 7 + r(5.7) * 4 : 2.5 + r(5.7) * 3).toFixed(1)}px`);
+          }
+          if (key === 'wet') { if (i % 2 === 0) e.classList.add('damla'); e.style.setProperty('--s', `${(4.5 + r(5.7) * 5).toFixed(1)}px`); }
+          if (key === 'cloud') { const cw = Math.round(28 + r(4.1) * 16); e.style.width = `${cw}px`; e.style.height = `${Math.round(cw * 0.56)}px`; }
           if (key === 'wind') e.style.width = `${Math.round(12 + r(4.1) * 14)}px`;
           an.appendChild(e); parts.push(e);
         }
         fills[k] = { render() {
           f.render();
           const v = env.settings[key] || 0;
+          g.style.setProperty('--k', String(Math.min(1, v / R))); // arttıkça renk yoğunlaşır (Özcan 02.12 03:15)
           pct.textContent = `%${Math.round(v * 100)}`;
-          const n = key === 'sunPower' ? 1 : key === 'cloud' || key === 'fog' ? 4 : Math.ceil(v * 14);
+          const n = key === 'sunPower' ? 1 : key === 'cloud' || key === 'fog' ? 4 : Math.ceil(v * N);
           parts.forEach((e, i) => { e.style.display = i < n ? '' : 'none'; });
           an.style.opacity = key === 'sunPower' ? String(0.3 + Math.min(1, v / R) * 0.7) : key === 'cloud' || key === 'fog' ? String(0.25 + v * 0.75) : '1';
           if (key === 'sunPower') parts[0].style.setProperty('--g', String(0.6 + Math.min(1, v / R) * 0.8));
@@ -1074,8 +1084,9 @@ canvas.addEventListener('pointerdown', () => showKonum(false));
         x.addEventListener('click', () => { if (open.has(k)) open.delete(k); else open.add(k); mark(); });
         const col = document.createElement('div'); col.className = 'pi'; col.dataset.v = k; col.appendChild(x);
         gauge(col, k, v.key, v.label, () => env.settings.hava, () => WEATHER_PRESETS[env.settings.hava]?.[v.key] ?? 0);
-        const ref = v.after && pop.querySelector(`.pi[data-v="${v.after}"]`);
-        if (ref) ref.after(col); else pop.appendChild(col);
+        // Kar birikmesi Kar düğmesinin üstünde, çubuğun dışında küçük düğme (Özcan 02.12 02:52 "birikme butonu burda olsun").
+        const ref = v.above && pop.querySelector(`.pi[data-v="${v.above}"]`);
+        if (ref) { col.classList.add('ust'); ref.appendChild(col); } else pop.appendChild(col);
       }
       const show = (on) => {
         if (on) for (const f of popShows) if (f !== show) f(false);
