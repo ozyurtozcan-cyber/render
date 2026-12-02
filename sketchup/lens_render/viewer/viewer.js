@@ -644,6 +644,8 @@ var nextLiveAnim;
     $('b-live').dataset.v = v;
     try { localStorage.setItem(LIVE_KEY, v); } catch (e) { /* yok say */ }
   };
+  // Pencere Live açık başlar (düğme baştan açık): her açılışta da sıradaki hareket (Testçi 02.12: hep "isik" kalıyordu).
+  if ($('b-live').classList.contains('is-on')) nextLiveAnim();
 }
 
 // Ayarlar > Görüntü kalitesi > Renkler: SketchUp gibi (Neutral) ya da Sinematik (ACES).
