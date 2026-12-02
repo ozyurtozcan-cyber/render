@@ -263,7 +263,7 @@ const { chromium } = require('playwright');
   r.temaHatirlandi = await page.evaluate(() => document.documentElement.dataset.t);
   await page.evaluate(() => { localStorage.removeItem('lens.tema'); });
   const p = r.paneller;
-  const ok = errs.length === 0 && r.cubuk[1] === 14 && r.acikBaslangic.length === 0 && r.ikonlar.every((i) => i.yazi === '' && i.ipucu) &&
+  const ok = errs.length === 0 && r.cubuk[1] === 16 && r.acikBaslangic.length === 0 && r.ikonlar.every((i) => i.yazi === '' && i.ipucu) &&
     r.ortamYok && r.ipucuGorunur === '"Malzeme (yakında)"' && r.temaVarsayilan === 'koyu' && r.temaAcik.t === 'acik' && /251, 249, 246/.test(r.temaAcik.bg) && r.temaHatirlandi === 'acik' &&
     Object.entries(p).every(([m, v]) => v.sagAlt && v.acik.length === 1 && v.acik[0] === `mod-${m}`) && r.ikinciBasinKapanir && Object.values(r.sagKenar).every(Boolean) &&
     Object.values(r.solAlt).every(Boolean) && r.sahnePaneliYok && r.duzlem &&

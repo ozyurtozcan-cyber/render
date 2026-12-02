@@ -1126,7 +1126,7 @@ function showKonum(on, b) {
   if (on) for (const f of popShows) f(false);
   konumPop.classList.toggle('hidden', !on);
   konumCompass?.(on);
-  if (on && b) { const q = b.getBoundingClientRect(); konumPop.style.right = `${innerWidth - q.left + 8}px`; konumPop.style.top = `${q.top + q.height / 2}px`; }
+  if (on && b) { const q = b.getBoundingClientRect(); konumPop.style.right = `${innerWidth - q.left + 12}px`; konumPop.style.top = `${q.top + q.height / 2}px`; }
   railRefresh();
 }
 popShows.push((on) => { if (!on) showKonum(false); });
@@ -1320,7 +1320,7 @@ popShows.push((on) => { if (!on) showKonum(false); });
         mark(); tip.style.display = 'none';
         // Seçenek satırı düğmeyle aynı hizada; gösterge altına uzar.
         const q = b.getBoundingClientRect(), row = pop.querySelector('button').getBoundingClientRect(), p0 = pop.getBoundingClientRect();
-        pop.style.right = `${innerWidth - q.left + 8}px`;
+        pop.style.right = `${innerWidth - q.left + 12}px`;
         pop.style.top = `${q.top + q.height / 2 - (row.top - p0.top) - row.height / 2}px`;
       };
       popShows.push(show);
@@ -1377,7 +1377,7 @@ popShows.push((on) => { if (!on) showKonum(false); });
         if (!on) return;
         tip.style.display = 'none';
         const q = b.getBoundingClientRect(), p0 = pop.getBoundingClientRect();
-        pop.style.right = `${innerWidth - q.left + 8}px`; pop.style.top = `${q.top + q.height / 2 - p0.height / 2}px`;
+        pop.style.right = `${innerWidth - q.left + 12}px`; pop.style.top = `${q.top + q.height / 2 - p0.height / 2}px`;
       };
       popShows.push(show);
       b.addEventListener('click', () => show(pop.classList.contains('hidden')));
@@ -1440,7 +1440,7 @@ popShows.push((on) => { if (!on) showKonum(false); });
         if (!on) { listeyiKapat(); return; }
         tip.style.display = 'none';
         const q = b.getBoundingClientRect();
-        pop.style.right = `${innerWidth - q.left + 8}px`; pop.style.top = `${q.top + q.height / 2}px`;
+        pop.style.right = `${innerWidth - q.left + 12}px`; pop.style.top = `${q.top + q.height / 2}px`;
       };
       popShows.push(show);
       b.addEventListener('click', () => show(pop.classList.contains('hidden')));

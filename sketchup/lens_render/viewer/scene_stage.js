@@ -99,7 +99,7 @@ export function initSceneStage(root, { scenes, getThumb, requestThumbs, reserve 
 
   // Ad listesi (Özcan, 0.4.16): tam ekranda 20 satır; pencere küçüldükçe satır sayısı orantılı azalır.
   // Liste yüksekliği tam satır sayısı (+ etkin kart), fazlası tekerlekle satır satır kayar.
-  const MAX_ROWS = 20, ROW_H = 28, ROW_MIN = 22, EDGE = 8; // EDGE: üst+alt 4px kenarlık
+  const MAX_ROWS = 20, ROW_H = 44, ROW_MIN = 44, EDGE = 8; // satır 44 (Özcan 02.12 kademe düzeni) // EDGE: üst+alt 4px kenarlık
   function fit() {
     // Üst çubuk sütunun üstüne binmiyorsa (geniş pencere) yukarıda az boşluk yeter.
     const bar = document.getElementById('bar')?.getBoundingClientRect();
