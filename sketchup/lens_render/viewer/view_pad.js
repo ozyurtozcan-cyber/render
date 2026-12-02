@@ -48,15 +48,15 @@ export function initViewPad(root, { setView, onAdd, onLayout, onClose, headHost 
 
   root.innerHTML = '<div class="vp-head"><button class="vp-add" type="button" aria-label="Lens sahnesi ekle">'
     + '<svg viewBox="0 0 24 24" class="vp-i"><path d="M6 12h12M12 6v12" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button>'
-    + '<span class="vp-t"><img class="vp-logo" src="lens.svg" alt="">Sahne</span>'
+    + '<span class="vp-t"><img class="vp-logo" src="lens.svg" alt="Lens"></span>'
     + '<button class="vp-x" type="button" aria-label="Kapat">'
     + '<svg viewBox="0 0 24 24" class="vp-i"><path d="M7 7l10 10M17 7L7 17" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg></button></div>'
     + `<div class="vp-grid">${PAD.map((p) => `<button type="button" class="vp-b" data-id="${p.id}" aria-label="${esc(p.tip)}">${p.icon}</button>`).join('')}</div>`;
 
   if (!IZGARA) root.querySelector('.vp-grid').style.display = 'none';
-  // Özcan 02.12: +, Lens logosu, Sahne, × satırı sahne kutusunun üstünde (görünüm düğmelerinin altında, sahnelerin üstünde).
+  // Özcan 02.12: +, Lens logosu, × satırı sahne kutusunun en altında ("sahne yazısını sil ... en alta al").
   const head = root.querySelector('.vp-head');
-  if (headHost) headHost.prepend(head);
+  if (headHost) { const l = headHost.querySelector('.stage-list'); if (l) l.after(head); else headHost.append(head); }
 
   function apply() {
     root.classList.toggle('hidden', state === 'kapali');

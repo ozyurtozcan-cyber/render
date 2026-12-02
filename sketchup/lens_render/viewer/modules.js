@@ -20,7 +20,8 @@ export function initScenes({ send, isFollowing, setFollow, currentView, flash })
   const listeners = [];
   const changed = () => { render(); listeners.forEach((cb) => cb()); };
   // Lens sahneleri varsa üstte (Özcan 02.12 "bunlar üstte"), SketchUp sahneleri altta.
-  const all = () => [...lens.map((s) => ({ ...s, kind: 'lens' })), ...su.map((s) => ({ ...s, kind: 'su' }))];
+  // SketchUp sahneleri üstte, Lens sahneleri altta (Özcan 02.12 "lenste açılanlar en alta açılsın").
+  const all = () => [...su.map((s) => ({ ...s, kind: 'su' })), ...lens.map((s) => ({ ...s, kind: 'lens' }))];
   const selected = () => lensSel ?? suSel;
 
   function render() {

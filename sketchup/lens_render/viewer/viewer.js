@@ -1692,11 +1692,15 @@ function adaptResolution(fps) {
   renderer.setSize(viewport.w, viewport.h, false);
 }
 
-// FPS'in yanında o anki çözünürlük hep görünür (ör. "95 fps · %100").
+// FPS ve o anki çözünürlük alt ortada yan yana, ayrı düğmeler (ör. "95 fps" | "%100").
 let lastFps = null;
 function showFps() {
   const pct = Math.round((pixelRatio / BASE_PIXEL_RATIO) * 100);
-  $('s-fps').innerHTML = `<span class="n">${lastFps == null ? '-' : Math.round(lastFps)}</span> fps · %${pct}`;
+  $('s-fps').innerHTML = `<span class="n">${lastFps == null ? '-' : Math.round(lastFps)}</span> fps`;
+  $('s-res').querySelector('.v').textContent = `%${pct}`;
+  $('s-res').querySelector('.kd').dataset.k = String(pct >= 150 ? 4 : pct >= 100 ? 3 : pct >= 75 ? 2 : 1);
+  // FPS çubuğu 120 fps'te dolar; renk açık yeşilden koyu yeşile.
+  $('status').style.setProperty('--f', String(lastFps == null ? 0 : Math.min(1, lastFps / 120)));
 }
 
 // Ayarlar > Görüntü kalitesi: çözünürlük kaydırıcısı ve otomatik düşürme.
@@ -1721,11 +1725,13 @@ function setResolution(pct, auto) {
   a.addEventListener('change', () => setResolution(Number(r.value), a.checked));
 }
 showFps();
-// FPS ve çözünürlük alt ortada (Özcan 02.12 "fps ve çözünürlüğü alt ortada ayarlarız"): FPS yazısına tıklayınca
-// üstünde çözünürlük göstergesi (%50-200) ve "FPS düşünce otomatik azalt" düğmesi açılır.
+// FPS ve çözünürlük alt ortada, ayrı (Özcan 02.12 "ayırıp tıklayınca kendi işleri ile alakalı şeyleri açsınlar"):
+// FPS'e tıklayınca test kartı (bulgular, "FPS düşünce otomatik azalt", Hız testi); çözünürlüğe tıklayınca
+// üstünde çözünürlük göstergesi (%50-200) açılır.
+$('test-card').insertBefore($('c-res-auto').closest('label'), $('perf-run'));
 var cozRender = null;
 {
-  const pop = $('coz-pop'), fpsEl = $('s-fps');
+  const pop = $('coz-pop'), resEl = $('s-res');
   const gw = document.createElement('div'); gw.className = 'gw';
   const g = document.createElement('div'); g.className = 'fill gauge v k-res'; g.dataset.min = '0.5'; g.dataset.max = '2'; g.dataset.step = '0.05';
   const pct = document.createElement('div'); pct.className = 'pct';
@@ -1736,22 +1742,21 @@ var cozRender = null;
     get: () => resPref.pct / 100,
     set: (n) => { const v = Math.round(n * 20) * 5; pct.textContent = `%${v}`; clearTimeout(tm); tm = setTimeout(() => { setResolution(v, resPref.auto); $('c-res').value = v; }, 120); } });
   for (const t of [75, 100, 125, 150]) { const m = document.createElement('i'); m.className = 'tick'; m.style.bottom = `${((t - 50) / 150) * 100}%`; m.textContent = t; g.appendChild(m); }
-  const oto = document.createElement('button'); oto.title = 'FPS düşünce otomatik azalt'; oto.setAttribute('aria-label', 'FPS düşünce otomatik azalt');
-  oto.innerHTML = '<svg class="i"><use href="#i-oto"/></svg>';
-  oto.addEventListener('click', () => { setResolution(resPref.pct, !resPref.auto); $('c-res-auto').checked = resPref.auto; cozRender(); });
-  pop.appendChild(oto);
-  cozRender = () => { f.render(); pct.textContent = `%${resPref.pct}`; g.style.setProperty('--k', String((resPref.pct - 50) / 150)); oto.classList.toggle('on', !!resPref.auto); };
+  cozRender = () => { f.render(); pct.textContent = `%${resPref.pct}`; g.style.setProperty('--k', String((resPref.pct - 50) / 150)); $('c-res-auto').checked = !!resPref.auto; };
   const show = (on) => {
-    if (on) for (const fn of popShows) if (fn !== show) fn(false);
+    if (on) { for (const fn of popShows) if (fn !== show) fn(false); showTest(false); }
     pop.classList.toggle('hidden', !on);
+    resEl.setAttribute('aria-pressed', String(on));
     if (!on) return;
     cozRender();
-    const q = fpsEl.getBoundingClientRect(), p0 = pop.getBoundingClientRect();
+    const q = resEl.getBoundingClientRect(), p0 = pop.getBoundingClientRect();
     pop.style.left = `${q.left + q.width / 2}px`; pop.style.top = `${q.top - p0.height - 10}px`;
   };
   popShows.push(show);
-  fpsEl.title = 'Çözünürlük'; fpsEl.setAttribute('role', 'button');
-  fpsEl.addEventListener('click', (e) => { e.stopPropagation(); show(pop.classList.contains('hidden')); });
+  resEl.title = 'Çözünürlük';
+  resEl.addEventListener('click', (e) => { e.stopPropagation(); show(pop.classList.contains('hidden')); });
+  resEl.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); resEl.click(); } });
+  $('status').addEventListener('click', () => show(false));
   canvas.addEventListener('pointerdown', () => show(false));
 }
 

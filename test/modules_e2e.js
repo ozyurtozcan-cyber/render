@@ -40,15 +40,19 @@ const { chromium } = require('playwright');
   });
   await page.click('button[data-mod="ortam"]');
   r.ikinciBasinKapanir = (await visible()).length === 0;
-  // Görüntü: Hızlı/Dengeli/Keskin + Renkler; çözünürlük alt ortada FPS'e tıklayınca (Özcan 02.12).
+  // Görüntü: Hızlı/Dengeli/Keskin + Renkler; çözünürlük alt ortada kendi düğmesinde (Özcan 02.12).
   await page.click('#rail .rb.goruntu');
   r.goruntu = await page.evaluate(() => [...document.querySelectorAll('#goruntu-pop button')].map((b) => b.getAttribute('aria-label')).join() === 'Hızlı,Dengeli,Keskin,Renkler: SketchUp gibi,Renkler: Sinematik');
   await page.click('#goruntu-pop .pi[data-v="hizli"] > button');
-  r.goruntu = r.goruntu && await page.evaluate(() => /%75/.test(document.getElementById('s-fps').textContent));
+  r.goruntu = r.goruntu && await page.evaluate(() => /%75/.test(document.getElementById('s-res').textContent));
   await page.click('#goruntu-pop .pi[data-v="dengeli"] > button');
   await page.click('#rail .rb.goruntu');
-  await page.click('#s-fps');
+  // FPS ve çözünürlük ayrı (Özcan 02.12): çözünürlük → gösterge; FPS → test kartı (otomatik azalt + Hız testi).
+  await page.click('#s-res');
   r.goruntu = r.goruntu && await page.evaluate(() => !document.getElementById('coz-pop').classList.contains('hidden') && document.getElementById('test-card').classList.contains('hidden'));
+  await page.click('#s-res');
+  await page.click('#s-fps');
+  r.fpsKarti = await page.evaluate(() => { const t = document.getElementById('test-card'); return !t.classList.contains('hidden') && !!t.querySelector('#c-res-auto') && !!t.querySelector('#perf-run') && document.getElementById('coz-pop').classList.contains('hidden'); });
   await page.click('#s-fps');
   // Fare: üç fare ikonu; tıklayınca Döndür → Kaydır → Yok, sağ tık varsayılan (Özcan 02.12).
   await page.click('#rail .rb.fare');
@@ -66,13 +70,13 @@ const { chromium } = require('playwright');
     const d = document.getElementById('dock').getBoundingClientRect();
     return { cubuktaYok: !document.querySelector('#bar [data-mod="sahne"]'), solAltta: d.left < 40 && d.bottom > window.innerHeight - 30,
       sira: y('#vpad') < y('#stage .stage-list'), sahneEkleYok: !document.querySelector('.sadd'),
-      baslikSahne: document.querySelector('#stage .vp-t').textContent === 'Sahne',
+      baslikYok: document.querySelector('#stage .vp-t').textContent.trim() === '',
       acikkenDugmeYok: getComputedStyle(document.getElementById('b-sahne')).display === 'none', ucgenYok: !document.querySelector('#b-sahne .chev'),
       gorunumDugmeleriVar: getComputedStyle(document.querySelector('#vpad .vp-grid')).display !== 'none',
       raydaGorunumYok: ![...document.querySelectorAll('#rail button')].some((b) => b.getAttribute('aria-label') === 'Görünüm paneli'),
       yesilArti: getComputedStyle(document.querySelector('#stage .vp-add')).color === 'rgb(46, 204, 113)',
       kirmiziCarpi: getComputedStyle(document.querySelector('#stage .vp-x')).color === 'rgb(255, 74, 61)',
-      artiIzgaraAltinda: y('#stage .vp-head') > y('#vpad .vp-grid') && y('#stage .vp-head') < y('#stage .stage-list') };
+      artiEnAltta: y('#stage .vp-head') > y('#vpad .vp-grid') && y('#stage .vp-head') > y('#stage .stage-list') };
   });
   await page.evaluate(() => window.lens.openModule('sahne'));
   r.sahnePaneliYok = (await visible()).length === 0;
@@ -84,7 +88,7 @@ const { chromium } = require('playwright');
   await page.waitForFunction((n) => window.lens.scenes.lensList.length === n + 2, n0, { timeout: 5000 });
   await page.waitForTimeout(300);
   r.sahneler = await page.evaluate((n) => ({ list: window.lens.scenes.lensList.slice(n).map((s) => s.name), secili: window.lens.scenes.selected,
-    lensUstte: window.lens.scenes.list[0].kind === 'lens', logo: !!document.querySelector('#stage .vp-head .vp-logo') }), n0);
+    lensAltta: window.lens.scenes.list[window.lens.scenes.list.length - 1].kind === 'lens' && window.lens.scenes.list[window.lens.scenes.list.length - 1].name === window.lens.scenes.selected, logo: !!document.querySelector('#stage .vp-head .vp-logo') }), n0);
   await page.waitForFunction(() => window.lens.scenes.list.filter((s) => s.cam).every((s) => window.lens.thumbs.has(s.name)), null, { timeout: 15000 });
   // Tek liste SketchUp sırasıyla (Özcan 01.12): etkin sahne kendi satırında resimli kart, sağda sıra numaraları.
   r.kart = await page.evaluate(() => {
@@ -242,7 +246,7 @@ const { chromium } = require('playwright');
   await page.evaluate(() => document.getElementById('status').click()); // FPS yazısı çözünürlüğü açar, hap kendisi test kartını
   r.testKapanir = await page.evaluate(() => document.getElementById('test-card').classList.contains('hidden'));
   await page.click('#b-info');
-  r.bilgiKapanir = await page.evaluate(() => document.getElementById('info-card').classList.contains('hidden')) && r.bilgiDugmesi && r.bilgiSagda && Object.values(r.hava).every(Boolean) && r.konum && r.pusulaIci && r.fare && r.goruntu && Object.values(r.testKarti).every(Boolean) && r.testKapanir;
+  r.bilgiKapanir = await page.evaluate(() => document.getElementById('info-card').classList.contains('hidden')) && r.bilgiDugmesi && r.bilgiSagda && Object.values(r.hava).every(Boolean) && r.konum && r.pusulaIci && r.fare && r.goruntu && r.fpsKarti && Object.values(r.testKarti).every(Boolean) && r.testKapanir;
   await page.click('#b-tema');
   r.temaAcik = await page.evaluate(() => ({ t: document.documentElement.dataset.t, bg: getComputedStyle(document.getElementById('bar')).backgroundColor }));
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}_acik.png` });
@@ -255,7 +259,7 @@ const { chromium } = require('playwright');
     r.ipucuGorunur === '"Ortam"' && r.temaVarsayilan === 'koyu' && r.temaAcik.t === 'acik' && /251, 249, 246/.test(r.temaAcik.bg) && r.temaHatirlandi === 'acik' &&
     Object.entries(p).every(([m, v]) => v.sagAlt && v.acik.length === 1 && v.acik[0] === `mod-${m}`) && r.ikinciBasinKapanir && Object.values(r.sagKenar).every(Boolean) &&
     Object.values(r.solAlt).every(Boolean) && r.sahnePaneliYok && r.duzlem &&
-    r.sahneler.list[0] === NAME && /^Lens sahne \d+$/.test(r.sahneler.list[1]) && r.sahneler.secili === r.sahneler.list[1] && r.sahneler.lensUstte && r.sahneler.logo &&
+    r.sahneler.list[0] === NAME && /^Lens sahne \d+$/.test(r.sahneler.list[1]) && r.sahneler.secili === r.sahneler.list[1] && r.sahneler.lensAltta && r.sahneler.logo &&
     Object.values(r.kart).every(Boolean) && Object.values(r.uzerinde).every(Boolean) && r.seritSecim && r.ayrilinca &&
     r.uzunListe.satirYuksekligi >= 21.5 && r.uzunListe.kayar && r.uzunListe.ustCubuguAsmaz && r.uzunListe.tamSatir &&
     Object.values(r.dugme).every(Boolean) &&
