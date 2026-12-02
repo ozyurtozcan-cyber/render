@@ -611,4 +611,37 @@ class SyncTest < Minitest::Test
     assert_equal "l#{park.entityID}", l['tag']
     assert_in_delta 1.0, l['pos'][3], 1e-4, 'uçlar metre'
   end
+
+  # Çizgiler açılınca (Özcan 02.12 "ok") yüz kenarları da gider; yumuşak/pürüzsüz ve gizli
+  # kenarlar gitmez. Tanım başına bir kez, kapatınca yine yalnız serbest kenarlar.
+  def test_cizgi_on_sends_face_edges_once_per_definition
+    box = @model.definitions.add('Kutu')
+    box.entities.add_line([0, 0, 0], [M, 0, 0]).faces = [:yuz]
+    box.entities.add_line([M, 0, 0], [M, M, 0]).faces = [:yuz]
+    soft = box.entities.add_line([0, 0, 0], [M, M, 0])
+    soft.faces = [:yuz]
+    soft.soft = true
+    soft.smooth = true
+    3.times { |i| @model.entities.add_instance(box, Geom::Transformation.translation(i * 3 * M, 0, 0)) }
+    10.times { @sync.tick }
+    d = defs_in(@server.take).find { |m| m['id'] == "d#{box.entityID}" }
+    assert_nil d && d['lines'], 'kapalıyken yüz kenarı gitmez'
+    @server.receive(@server.websocket_clients.first, t: 'cizgi', on: true)
+    30.times { @sync.tick }
+    msgs = @server.take
+    assert(msgs.find { |m| m['t'] == 'hello' }['cizgi'])
+    boxes = defs_in(msgs).select { |m| m['id'] == "d#{box.entityID}" }
+    assert_equal 1, boxes.size, 'üç örnek, tek tanım gönderimi'
+    assert_equal 4, boxes.first['lines'].sum { |l| l['vc'] }, 'iki görünür kenar; yumuşak kenar yok'
+    ready = msgs.find { |m| m['t'] == 'ready' }
+    assert ready['cizgi']
+    assert_operator ready['edges'], :>=, 2
+    assert_equal true, Sketchup.read_default('LensRender', 'cizgi')
+    @server.receive(@server.websocket_clients.first, t: 'cizgi', on: false)
+    30.times { @sync.tick }
+    d = defs_in(@server.take).find { |m| m['id'] == "d#{box.entityID}" }
+    assert_nil d['lines'], 'kapatınca yine yalnız serbest kenarlar'
+  ensure
+    Sketchup.defaults.clear
+  end
 end

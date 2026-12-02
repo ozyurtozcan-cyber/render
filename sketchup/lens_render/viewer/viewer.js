@@ -163,6 +163,14 @@ function setFaceColors(msg) {
 }
 
 let modelName = '-';
+let cizgiSunucu = null; // SketchUp tarafında tüm kenarlar açık mı (hello/ready'den)
+let gorunumuKoru = false; // çizgi değişimiyle gelen yeniden yüklemede kamerayı oynatma
+let sonYukleme = null; // son 'ready' bilgisi (hız testine yazılır)
+function cizgiIste(on) {
+  if (cizgiSunucu === null || cizgiSunucu === on) return;
+  gorunumuKoru = true;
+  send({ t: 'cizgi', on });
+}
 let totalExpected = 0;
 let follow = true;
 let boundsDirty = false;
@@ -995,7 +1003,9 @@ function updateDepthTone() {
   // Bakılan uzaklığın %30'u kadar geride tam ton (8 m'de ~2,4 m), 0.4.54'teki gibi.
   surfaceUniforms.uLensDToneLen.value = Math.max(z * 0.3, 0.3);
 }
-groups.register('yardimci', { label: 'Çizgiler', get: () => lineMaterial.visible, set: (v) => { lineMaterial.visible = v; try { localStorage.setItem('lens.cizgi', v ? '1' : '0'); } catch (e) { /* yok say */ } } });
+// Çizgiler: açılınca SketchUp tüm kenarları (tanım başına bir kez) yeniden gönderir, tek toplu çizgi
+// olarak çizilir; kapalıyken yalnız serbest kenarlar gelir (Özcan 02.12 "ok"). Kamera yerinde kalır.
+groups.register('yardimci', { label: 'Çizgiler', get: () => lineMaterial.visible, set: (v) => { lineMaterial.visible = v; try { localStorage.setItem('lens.cizgi', v ? '1' : '0'); } catch (e) { /* yok say */ } cizgiIste(v); } });
 groups.register('yardimci', { label: 'Eksenler', get: () => axes.visible, set: (v) => { axes.visible = v; try { localStorage.setItem('lens.eksen', v ? '1' : '0'); } catch (e) { /* yok say */ } } });
 
 // Hazır görünümler (sol alttaki görünüm paneli): Üst (plan), Ön, Sağ, Arka, Sol,
@@ -1460,6 +1470,7 @@ function handle(msg) {
   switch (msg.t) {
     case 'hello':
       modelName = msg.model || '-';
+      if (typeof msg.cizgi === 'boolean') { cizgiSunucu = msg.cizgi; cizgiIste(lineMaterial.visible); }
       break;
     case 'reset':
       resetScene();
@@ -1540,8 +1551,10 @@ function handle(msg) {
       setTimeout(() => { $('progress').firstElementChild.style.width = '0'; }, 800);
       updateBounds();
       requestThumbs(true); // model yüklendi: sahne küçük resimlerini yeniden çiz
-      if (!follow) fitView();
-      flash(`Sahne yüklendi: ${fmt(msg.defs)} tanım, ${fmt(msg.tris)} üçgen, ${fmt(msg.ms)} ms`);
+      if (!follow && !gorunumuKoru) fitView();
+      gorunumuKoru = false;
+      sonYukleme = { tanim: msg.defs, ucgen: msg.tris, kenar: msg.edges ?? null, tumKenarlar: msg.cizgi ?? null, ms: msg.ms };
+      flash(`Sahne yüklendi: ${fmt(msg.defs)} tanım, ${fmt(msg.tris)} üçgen${msg.edges ? `, ${fmt(msg.edges)} çizgi` : ''}, ${fmt(msg.ms)} ms`);
       break;
     default:
       break;
@@ -1942,6 +1955,7 @@ const perf = {
       takilmalar: { sayi: hitch.count, sureSn: Math.round((performance.now() - hitch.since) / 1000), son: hitch.list.slice() },
       pencereGorunur: document.visibilityState, yenidenBaslama: this.restarts || 0,
       tarayici: navigator.userAgent, asamalar: this.res,
+      cizgiler: lineMaterial.visible, cizgiNokta: batch.stats.cizgiNokta ?? null, yukleme: sonYukleme,
     };
     $('perf-out').innerHTML = this.res.map((r) => `<div class="row">${r.ad} <b>${r.fps} fps · ${r.cizim.toLocaleString('tr-TR')} çizim</b></div>`).join('')
       + `<div class="row">Çizim çağrısı / üçgen <b>${info.calls} / ${info.triangles.toLocaleString('tr-TR')}</b></div>`

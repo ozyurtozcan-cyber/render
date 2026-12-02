@@ -239,8 +239,9 @@ export function createBatcher({ scene, world }) {
     }
   }
 
-  // Serbest kenarlar: hepsi dünya konumunda tek LineSegments (tek çizim).
-  function addLines(list) {
+  // Kenarlar: hepsi dünya konumunda tek LineSegments (tek çizim). Çizgiler açıkken tüm kenarlar
+  // gelir (yüz binlerce); kopyalama parça parça yapılır, kare takılmasın.
+  function* addLines(list) {
     let vc = 0;
     const box = new THREE.Box3();
     for (const l of list) {
@@ -249,13 +250,18 @@ export function createBatcher({ scene, world }) {
       if (!g.boundingBox) g.computeBoundingBox();
       box.union(_box.copy(g.boundingBox).applyMatrix4(l.matrixWorld));
     }
+    stats.cizgiNokta = vc;
     const center = box.getCenter(new THREE.Vector3());
     const P = new Float32Array(vc * 3);
     let v0 = 0;
+    let since = 0;
     for (const l of list) {
+      const c = l.geometry.attributes.position.count;
       writeVerts(l, P, null, v0, center, null);
       bs.set(l, { line: true });
-      v0 += l.geometry.attributes.position.count;
+      v0 += c;
+      since += c;
+      if (since > 200000) { since = 0; yield; }
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(P, 3));
@@ -287,7 +293,8 @@ export function createBatcher({ scene, world }) {
       if (mode === 'birlesik' && !mat.transparent) yield* addMerged(mat, list);
       else { addBatched(mat, list); yield; }
     }
-    if (lines.length) addLines(lines);
+    stats.cizgiNokta = 0;
+    if (lines.length) yield* addLines(lines);
   }
 
   function disposeGroup(g) {

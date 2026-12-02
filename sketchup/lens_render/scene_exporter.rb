@@ -392,12 +392,16 @@ module LensRender
     class DefJob
       PART_TRIS = 60_000
 
-      attr_reader :id, :frames, :child_defs, :tris
+      attr_reader :id, :frames, :child_defs, :tris, :edges
 
       # xf_cache: { inst_id => [matris, imza, örnek] }
       # context: EditContext (kullanıcı bir grubun içindeyse koordinat düzeltmesi)
-      def initialize(model, id, entities, xf_cache, context = nil)
+      # all_edges: Çizgiler açıkken yüz kenarları da gelir (yumuşak/pürüzsüz olanlar hariç,
+      # SketchUp da onları çizmez). Kapalıyken yalnız serbest kenarlar (DWG sembolleri).
+      def initialize(model, id, entities, xf_cache, context = nil, all_edges: false)
         @model = model
+        @all_edges = all_edges
+        @edges = 0
         @id = id
         @entities = entities
         @items = entities.to_a
@@ -454,10 +458,15 @@ module LensRender
           @buf_tris += n
           @tris += n
         elsif e.is_a?(Sketchup::Edge)
-          # Yalnız yüzü olmayan (serbest) kenarlar: DWG'den gelen çizim sembolleri
-          # (Hürriyet bodrum araba sembolleri). Yüz kenarları çizilmez.
-          return if SceneExporter.hidden?(e) || !e.faces.empty?
+          # Serbest kenarlar (DWG çizim sembolleri, Hürriyet bodrum arabaları) her zaman;
+          # yüz kenarları yalnız Çizgiler açıkken. Tanım başına bir kez gelir, örnekler paylaşır.
+          return if SceneExporter.hidden?(e)
+          unless e.faces.empty?
+            return unless @all_edges
+            return if e.soft? || e.smooth?
+          end
           add_edge(e, inv)
+          @edges += 1
           @buf_tris += 1
         elsif SceneExporter.instance?(e)
           defn = e.definition

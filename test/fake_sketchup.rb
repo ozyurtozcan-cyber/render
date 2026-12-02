@@ -6,6 +6,19 @@
 module Sketchup
   class << self
     attr_accessor :fake_model
+
+    def defaults
+      @defaults ||= {}
+    end
+
+    def read_default(section, key, default = nil)
+      defaults.fetch([section, key], default)
+    end
+
+    def write_default(section, key, value)
+      defaults[[section, key]] = value
+      true
+    end
   end
 
   class EntitiesObserver; end
@@ -175,7 +188,15 @@ module Sketchup
 
   # Kenar: iki uç; faces boşsa serbest çizgi (DWG sembolleri gibi).
   class Edge < Drawingelement
-    attr_accessor :faces
+    attr_accessor :faces, :soft, :smooth
+
+    def soft?
+      @soft == true
+    end
+
+    def smooth?
+      @smooth == true
+    end
 
     def initialize(a, b)
       super()

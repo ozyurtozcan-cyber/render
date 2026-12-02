@@ -483,13 +483,36 @@ const lensShadowPars = THREE.ShaderChunk.shadowmap_pars_fragment
 const lensInNear = `vec3 lensPc = vDirectionalShadowCoord[ 0 ].xyz / vDirectionalShadowCoord[ 0 ].w;
   bool lensIn = all(greaterThan(lensPc.xy, vec2(0.004))) && all(lessThan(lensPc.xy, vec2(0.996))) && lensPc.z <= 1.0;`;
 const lensShadowArgs = (k) => `directionalShadowMap[ ${k} ], directionalLightShadows[ ${k} ].shadowMapSize, directionalLightShadows[ ${k} ].shadowIntensity, directionalLightShadows[ ${k} ].shadowBias, directionalLightShadows[ ${k} ].shadowRadius, vDirectionalShadowCoord[ ${k} ]`;
+// Uzak harita (doku pikseli ~10 cm) ince parçaları (korkuluk dikmesi, küpeşte) seçemez, dalgalı
+// leke verir (Özcan 02.12 görüntüsü). Uzakta dört kaydırılmış örnekle düz bir tona yayılır; yakın
+// haritanın kenarında iki harita yumuşakça karışır, keskin ek yeri çizgisi kalmaz.
+const LENS_FAR_SPREAD = '1.5';
+const lensFarFn = `
+float lensFarShadow( sampler2D m, vec2 size, float inten, float bias, float rad, vec4 sc ) {
+  vec2 t = ${LENS_FAR_SPREAD} * sc.w / size;
+  return 0.25 * ( getShadow( m, size, inten, bias, rad, sc + vec4( -t.x, -t.y, 0.0, 0.0 ) )
+    + getShadow( m, size, inten, bias, rad, sc + vec4( t.x, -t.y, 0.0, 0.0 ) )
+    + getShadow( m, size, inten, bias, rad, sc + vec4( -t.x, t.y, 0.0, 0.0 ) )
+    + getShadow( m, size, inten, bias, rad, sc + vec4( t.x, t.y, 0.0, 0.0 ) ) );
+}
+float lensNearWeight( vec3 pc ) {
+  float d = min( min( pc.x, 1.0 - pc.x ), min( pc.y, 1.0 - pc.y ) );
+  return smoothstep( 0.004, 0.08, d );
+}
+`;
 const lensCascadeFn = `
 #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 1
+${lensFarFn}
 float lensCascadeShadow() {
   ${lensInNear}
-  if (lensIn) { lensSlopeB = uLensSlopeBias; return getShadow( ${lensShadowArgs(0)} ); }
-  lensSlopeB = uLensSlopeBiasFar;
-  return getShadow( ${lensShadowArgs(1)} );
+  float lensW = lensIn ? lensNearWeight( lensPc ) : 0.0;
+  float lensS = 1.0;
+  if (lensW > 0.0) { lensSlopeB = uLensSlopeBias; lensS = getShadow( ${lensShadowArgs(0)} ); }
+  if (lensW < 1.0) {
+    lensSlopeB = uLensSlopeBiasFar * 2.5; // kaydırılmış örnekler eğik yüzde leke yapmasın
+    lensS = mix( lensFarShadow( ${lensShadowArgs(1)} ), lensS, lensW );
+  }
+  return lensS;
 }
 #endif
 `;
@@ -504,14 +527,21 @@ const lensLightsBegin = THREE.ShaderChunk.lights_fragment_begin.replace(DIR_SHAD
     ${DIR_SHADOW_LINE}
     #endif`);
 // Zemin gölge katmanı (ShadowMaterial) da iki haritayı çarpmasın, aynı seçimi yapsın.
-const lensShadowMask = `float getShadowMask() {
+const lensShadowMask = `
+#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 1
+${lensFarFn}
+#endif
+float getShadowMask() {
   float shadow = 1.0;
   #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
   #if NUM_DIR_LIGHT_SHADOWS > 1
   ${lensInNear}
-  if (!lensIn) shadow = getShadow( ${lensShadowArgs(1)} ); else
-  #endif
+  float lensW = lensIn ? lensNearWeight( lensPc ) : 0.0;
+  if (lensW > 0.0) shadow = getShadow( ${lensShadowArgs(0)} );
+  if (lensW < 1.0) shadow = mix( lensFarShadow( ${lensShadowArgs(1)} ), shadow, lensW );
+  #else
   shadow = getShadow( ${lensShadowArgs(0)} );
+  #endif
   #endif
   return shadow;
 }`;
@@ -640,7 +670,7 @@ export class Environment {
     }));
     this.groundShadow.receiveShadow = true;
     this.groundShadow.material.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <shadowmask_pars_fragment>', lensShadowMask); };
-    this.groundShadow.material.customProgramCacheKey = () => 'lens-zemin-golge-1';
+    this.groundShadow.material.customProgramCacheKey = () => 'lens-zemin-golge-2';
     // Keskin gölgelerin uzak haritası: ışığı yok, yalnız gölge haritası. Güneş ya da model
     // değişince (en çok saniyede bir) yenilenir; her karede çizilen yalnız yakın harita.
     this.sunFar = new THREE.DirectionalLight(0xffffff, 0);

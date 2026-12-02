@@ -48,7 +48,8 @@ module LensRender
       @server.mount('/kutuphane/', LIB_DIR) if @server.respond_to?(:mount)
       @model = nil
       @xf_cache = {}        # inst_id => [matris, imza, örnek]
-      @def_cache = {}       # def_id => { frames:, child_defs:, tris: }
+      @def_cache = {}       # def_id => { frames:, child_defs:, tris:, edges: }
+      @all_edges = (Sketchup.read_default('LensRender', 'cizgi', false) == true) # Çizgiler: tüm kenarlar
       @dirty_defs = {}      # def_id => true (içerik değişti, yeniden gönderilecek)
       @dirty_mats = {}      # mat entityID => Material
       @pending_xf = {}      # inst_id => matris
@@ -323,7 +324,7 @@ module LensRender
     # Yeni bağlanan görüntüleyiciye tüm sahneyi parça parça yollar.
     def start_initial_sync(client)
       return unless @model
-      send_to(client, t: 'hello', protocol: PROTOCOL, model: model_title, units: 'm', up: 'z')
+      send_to(client, t: 'hello', protocol: PROTOCOL, model: model_title, units: 'm', up: 'z', cizgi: @all_edges)
       send_to(client, t: 'reset')
       sun = SceneExporter.sun_message(@model)
       send_to(client, sun) if sun
@@ -342,6 +343,7 @@ module LensRender
       d[:started] = now
       d[:sent_defs] = 0
       d[:sent_tris] = 0
+      d[:sent_edges] = 0
       d[:initial] = true
       d[:need_camera] = true
     end
@@ -360,6 +362,19 @@ module LensRender
     rescue StandardError => e
       log("HDRI kopyalanamadı: #{e.message}")
       send_to(client, { t: 'hdri_file', error: e.message })
+    end
+
+    # Çizgiler aç/kapa (Özcan 02.12 "ok"): açıkken tüm kenarlar tanım başına bir kez gelir,
+    # görüntüleyici hepsini tek toplu çizgi olarak çizer. Değişince tanımlar yeniden hazırlanır.
+    def set_all_edges(client, on)
+      Sketchup.write_default('LensRender', 'cizgi', on)
+      return if on == @all_edges
+      @all_edges = on
+      @def_cache.clear
+      @job_queue.clear
+      @job = nil
+      start_initial_sync(client)
+      log("çizgiler #{on ? 'açık: tüm kenarlar' : 'kapalı: yalnız serbest kenarlar'}")
     end
 
     # Hız testi sonucu eklenti klasörüne yazılır (lens_render/hiz_testi.json).
@@ -383,6 +398,7 @@ module LensRender
       when 'scene_move' then move_scene(msg['name'])
       when 'perf' then save_perf(msg['data'])
       when 'hdri_pick' then UI.start_timer(0, false) { pick_hdri(client) }
+      when 'cizgi' then set_all_edges(client, msg['on'] == true)
       end
     rescue JSON::ParserError
       nil
@@ -908,6 +924,7 @@ module LensRender
             entry[:frames].each { |f| @server.send_binary(c, f) }
             d[:sent_defs] += 1
             d[:sent_tris] += entry[:tris]
+            d[:sent_edges] = (d[:sent_edges] || 0) + (entry[:edges] || 0)
             enqueue_unseen(c, entry[:child_defs])
             break if now > deadline
           end
@@ -920,9 +937,9 @@ module LensRender
       d = client.data
       d[:initial] = false
       ms = ((now - d[:started]) * 1000).round
-      send_to(client, t: 'ready', defs: d[:sent_defs], tris: d[:sent_tris], ms: ms)
-      @stats = { defs: d[:sent_defs], tris: d[:sent_tris], last_ms: ms }
-      log("ilk gönderim bitti: #{d[:sent_defs]} tanım, #{d[:sent_tris]} üçgen, #{ms} ms")
+      send_to(client, t: 'ready', defs: d[:sent_defs], tris: d[:sent_tris], edges: d[:sent_edges] || 0, cizgi: @all_edges, ms: ms)
+      @stats = { defs: d[:sent_defs], tris: d[:sent_tris], edges: d[:sent_edges] || 0, last_ms: ms }
+      log("ilk gönderim bitti: #{d[:sent_defs]} tanım, #{d[:sent_tris]} üçgen, #{d[:sent_edges]} kenar, #{ms} ms")
     end
 
     def enqueue_unseen(client, defs)
@@ -953,13 +970,13 @@ module LensRender
           next if @def_cache.key?(id)
           ents = entities_for(id)
           next if ents.nil?
-          @job = SceneExporter::DefJob.new(@model, id, ents, @xf_cache, @context)
+          @job = SceneExporter::DefJob.new(@model, id, ents, @xf_cache, @context, all_edges: @all_edges)
         end
         job = @job
         finished = job.step(deadline)
         # step sırasında iş iptal edilmiş olabilir (invalidate).
         next unless finished && @job.equal?(job)
-        @def_cache[job.id] = { frames: job.frames, child_defs: job.child_defs, tris: job.tris }
+        @def_cache[job.id] = { frames: job.frames, child_defs: job.child_defs, tris: job.tris, edges: job.edges }
         @job = nil
       end
     end
