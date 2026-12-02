@@ -87,6 +87,18 @@ export function initScenes({ send, isFollowing, setFollow, currentView, flash })
 
   // Eski "Lens sahne N" SketchUp sahnesini Lens'e taşı: eklenti kamerasını yollar, SketchUp'tan siler.
   const move = (name) => { if (su.some((s) => s.name === name && s.old_lens)) send({ t: 'scene_move', name }); };
+  // Lens sahnesini SketchUp'a taşı (Özcan 02.12 "yukarı ok upload gibi"): SketchUp'ta o bakışla sahne açılır,
+  // Lens listesinden çıkar. Elle basılmadıkça Lens sahneleri SketchUp'a geçmez.
+  function up(name) {
+    const i = lens.findIndex((s) => s.name === name);
+    if (i < 0) return;
+    const [s] = lens.splice(i, 1);
+    if (lensSel === name) lensSel = null;
+    send({ t: 'scene_add', name: s.name, cam: s.cam });
+    saveLens();
+    flash(`"${name}" SketchUp'a taşındı.`);
+    changed();
+  }
 
   $('sc-add')?.addEventListener('click', () => add());
   $('sc-name')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') add(); });
@@ -117,7 +129,7 @@ export function initScenes({ send, isFollowing, setFollow, currentView, flash })
       flash(`"${name}" Lens'e taşındı.`);
       changed();
     },
-    go, add, remove, move,
+    go, add, remove, move, up,
     onChange: (cb) => listeners.push(cb),
     get list() { return all(); },
     get lensList() { return lens; },

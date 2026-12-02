@@ -47,13 +47,13 @@ const { chromium } = require('playwright');
     const d = document.getElementById('dock').getBoundingClientRect();
     return { cubuktaYok: !document.querySelector('#bar [data-mod="sahne"]'), solAltta: d.left < 40 && d.bottom > window.innerHeight - 30,
       sira: y('#vpad') < y('#stage .stage-list'), sahneEkleYok: !document.querySelector('.sadd'),
-      baslikSahne: document.querySelector('#vpad .vp-t').textContent === 'Sahne',
+      baslikSahne: document.querySelector('#stage .vp-t').textContent === 'Sahne',
       acikkenDugmeYok: getComputedStyle(document.getElementById('b-sahne')).display === 'none', ucgenYok: !document.querySelector('#b-sahne .chev'),
       gorunumDugmeleriVar: getComputedStyle(document.querySelector('#vpad .vp-grid')).display !== 'none',
       raydaGorunumYok: ![...document.querySelectorAll('#rail button')].some((b) => b.getAttribute('aria-label') === 'Görünüm paneli'),
-      yesilArti: getComputedStyle(document.querySelector('#vpad .vp-add')).backgroundColor === 'rgb(46, 204, 113)',
-      kirmiziCarpi: getComputedStyle(document.querySelector('#vpad .vp-x')).backgroundColor === 'rgb(229, 72, 58)',
-      artiIzgaraAltinda: y('#vpad .vp-head') > y('#vpad .vp-grid') };
+      yesilArti: getComputedStyle(document.querySelector('#stage .vp-add')).color === 'rgb(46, 204, 113)',
+      kirmiziCarpi: getComputedStyle(document.querySelector('#stage .vp-x')).color === 'rgb(255, 74, 61)',
+      artiIzgaraAltinda: y('#stage .vp-head') > y('#vpad .vp-grid') && y('#stage .vp-head') < y('#stage .stage-list') };
   });
   await page.evaluate(() => window.lens.openModule('sahne'));
   r.sahnePaneliYok = (await visible()).length === 0;
@@ -61,11 +61,11 @@ const { chromium } = require('playwright');
   const n0 = await page.evaluate(() => window.lens.scenes.lensList.length);
   const NAME = `Giriş ${Date.now() % 100000}`;
   await page.evaluate((n) => window.lens.scenes.add(n), NAME);
-  await page.click('#vpad .vp-add');
+  await page.click('#stage .vp-add');
   await page.waitForFunction((n) => window.lens.scenes.lensList.length === n + 2, n0, { timeout: 5000 });
   await page.waitForTimeout(300);
   r.sahneler = await page.evaluate((n) => ({ list: window.lens.scenes.lensList.slice(n).map((s) => s.name), secili: window.lens.scenes.selected,
-    lensUstte: window.lens.scenes.list[0].kind === 'lens', logo: !!document.querySelector('#stage .sep.lz-h svg') }), n0);
+    lensUstte: window.lens.scenes.list[0].kind === 'lens', logo: !!document.querySelector('#stage .vp-head .vp-logo') }), n0);
   await page.waitForFunction(() => window.lens.scenes.list.filter((s) => s.cam).every((s) => window.lens.thumbs.has(s.name)), null, { timeout: 15000 });
   // Tek liste SketchUp sırasıyla (Özcan 01.12): etkin sahne kendi satırında resimli kart, sağda sıra numaraları.
   r.kart = await page.evaluate(() => {
@@ -109,7 +109,7 @@ const { chromium } = require('playwright');
   r.duzlem = await page.evaluate(() => getComputedStyle(document.getElementById('dock')).transform !== 'none' &&
     ['#dock-body', '#vpad', '#stage .stage-list', '#b-sahne'].every((q) => getComputedStyle(document.querySelector(q)).transform === 'none'));
   // × bütün bölümü kapatır, Sahne düğmesi gelir; düğme yeniden açar ve kaybolur.
-  await page.click('#vpad .vp-x');
+  await page.click('#stage .vp-x');
   const bolumKapali = await page.evaluate(() => document.getElementById('dock-body').classList.contains('hidden') && getComputedStyle(document.getElementById('b-sahne')).display !== 'none');
   await page.click('#b-sahne');
   r.dugme = { bolumKapali, geriAcik: await page.evaluate(() => !document.getElementById('dock-body').classList.contains('hidden') && window.lens.viewPad.state === 'acik'

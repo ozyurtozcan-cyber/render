@@ -839,7 +839,7 @@ function renderThumb(job) {
   ground.position.y = gy;
 }
 const stage = initSceneStage($('stage'), { scenes, getThumb: (n) => thumbs.get(n)?.url, requestThumbs,
-  reserve: () => { const v = $('vpad'); const b = $('b-sahne'); return (v.classList.contains('hidden') ? 0 : v.offsetHeight + 12) + (b.classList.contains('hidden') ? 0 : b.offsetHeight + 12); } });
+  reserve: () => { const v = $('vpad'); const b = $('b-sahne'); const h = $('stage').querySelector('.vp-head'); return (v.classList.contains('hidden') ? 0 : v.offsetHeight + 12) + (h ? h.offsetHeight : 0) + (b.classList.contains('hidden') ? 0 : b.offsetHeight + 12); } });
 
 // Sol alttaki Sahne düğmesi: üstünde görünüm paneli, sahne kartları ve "Sahne ekle" açılır/kapanır.
 const DOCK_KEY = 'lens.sahneSol';
@@ -945,7 +945,7 @@ function setView(key, corner) {
   controls.update();
   viewPad.mark(key, key === 'izo' ? izoCorner : undefined);
 }
-const viewPad = initViewPad($('vpad'), { setView: (k, c) => setView(k, c), onAdd: () => scenes.add(''), onLayout: () => { syncDockButton(); groups.refresh(); }, onClose: () => setDock(false) });
+const viewPad = initViewPad($('vpad'), { setView: (k, c) => setView(k, c), onAdd: () => scenes.add(''), onLayout: () => { syncDockButton(); groups.refresh(); }, onClose: () => setDock(false), headHost: $('stage') });
 padRef = viewPad;
 syncDockButton();
 controls.addEventListener('start', () => viewPad.mark(null));

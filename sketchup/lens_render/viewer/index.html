@@ -432,22 +432,27 @@
     #vpad { position: relative; z-index: 2; width: 180px; box-sizing: border-box; padding: 6px; background: var(--sbg); border: 1px solid var(--line); border-radius: 16px;
       box-shadow: 0 10px 24px rgba(0,0,0,.4); }
     #vpad.hidden { display: none; }
-    #vpad:not(.hidden) { display: flex; flex-direction: column; }
-    /* Özcan (02.12): yeşil artı ve kırmızı çarpı görünüm düğmelerinin altında, sahne listesinin hemen üstünde. */
-    #vpad .vp-head { order: 2; display: flex; align-items: center; gap: 6px; padding-top: 6px; }
-    #vpad .vp-t { flex: 1; text-align: center; font-size: 12px; font-weight: 600; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    /* Özcan (02.12): +, Lens logosu, Sahne, × satırı sahne kutusunun üstünde (view_pad.js headHost ile #stage'e taşınır). */
+    #stage .vp-head { display: flex; align-items: center; gap: 6px; padding: 4px 6px; box-sizing: border-box; width: 180px; background: var(--sbg);
+      border-radius: 12px 12px 0 0; box-shadow: 0 0 0 1px var(--line); backdrop-filter: blur(22px) saturate(1.5); }
+    #stage .vp-head + .stage-list { margin-top: 0; border-top-left-radius: 0; border-top-right-radius: 0; }
+    #stage .vp-head button { position: relative; border: 0; padding: 0; display: grid; place-items: center; cursor: pointer; }
+    #stage .vp-logo { width: 16px; height: 16px; border-radius: 4px; flex: none; }
+    #stage .vp-t { display: flex; align-items: center; justify-content: center; gap: 6px; }
+    #stage .vp-t { flex: 1; text-align: center; font-size: 12px; font-weight: 600; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #vpad button { position: relative; border: 0; border-radius: 10px; background: var(--fld); color: var(--tx); cursor: pointer; display: grid; place-items: center; padding: 0; }
     #vpad button:hover { background: var(--hov); }
-    #vpad .vp-add, #vpad .vp-x { width: 26px; height: 22px; border-radius: 7px; color: var(--mut); }
+    #stage .vp-add, #stage .vp-x { width: 26px; height: 22px; border-radius: 7px; color: var(--mut); }
     /* Yeşil + büyük ve belirgin (Özcan 02.12 04:25): Lens sahnesi ekler */
-    #vpad .vp-add { width: 38px; height: 32px; border-radius: 10px; background: #2ECC71; color: #fff; box-shadow: 0 2px 8px rgba(46,204,113,.45); }
-    #vpad .vp-add .vp-i { width: 22px !important; height: 22px !important; stroke-width: 2.6; }
-    #vpad .vp-add:hover { background: #2fb97a; }
+    /* Yeşil artı altlıksız (Özcan 02.12 "altyapısız yeşil artı"): yalnız kalın yeşil çizgi, hafif gölge. */
+    #stage .vp-add { width: 38px; height: 32px; border-radius: 10px; background: none; color: #2ECC71; filter: drop-shadow(0 1px 2px rgba(0,0,0,.45)); transition: transform .12s, color .12s; }
+    #stage .vp-add .vp-i { width: 28px !important; height: 28px !important; stroke-width: 3; }
+    #stage .vp-add:hover { background: none; color: #45E08A; transform: scale(1.12); }
     /* Kapat × kırmızı ve + ile aynı boyda (Özcan 02.12 04:25) */
-    #vpad .vp-x { width: 38px; height: 32px; border-radius: 10px; background: #E5483A; color: #fff; box-shadow: 0 2px 8px rgba(229,72,58,.4); }
-    #vpad .vp-x .vp-i { width: 20px !important; height: 20px !important; }
-    #vpad .vp-x:hover { background: #F25A4B; }
-    #vpad .vp-x:hover { color: #fff; background: #d9534f; }
+    /* Kırmızı çarpı altlıksız (Özcan 02.12 "altyapısız kırmızı çarpı"). */
+    #stage .vp-x { width: 38px; height: 32px; border-radius: 10px; background: none; color: #FF4A3D; filter: drop-shadow(0 1px 2px rgba(0,0,0,.45)); transition: transform .12s, color .12s; }
+    #stage .vp-x .vp-i { width: 24px !important; height: 24px !important; stroke-width: 2.8; }
+    #stage .vp-x:hover { background: none; color: #FF6A5E; transform: scale(1.12); }
     #vpad .vp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
     #vpad .vp-b { height: 42px; transition: background .12s, color .12s, transform .12s; }
     #vpad .vp-b.on { background: var(--grad); color: #2A1408; }
@@ -457,7 +462,8 @@
     #vpad .vp-b.on:hover { filter: brightness(1.08); transform: scale(1.06); }
     #vpad .vp-b:active { transform: scale(.96); }
     #vpad .vp-i { width: 33px; height: 33px; display: block; }
-    #vpad .vp-head .vp-i { width: 14px; height: 14px; }
+    #stage .vp-head .vp-i { width: 14px; height: 14px; display: block; }
+    #stage .vp-head:has(+ .stage-list:empty) { border-radius: 12px; }
     #stage { position: relative; width: 180px; }
     #stage .ph { display: block; background: linear-gradient(#5F86B8, #BFD3E6 62%, #9a9a9f 62%); opacity: .7; }
     #stage .nm span, #stage .sn span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -473,16 +479,16 @@
     #stage .sn.a.none .nm i { background: var(--mut); opacity: .6; }
     /* Lens sahneleri (0.4.72, Özcan 02.12): üstte Lens logosu başlığı, turuncu halka nokta, seçili kartta sağ üstte kırmızı çöp kutusu; altta SketchUp sahneleri */
     #stage .sep { width: auto; background: none; display: flex; align-items: center; white-space: nowrap; height: 22px; padding: 0 8px; margin-top: 6px; border-top: 1px solid var(--line); font-size: 10.5px; letter-spacing: .04em; color: var(--mut); text-transform: uppercase; }
-    #stage .sep.lz-h { margin-top: 0; border-top: 0; height: 24px; padding: 2px 8px 0; }
-    #stage .sep.lz-h .lz-logo { display: block; filter: drop-shadow(0 1px 2px rgba(0,0,0,.35)); }
     #stage .sep.su-h { height: 0; padding: 0; margin: 6px 8px; }
     #stage .sn.lz:not(.a) > i, #stage .sn.lz .nm > i { width: 9px !important; height: 9px !important; border-radius: 50%; background: none !important; box-shadow: inset 0 0 0 2px #FF8A5F; }
     #stage .sn.a.lz { position: relative; }
     #stage .sn .xr { position: absolute; top: 5px; right: 5px; z-index: 2; width: 26px; height: 26px; display: grid; place-items: center; color: #FF4A3D; background: none; cursor: pointer;
       filter: drop-shadow(0 0 1.5px rgba(0,0,0,.75)) drop-shadow(0 1px 2px rgba(0,0,0,.5)); transition: transform .12s, color .12s; }
     #stage .sn .xr:hover { color: #FF6A5E; transform: scale(1.12); }
-    #stage .sn .mv { flex: none; margin-left: 4px; padding: 1px 5px; border-radius: 6px; font-size: 9.5px; font-weight: 600; color: #FF8A5F; background: rgba(255,106,61,.14); box-shadow: inset 0 0 0 1px rgba(255,106,61,.5); cursor: pointer; white-space: nowrap; }
-    #stage .sn .mv:hover { background: rgba(255,106,61,.26); }
+    #stage .sn .mv { flex: none; display: grid; place-items: center; width: 22px; height: 22px; margin-left: auto; border-radius: 6px; color: #FF8A5F; cursor: pointer; transition: transform .12s, color .12s; }
+    #stage .sn .mv:hover { color: #FFB08F; transform: translateY(1px) scale(1.1); }
+    #stage .sn .mv + em { margin-left: 2px; }
+    #stage .sn .mv.up:hover { transform: translateY(-1px) scale(1.1); }
     #stage .sn em { flex: none; margin-left: auto; font-style: normal; font-size: 10.5px; color: var(--mut); font-variant-numeric: tabular-nums; }
     #stage .sn.a em { color: #FF8A5F; }
     /* Ad listesi: iç boşluk saydam 4px kenarlıkla verilir, böylece kayan satırlar tam o çizgide kesilir; yükseklik tam satır
