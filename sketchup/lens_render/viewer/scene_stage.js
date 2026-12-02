@@ -69,7 +69,8 @@ export function initSceneStage(root, { scenes, getThumb, requestThumbs, reserve 
         // SketchUp sahneleri üstte; Lens sahneleri altta, turuncu halka noktalı, araya ince çizgi.
         // Yeni Lens sahnesi en alta eklenir (Özcan 02.12 "lenste açılanlar en alta açılsın").
         // (Lens logosu kutunun altındaki +/logo/× satırında.)
-        const sep = lz && i > 0 && items[i - 1].kind !== 'lens' ? '<div class="sep su-h"></div>' : '';
+        // Lens sahneleri kendi başlığı altında, SketchUp sahnelerinden ayrı (Özcan 02.12 20:25).
+        const sep = lz && (i === 0 || items[i - 1].kind !== 'lens') ? '<div class="sep lz-h">Lens sahneleri</div>' : '';
         // Eski "Lens sahne N" SketchUp sahnesi: indirme oku (Lens'e taşı; Özcan 02.12 "aşağı ok indirme gibi").
         const mv = s.old_lens ? `<b class="mv" title="Lens'e taşı" aria-label="Lens'e taşı">${INDIR}</b>`
           // Lens sahnesi: yükleme oku (SketchUp'a taşı; Özcan 02.12 "yukarı ok up load gibi").
