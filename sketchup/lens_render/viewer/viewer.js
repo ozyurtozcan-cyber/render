@@ -746,14 +746,12 @@ function fillTest() {
 }
 function showTest(v) {
   $('test-card').classList.toggle('hidden', !v);
-  $('status').setAttribute('aria-pressed', String(v));
   $('b-test').setAttribute('aria-pressed', String(v));
   clearInterval(testTimer);
   if (v) { placeTest(); fillTest(); testTimer = setInterval(fillTest, 500); }
 }
-$('status').addEventListener('click', () => showTest($('test-card').classList.contains('hidden')));
+// FPS dairesine tıklamak test kartını açmaz; kartı yanındaki hız göstergesi düğmesi açar (Özcan 02.12 "buna gerek yok bizim butonumuz yanında").
 $('b-test').addEventListener('click', () => showTest($('test-card').classList.contains('hidden')));
-$('status').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('status').click(); } });
 window.addEventListener('resize', () => {
   if (!$('info-card').classList.contains('hidden')) placeInfo();
   if (!$('test-card').classList.contains('hidden')) placeTest();
@@ -1047,7 +1045,7 @@ const POPS = {
   saat: { presets: TIME_PRESETS, key: 'zaman', apply: (k) => env.applyTime(k), closeOnPick: true, icons: true },
   // Etkin hava seçeneğinin altında şiddet göstergesi ve aşağı/yukarı düğmeleri (Özcan 01.12 22:01).
   // Seçili havaya yeniden basınca kapanır (Özcan 02.12 "tekrar basınca deaktif olsun, gölge gibi").
-  hava: { presets: WEATHER_PRESETS, key: 'hava', apply: (k) => (env.settings.hava === k ? env.clearWeather() : env.applyWeather(k)), level: { acik: 'sunPower', bulutlu: 'cloud', yagmur: 'rain', kar: 'snow', sis: 'fog' },
+  hava: { presets: WEATHER_PRESETS, key: 'hava', apply: (k) => (env.settings.hava === k ? (k === 'acik' ? null : (env.clearWeather(), env.applyWeather('acik'))) : env.applyWeather(k)), /* kapatınca Güneş'e döner (Testçi 02.12) */ level: { acik: 'sunPower', bulutlu: 'cloud', yagmur: 'rain', kar: 'snow', sis: 'fog' },
     icons: true,
     // Kar birikmesi Kar'ın hemen yanında (Özcan 01.12 23:24); Islak ve Rüzgar ayraçtan sonra.
     extras: { poz: { label: 'Pozlama', key: 'exposure', first: true }, birikme: { label: 'Kar birikmesi', key: 'birikme', above: 'kar' }, nem: { label: 'Islak', key: 'wet' }, ruzgar: { label: 'Rüzgar', key: 'wind' } } },
@@ -1314,41 +1312,44 @@ popShows.push((on) => { if (!on) showKonum(false); });
       b.className = 'rb fare'; b.setAttribute('aria-label', r[0]);
       b.innerHTML = `<svg class="i"><use href="#i-${r[1]}"/></svg>`;
       const pop = $('fare-pop');
-      // Özcan 02.12, tasarım A (yalnız ikon): dört fare (sol, tekerlek, sağ, yan tuş), altında atanan işlevin küçük ikonu.
+      // Özcan 02.12, tasarım A (yalnız ikon): dört fare (yan tuş, sol, tekerlek, sağ); atanan işlev ipucunda ve listede.
       // Fareye tıklayınca altında işlev listesi açılır; sağ tık varsayılana döner. Tekerleği çevirmek hep yakınlaştırır.
-      const ISLEV = [['dondur', 'Orbit'], ['kaydir', 'Pan'], ['zoom', 'Zoom'], ['bak', 'Etrafa bak'], ['gunes', 'Güneş'], ['sahne', 'Sahne'], ['yok', 'Boş']];
-      const ADI = Object.fromEntries(ISLEV);
-      const TUS = [['sol', 'Sol tuş'], ['orta', 'Tekerlek'], ['sag', 'Sağ tuş'], ['yan', 'Yan tuş']];
+      // Boş öğesi listede yok (Özcan 02.12 "bu çizgi olmasın"): seçili işleve yeniden basınca tuş boşalır.
+      const ISLEV = [['dondur', 'Orbit'], ['kaydir', 'Pan'], ['zoom', 'Zoom'], ['bak', 'Etrafa bak'], ['gunes', 'Güneş'], ['sahne', 'Sahne']];
+      const ADI = { ...Object.fromEntries(ISLEV), yok: 'Boş' };
+      const TUS = [['yan', 'Yan tuş'], ['sol', 'Sol tuş'], ['orta', 'Tekerlek'], ['sag', 'Sağ tuş']]; // yan tuş en solda (Özcan 02.12)
       const VARS = 'Fare ayarı varsayılana döndü: tekerlek Orbit, sağ tuş Pan, yan tuş Sahne.';
       const list = document.createElement('div'); list.className = 'fl hidden'; list.setAttribute('role', 'menu');
       let secili = null;
-      const listeyiKapat = () => { secili = null; list.classList.add('hidden'); for (const c of pop.querySelectorAll('.fi')) c.classList.remove('sec'); };
+      const listeyiKapat = () => { secili = null; list.classList.add('hidden'); for (const c of pop.querySelectorAll('.fi')) c.classList.remove('secili'); };
       for (const [k, l] of TUS) {
         const c = document.createElement('div'); c.className = 'fi'; c.dataset.btn = k;
-        c.innerHTML = `<button title="${l}" aria-label="${l}"><svg class="i"><use href="#i-fare-${k}"/></svg><svg class="i alt"><use href=""/></svg></button>`;
-        c.querySelector('button').addEventListener('click', () => {
+        c.innerHTML = `<button title="${l}" aria-label="${l}"><svg class="i"><use href="#i-fare-${k}"/></svg></button><button class="fb" aria-label="${l} işlevi"><svg class="i"><use href=""/></svg></button>`;
+        // Farenin içindeki küçük ikon yerine altında ayrı işlev düğmesi (Özcan 02.12 "altlarda işlev gösterim butonları olsun").
+        const ac = () => {
           if (secili === k) { listeyiKapat(); return; }
-          listeyiKapat(); secili = k; c.classList.add('sec'); fareRender();
-          list.classList.remove('hidden', 'yukari');
-          if (pop.getBoundingClientRect().bottom + list.offsetHeight + 16 > innerHeight) list.classList.add('yukari');
+          listeyiKapat(); secili = k; c.classList.add('secili'); fareRender();
+          list.classList.remove('hidden'); list.classList.add('yukari'); // fareye basınca liste üstte açılır (Özcan 02.12)
           list.style.left = `${c.offsetLeft + (c.offsetWidth - list.offsetWidth) / 2}px`;
-        });
+        };
+        c.querySelector('button').addEventListener('click', ac);
+        c.querySelector('.fb').addEventListener('click', ac);
         c.querySelector('button').addEventListener('contextmenu', (e) => { e.preventDefault(); listeyiKapat(); nav.setMouse(MOUSE_DEFAULTS); renderMouse(); flash(VARS); });
         pop.appendChild(c);
       }
       for (const [v, l] of ISLEV) {
         const it = document.createElement('button'); it.dataset.v = v; it.setAttribute('role', 'menuitem');
         it.innerHTML = `<svg class="i"><use href="#i-f-${v}"/></svg>`; it.title = l; it.setAttribute('aria-label', l);
-        it.addEventListener('click', () => { if (!secili) return; nav.setMouse({ ...nav.mouse, [secili]: v }); listeyiKapat(); renderMouse(); });
+        it.addEventListener('click', () => { if (!secili) return; nav.setMouse({ ...nav.mouse, [secili]: nav.mouse[secili] === v ? 'yok' : v }); listeyiKapat(); renderMouse(); });
         list.appendChild(it);
       }
       pop.appendChild(list);
       fareRender = () => {
         const m = nav.mouse;
         for (const c of pop.querySelectorAll('.fi')) {
-          const v = m[c.dataset.btn], l = TUS.find((x) => x[0] === c.dataset.btn)[1], u = c.querySelector('svg.alt');
-          u.style.display = v === 'yok' ? 'none' : ''; u.querySelector('use').setAttribute('href', `#i-f-${v}`);
+          const v = m[c.dataset.btn], l = TUS.find((x) => x[0] === c.dataset.btn)[1];
           const bt = c.querySelector('button'); bt.title = `${l}: ${ADI[v]}`; bt.dataset.v = v;
+          const fb = c.querySelector('.fb'); fb.title = ADI[v]; fb.classList.toggle('bos', v === 'yok'); fb.classList.toggle('on', v !== 'yok'); fb.querySelector('use').setAttribute('href', v === 'yok' ? '' : `#i-f-${v}`);
         }
         for (const it of list.children) it.classList.toggle('on', !!secili && m[secili] === it.dataset.v);
       };
@@ -1802,7 +1803,7 @@ showFps();
   const cb = $('c-res-auto'), lb = cb.closest('label');
   lb.textContent = ''; lb.title = 'FPS düşünce çözünürlüğü otomatik azalt';
   const ad = document.createElement('span'); ad.className = 'ad'; ad.textContent = 'Çözünürlük';
-  const sg = document.createElement('span'); sg.className = 'sg'; sg.append('FPS\'ye göre', cb);
+  const sg = document.createElement('span'); sg.className = 'sg'; sg.append('FPS\'ye Göre', cb);
   lb.append(ad, sg);
   $('test-card').insertBefore(lb, $('perf-run'));
 }
@@ -1819,7 +1820,7 @@ var cozRender = null;
     get: () => resPref.pct / 100,
     // 50 / 100 / 150 / 200'e oturur (Özcan 02.12 "50 100 150 200 ayarlı olsun").
     set: (n) => { const v = Math.min(200, Math.max(50, Math.round(n * 2) * 50)); pct.textContent = `%${v}`; clearTimeout(tm); tm = setTimeout(() => { setResolution(v, resPref.auto); $('c-res').value = v; }, 120); } });
-  for (const t of [100, 150]) { const m = document.createElement('i'); m.className = 'tick'; m.style.bottom = `${((t - 50) / 150) * 100}%`; m.textContent = t; g.appendChild(m); }
+  for (const t of [100, 150]) { const m = document.createElement('i'); m.className = 'tick'; m.style.bottom = `${((t - 50) / 150) * 100}%`; m.textContent = `%${t}`; g.appendChild(m); }
   cozRender = () => { f.render(); pct.textContent = `%${resPref.pct}`; g.style.setProperty('--k', String((resPref.pct - 50) / 150)); $('c-res-auto').checked = !!resPref.auto; };
   const show = (on) => {
     if (on) { for (const fn of popShows) if (fn !== show) fn(false); showTest(false); }

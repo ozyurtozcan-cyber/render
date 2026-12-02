@@ -53,15 +53,23 @@ const { chromium } = require('playwright');
   r.goruntu = r.goruntu && await page.evaluate(() => !document.getElementById('coz-pop').classList.contains('hidden') && document.getElementById('test-card').classList.contains('hidden'));
   await page.click('#s-res');
   await page.click('#s-fps');
+  r.fpsTiklamaKartAcmaz = await page.evaluate(() => document.getElementById('test-card').classList.contains('hidden'));
+  await page.click('#b-test');
   r.fpsKarti = await page.evaluate(() => { const t = document.getElementById('test-card'); return !t.classList.contains('hidden') && !!t.querySelector('#c-res-auto') && !!t.querySelector('#perf-run') && document.getElementById('coz-pop').classList.contains('hidden'); });
-  await page.click('#s-fps');
+  await page.click('#b-test');
   // Fare (tasarım A, yalnız ikon): dört fare, altında işlev ikonu; tıklayınca işlev listesi, sağ tık varsayılan.
   await page.click('#rail .rb.fare');
-  r.fare = await page.evaluate(() => { const p = document.getElementById('fare-pop'); return !p.classList.contains('hidden') && [...p.querySelectorAll('.fi > button')].map((x) => x.dataset.v).join() === 'yok,dondur,kaydir,sahne' && getComputedStyle(p.querySelector('.fi[data-btn="sol"] svg.alt')).display === 'none' && !p.querySelector('.fi span'); });
-  await page.click('#fare-pop .fi[data-btn="sol"] > button');
-  r.fare = r.fare && await page.evaluate(() => { const l = document.querySelector('#fare-pop .fl'); return !l.classList.contains('hidden') && [...l.querySelectorAll('button')].map((x) => x.title).join() === 'Orbit,Pan,Zoom,Etrafa bak,Güneş,Sahne,Boş' && !l.querySelector('span') && l.querySelector('button.on').dataset.v === 'yok'; });
-  await page.click('#fare-pop .fl button[data-v="zoom"]');
-  r.fare = r.fare && await page.evaluate(() => document.querySelector('#fare-pop .fi[data-btn="sol"] > button').dataset.v === 'zoom' && document.querySelector('#fare-pop .fl').classList.contains('hidden'));
+  r.fare = await page.evaluate(() => { const p = document.getElementById('fare-pop'); return !p.classList.contains('hidden') && [...p.querySelectorAll('.fi > button:not(.fb)')].map((x) => x.dataset.v).join() === 'sahne,yok,dondur,kaydir' && [...p.querySelectorAll('.fi > .fb')].map((x) => x.title).join() === 'Sahne,Boş,Orbit,Pan' && !p.querySelector('.fi span'); });
+  // Liste fareye basınca üstte açılır; Boş öğesi yok, seçili işleve yeniden basınca tuş boşalır (Özcan 02.12).
+  await page.evaluate(() => document.querySelector('#fare-pop .fi[data-btn="sol"] > button').click());
+  r.fare = r.fare && await page.evaluate(() => { const l = document.querySelector('#fare-pop .fl'); return !l.classList.contains('hidden') && l.classList.contains('yukari') && [...l.querySelectorAll('button')].map((x) => x.title).join() === 'Orbit,Pan,Zoom,Etrafa bak,Güneş,Sahne' && !l.querySelector('button.on'); });
+  await page.evaluate(() => document.querySelector('#fare-pop .fl button[data-v="zoom"]').click());
+  r.fare = r.fare && await page.evaluate(() => document.querySelector('#fare-pop .fi[data-btn="sol"] > button').dataset.v === 'zoom' && document.querySelector('#fare-pop .fi[data-btn="sol"] > .fb').classList.contains('on') && document.querySelector('#fare-pop .fl').classList.contains('hidden'));
+  await page.evaluate(() => document.querySelector('#fare-pop .fi[data-btn="sol"] > .fb').click());
+  await page.evaluate(() => document.querySelector('#fare-pop .fl button[data-v="zoom"]').click());
+  r.fare = r.fare && await page.evaluate(() => document.querySelector('#fare-pop .fi[data-btn="sol"] > button').dataset.v === 'yok');
+  await page.evaluate(() => document.querySelector('#fare-pop .fi[data-btn="sol"] > button').click());
+  await page.evaluate(() => document.querySelector('#fare-pop .fl button[data-v="zoom"]').click());
   await page.click('#fare-pop .fi[data-btn="sol"] > button', { button: 'right' });
   r.fare = r.fare && await page.evaluate(() => document.querySelector('#fare-pop .fi[data-btn="sol"] > button').dataset.v === 'yok');
   await page.click('#rail .rb.fare');
@@ -238,15 +246,15 @@ const { chromium } = require('playwright');
     return !document.getElementById('info-card').classList.contains('hidden') && q.right <= h.left && q.right > h.left - 20 && Math.round(q.bottom) === Math.round(h.bottom)
       && getComputedStyle(document.querySelector('#info-card .ph')).display === 'none'; });
   // Test bulguları: hapın sağındaki ışık / fps ile sağa açılır, hız testi orada.
-  await page.evaluate(() => document.getElementById('status').click()); // FPS yazısı çözünürlüğü açar, hap kendisi test kartını
+  await page.click('#b-test'); // test kartını yalnız hız göstergesi düğmesi açar (Özcan 02.12)
   await page.waitForTimeout(700);
   r.testKarti = await page.evaluate(() => { const q = document.getElementById('test-card').getBoundingClientRect(), h = document.getElementById('corner').getBoundingClientRect();
     return { acik: !document.getElementById('test-card').classList.contains('hidden'), sagda: q.left >= h.right && q.left < h.right + 20 && (() => { const b = document.getElementById('perf-run').getBoundingClientRect(); return Math.abs((b.top + b.height / 2) - (h.top + h.height / 2)) <= 1; })(),
       dolu: document.getElementById('t-tris').textContent !== '-', hizTesti: !!document.querySelector('#test-card #perf-run') && !document.querySelector('#mod-goruntu #perf-run') }; });
-  await page.evaluate(() => document.getElementById('status').click()); // FPS yazısı çözünürlüğü açar, hap kendisi test kartını
+  await page.click('#b-test'); // test kartını yalnız hız göstergesi düğmesi açar (Özcan 02.12)
   r.testKapanir = await page.evaluate(() => document.getElementById('test-card').classList.contains('hidden'));
   await page.click('#b-info');
-  r.bilgiKapanir = await page.evaluate(() => document.getElementById('info-card').classList.contains('hidden')) && r.bilgiDugmesi && r.bilgiSagda && Object.values(r.hava).every(Boolean) && r.konum && r.pusulaIci && r.fare && r.goruntu && r.fpsKarti && Object.values(r.testKarti).every(Boolean) && r.testKapanir;
+  r.bilgiKapanir = await page.evaluate(() => document.getElementById('info-card').classList.contains('hidden')) && r.bilgiDugmesi && r.bilgiSagda && Object.values(r.hava).every(Boolean) && r.konum && r.pusulaIci && r.fare && r.goruntu && r.fpsKarti && r.fpsTiklamaKartAcmaz && Object.values(r.testKarti).every(Boolean) && r.testKapanir;
   await page.click('#b-tema');
   r.temaAcik = await page.evaluate(() => ({ t: document.documentElement.dataset.t, bg: getComputedStyle(document.getElementById('bar')).backgroundColor }));
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}_acik.png` });
