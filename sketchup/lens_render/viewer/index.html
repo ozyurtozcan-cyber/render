@@ -23,7 +23,7 @@
     html, body { margin: 0; height: 100%; overflow: hidden; background: #0d0f12; color: var(--tx);
       font: 13px/1.4 "Segoe UI", Inter, system-ui, -apple-system, sans-serif; }
     #view { position: fixed; left: 0; top: 0; display: block; }
-    svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+    svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; /* ikon standardı: ekranda 2 px (non-scaling-stroke) */ stroke-linecap: round; stroke-linejoin: round; flex: none; }
     svg.i.s { width: 15px; height: 15px; }
     .hidden { display: none !important; }
 
@@ -35,9 +35,9 @@
        Hareketler yalnız döndürme/saydamlık (ekran kartına yük bindirmez). Windows'ta animasyonlar kapalı olsa da görünür. */
     .lens { position: relative; }
     .lens .k { position: absolute; inset: 0; display: grid; place-items: center; transition: opacity .35s, transform .45s cubic-bezier(.3,1.4,.5,1); }
-    .lens .off svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 6.5; stroke-linecap: round; stroke-linejoin: round; }
+    .lens .off svg { width: 36px; height: 36px; fill: none; stroke: currentColor; stroke-width: 6.5; stroke-linecap: round; stroke-linejoin: round; }
     .lens .on { opacity: 0; transform: rotate(60deg) scale(.7); }
-    .lens .on svg { width: 26px; height: 26px; overflow: visible; }
+    .lens .on svg { width: 36px; height: 36px; overflow: visible; }
     #bar .lens:hover:not(.is-on) { color: #FF8A5F; }
     [data-t=acik] #bar .lens:hover:not(.is-on) { color: #E2552B; }
     .lens.is-on .off { opacity: 0; transform: rotate(-60deg) scale(.7); }
@@ -59,7 +59,7 @@
     #modules { display: flex; align-items: center; gap: 4px; min-width: 0; }
     .tb { position: relative; display: grid; place-items: center; width: 52px; height: 52px; border: 0; border-radius: 14px;
       background: none; color: var(--mut); cursor: pointer; padding: 0; font: inherit; }
-    #bar .tb svg.i { width: 24px; height: 24px; }
+    #bar .tb svg.i { width: 36px; height: 36px; }
     .tb:hover:not(:disabled) { background: var(--hov); color: var(--tx); }
     .tb.on, .tb.on:hover:not(:disabled) { background: var(--grad); color: #2A1408; }
     .tb:disabled { opacity: .42; cursor: default; }
@@ -96,7 +96,7 @@
       background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--sh); }
     #rail .rb { position: relative; display: grid; place-items: center; width: 52px; /* Özcan 02.12 ölçü kararı: 52×52, köşe 14 (sütun 60) */ height: 52px; flex: none; border: 0; border-radius: 14px;
       background: none; color: var(--mut); opacity: .6; cursor: pointer; padding: 0; }
-    #rail .rb svg.i { width: 24px; height: 24px; }
+    #rail .rb svg.i { width: 36px; height: 36px; }
     #rail .rb:hover { opacity: 1; background: var(--hov); }
     #saat-pop, :is(#hava-pop, #gok-pop, #goruntu-pop, #coz-pop) { position: fixed; z-index: 11; display: flex; align-items: center; gap: 4px; padding: 3px; background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--sh); }
     #saat-pop.hidden, :is(#hava-pop, #gok-pop, #goruntu-pop, #coz-pop).hidden { display: none; }
@@ -104,7 +104,7 @@
     :is(#hava-pop, #gok-pop, #goruntu-pop, #coz-pop) .pi { position: relative; display: flex; flex-direction: column; }
     /* Düğmeler sabit ve eşit genişlikte; seçilince genişlemez (Özcan 01.12 23:09). */
     #saat-pop > button { width: 44px; height: 44px; border-radius: 10px; padding: 0 !important; display: grid; place-items: center; } /* ikonlu (Özcan 02.12) */
-    #saat-pop > button svg.i { width: 22px; height: 22px; }
+    #saat-pop > button svg.i { width: 30px; height: 30px; }
     #saat-pop > button.on { --ac-o: #F6A623; --ac-y: #FFC83A; --ac-yf: rgba(255,200,58,.35); --ac-h: #FF8A5F; --ac-r2: #F07A2C; --ac-n: #A9C1FF; --ac-nf: rgba(169,193,255,.25); --ac-s2: #FFE27A; color: var(--tx); }
     #saat-pop > button:hover { transform: scale(1.08); transition: transform .15s; }
     /* Kare zemin yalnız üstüne gelince (Özcan 02.12 "her butonun üstüne gelince kare altyapısı"). */
@@ -112,7 +112,7 @@
     #stage .vp-head button:hover { background: var(--hov) !important; }
     /* Hava: başlıklar ikon; düğme ile gösterge aynı genişlikte (Özcan 01.12 23:12-23:13). */
     :is(#hava-pop, #gok-pop, #goruntu-pop, #coz-pop) .pi > button { width: 44px; height: 44px; border-radius: 10px; padding: 0 !important; display: grid; place-items: center; }
-    :is(#hava-pop, #gok-pop, #goruntu-pop, #coz-pop) .pi > button svg.i { width: 21px; height: 21px; }
+    :is(#hava-pop, #gok-pop, #goruntu-pop, #coz-pop) .pi > button svg.i { width: 30px; height: 30px; }
     /* Gösterge: dar, sabit kapsül; yalnız seçili/açık öğenin altında ayrı sarkar, yüzde altında (Özcan 01.12 23:08). */
     :is(#hava-pop, #gok-pop, #goruntu-pop, #coz-pop) .gw { display: none; position: absolute; left: 50%; top: calc(100% + 12px); transform: translateX(-50%); flex-direction: column; align-items: center; gap: 5px; }
     :is(#hava-pop, #gok-pop, #goruntu-pop, #coz-pop) .pi.on > .gw { display: flex; }
@@ -232,14 +232,14 @@
     #saat-pop button.on { background: rgba(255,106,61,.16); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
     :is(#hava-pop, #gok-pop, #goruntu-pop, #coz-pop) .pi:not(.ust) > button.on { background: rgba(255,106,61,.16); color: var(--tx); box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
     /* Hava ikonları normalde tek renk; seçiliyken vurgu renkleri çıkar (Özcan 02.12 03:54) */
-    :is(#hava-pop, #gok-pop, #goruntu-pop, #coz-pop) button.on { --ac-f: #FFD35A; --ac-o: #F6A623; --ac-b: #4FA6EE; --ac-lb: #9BD3F7; --ac-r: #E5483A; --ac-s: #B9C9D8; --ac-m: #7FDCC0; }
+    :is(#hava-pop, #gok-pop, #goruntu-pop, #coz-pop) button.on { --ac-f: #FFD35A; --ac-o: #F6A623; --ac-b: #4FA6EE; --ac-lb: #9BD3F7; --ac-r: #E5483A; --ac-s: #B9C9D8; --ac-m: #2ECC71; }
     /* Seçili olmayanlar soluk gri değil, beyaz (koyu temada) (Testçi 02.12) */
     :is(#hava-pop, #gok-pop, #goruntu-pop, #coz-pop) .pi > button { color: var(--tx); }
     #b-tema { position: fixed; z-index: 10; top: 16px; right: 16px; display: grid; place-items: center; width: 60px; height: 60px; padding: 0; border-radius: 16px; cursor: pointer;
       color: var(--tx); background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); box-shadow: var(--sh); }
-    #b-tema svg.i { width: 32px; height: 32px; } /* büyüdü (Özcan 02.12) */
+    #b-tema svg.i { width: 40px; height: 40px; } /* ikon standardı 60 → 40 (Özcan 02.12) */
     #b-tema:hover { background: var(--fld, var(--bg)); }
-    #rail .rb.gok.on { --ac-o: #F6A623; --ac-f: #FFD35A; --ac-g: #7FDCC0; }
+    #rail .rb.gok.on { --ac-o: #F6A623; --ac-f: #FFD35A; --ac-g: #2ECC71; }
     /* Gökyüzü seçeneklerinin altındaki HDRI dosyası ve renk kutusu */
     #gok-pop .gk-ek { display: flex; align-items: center; justify-content: center; max-width: 120px; font-size: 11px; font-weight: 600; background: rgba(28,27,30,.82); color: var(--tx); border: 1px solid var(--line); border-radius: 8px; padding: 3px 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
     #gok-pop .gk-ek input[type=file] { display: none; }
@@ -289,7 +289,7 @@
     .btn:hover, .mini:hover { background: var(--hov); }
     .btn.on { box-shadow: 0 0 0 2px var(--acc); }
     #corner .ib { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; border: 0; background: none; color: var(--mut); /* sürekli seçili görünmesin (Özcan 02.12): yalnız üstüne gelince ve kartı açıkken vurgulu */ cursor: pointer; padding: 0; flex: none; }
-    #corner .ib svg.i { width: 22px; height: 22px; }
+    #corner .ib svg.i { width: 30px; height: 30px; }
     #corner .ib:hover { background: var(--hov); color: var(--tx); }
     #corner .ib[aria-pressed="true"] { background: rgba(255,106,61,.16); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
     #corner #b-test { margin-left: 0; } /* sağ uçta, i ile simetrik (Özcan 01.12, A · Hız göstergesi) */
@@ -469,14 +469,14 @@
     #fare-pop .fi { display: flex; flex-direction: column; align-items: center; gap: 0; width: 48px; }
     #fare-pop .fi > button { display: grid; place-items: center; width: 48px; height: 48px; border: 0; border-radius: 12px; background: none; color: var(--tx); cursor: pointer; padding: 0; position: relative; }
     #fare-pop .fi > button:hover { background: var(--hov); }
-    #fare-pop .fi > button svg.i { width: 26px; height: 26px; }
+    #fare-pop .fi > button svg.i { width: 32px; height: 32px; }
     /* Her farenin altında, şeridin dışında ayrı işlev düğmesi (hava menüsündeki alt düğmeler gibi). */
     #fare-pop .fi { position: relative; }
     #fare-pop .fi > .fb { position: absolute; left: 50%; top: calc(100% + 10px); width: 48px; height: 48px; margin-left: -24px; border-radius: 12px; color: #FF8A5F;
       background: rgba(28,27,30,.58); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); box-shadow: var(--sh); }
     [data-t=acik] #fare-pop .fi > .fb { background: rgba(251,249,246,.62); }
     #fare-pop .fi > .fb:hover { background: var(--hov); }
-    #fare-pop .fi > .fb svg.i { width: 22px; height: 22px; }
+    #fare-pop .fi > .fb svg.i { width: 32px; height: 32px; }
     #fare-pop .fi > .fb.bos { color: var(--mut); }
     #fare-pop .fi > .fb.on { background: linear-gradient(rgba(255,106,61,.16), rgba(255,106,61,.16)), rgba(28,27,30,.58); box-shadow: inset 0 0 0 1px rgba(255,106,61,.55), var(--sh); } /* seçilen işlev alttaki düğmede etkin */
     #fare-pop .fi.secili > button:not(.fb) { background: rgba(255,106,61,.16); box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
@@ -487,11 +487,12 @@
     #fare-pop .fl.yukari { top: auto; bottom: calc(100% + 7px); } /* altta yer yoksa yukarı açılır */
     #fare-pop .fl > button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--tx); cursor: pointer; }
     #fare-pop .fl > button:hover { background: rgba(255,255,255,.12); }
-    #fare-pop .fl > button svg.i { width: 19px; height: 19px; }
+    #fare-pop .fl > button svg.i { width: 30px; height: 30px; }
     #fare-pop .fl > button.on { background: rgba(255,106,61,.16); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
     #konum-pop .kp-tog { display: flex; gap: 4px; padding-right: 8px; margin-right: 2px; border-right: 1px solid var(--line); }
     #konum-pop .kp-tog.sag { padding: 0 0 0 8px; margin: 0 0 0 2px; border-right: 0; border-left: 1px solid var(--line); }
     #konum-pop .kt { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 10px; background: none; color: var(--mut); cursor: pointer; padding: 0; }
+    #konum-pop .kt svg.i, #gok-pop .pi.ust.hdri-ac svg.i, #coz-pop > button svg.i { width: 30px; height: 30px; } /* K44 → ikon 30 */
     #konum-pop .kt:hover { background: var(--hov); color: var(--tx); }
     #konum-pop .kt.on { background: rgba(255,106,61,.16); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
     #konum-pop select { width: 118px; }
@@ -563,7 +564,7 @@
     #b-sahne { display: flex; padding: 3px; border-radius: 16px; border: 1px solid var(--line); background: var(--sbg); color: var(--mut);
       font: inherit; cursor: pointer; box-shadow: var(--sh); }
     #b-sahne .tbi { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 14px; } /* düğme 60×60 (Özcan 02.12) */
-    #b-sahne .tbi svg.i { width: 32px; height: 32px; }
+    #b-sahne .tbi svg.i { width: 40px; height: 40px; }
     #b-sahne:hover .tbi { background: var(--hov); color: var(--tx); }
     #b-sahne.hidden { display: none; } /* bölüm açıkken düğme yok; × kapatır */
     #dock > *, #dock-body > * { pointer-events: auto; }
@@ -579,7 +580,7 @@
     #stage .vp-logo { width: 16px; height: 16px; border-radius: 4px; flex: none; }
     #stage .vp-logo-b { width: 44px; height: 44px; border-radius: 10px; background: none; transition: transform .12s, background .12s; }
     #stage .vp-logo-b:hover { background: var(--hov); transform: scale(1.12); }
-    #stage .vp-logo-b .vp-logo { width: 18px; height: 18px; }
+    #stage .vp-logo-b .vp-logo { width: 30px; height: 30px; }
     #stage .vp-t { display: flex; align-items: center; justify-content: center; gap: 6px; }
     #stage .vp-t { flex: 1; text-align: center; font-size: 12px; font-weight: 600; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #vpad button { position: relative; border: 0; border-radius: 10px; background: none; color: var(--tx); cursor: pointer; display: grid; place-items: center; padding: 0; }
@@ -588,12 +589,12 @@
     /* Yeşil + büyük ve belirgin (Özcan 02.12 04:25): Lens sahnesi ekler */
     /* Yeşil artı altlıksız (Özcan 02.12 "altyapısız yeşil artı"): yalnız kalın yeşil çizgi, hafif gölge. */
     #stage .vp-add { width: 44px; height: 44px; border-radius: 10px; background: none; color: #2ECC71; filter: drop-shadow(0 1px 2px rgba(0,0,0,.45)); transition: transform .12s, color .12s; }
-    #stage .vp-add .vp-i { width: 28px !important; height: 28px !important; stroke-width: 3; }
-    #stage .vp-add:hover { background: none; color: #45E08A; transform: scale(1.12); }
+    #stage .vp-add .vp-i { width: 30px !important; height: 30px !important; }
+    #stage .vp-add:hover { background: none; color: #2ECC71; transform: scale(1.12); }
     /* Kapat × kırmızı ve + ile aynı boyda (Özcan 02.12 04:25) */
     /* Kırmızı çarpı altlıksız (Özcan 02.12 "altyapısız kırmızı çarpı"). */
     #stage .vp-x { width: 44px; height: 44px; border-radius: 10px; background: none; color: #FF4A3D; filter: drop-shadow(0 1px 2px rgba(0,0,0,.45)); transition: transform .12s, color .12s; }
-    #stage .vp-x .vp-i { width: 24px !important; height: 24px !important; stroke-width: 2.8; }
+    #stage .vp-x .vp-i { width: 30px !important; height: 30px !important; }
     #stage .vp-x:hover { background: none; color: #FF6A5E; transform: scale(1.12); }
     #vpad .vp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
     #vpad .vp-b { height: 52px; border-radius: 14px; transition: background .12s, color .12s, transform .12s; }
@@ -603,7 +604,7 @@
     [data-t=acik] #vpad .vp-b:hover:not(.on) { background: rgba(34,32,29,.12); }
     #vpad .vp-b.on:hover { filter: brightness(1.08); transform: scale(1.06); }
     #vpad .vp-b:active { transform: scale(.96); }
-    #vpad .vp-i { width: 33px; height: 33px; display: block; }
+    #vpad .vp-i { width: 36px; height: 36px; display: block; }
     #stage .vp-head .vp-i { width: 14px; height: 14px; display: block; }
     #stage .stage-list:empty + .vp-head { border-radius: 16px; margin-top: 2px; }
     #stage { position: relative; width: 180px; }
@@ -674,93 +675,102 @@
   <canvas id="view"></canvas>
 
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-    <clipPath id="cl-ust" clipPathUnits="userSpaceOnUse"><rect x="0" y="0" width="24" height="14.2"/></clipPath><clipPath id="cl-alt" clipPathUnits="userSpaceOnUse"><rect x="0" y="9.8" width="24" height="14.2"/></clipPath>
-    <symbol id="i-ortam" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M9 1.8v1.4M3.6 3.6l1 1M1.8 8h1.4M14.4 3.6l-1 1"/><path d="M7.5 20h10a4 4 0 0 0 .4-8A5.5 5.5 0 0 0 7.6 13.6 3.2 3.2 0 0 0 7.5 20z"/></symbol>
-    <symbol id="i-sahne" viewBox="0 0 24 24"><rect x="3" y="7" width="14" height="12" rx="2"/><path d="M7 3.5h11.5A2.5 2.5 0 0 1 21 6v9"/><path d="M8.5 10.5l4 2.5-4 2.5z"/></symbol>
-    <symbol id="i-klaket" viewBox="0 0 24 24"><path d="M4 10h16v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M4 10l-.6-3.2a1 1 0 0 1 .8-1.2l13.8-2.5a1 1 0 0 1 1.2.8L19.6 7z"/><path d="M5.6 5.9l2.6-.5 2 4-2.6.5zM11.6 4.8l2.6-.5 2 4-2.6.5z" fill="currentColor" stroke="none"/></symbol>
-    <symbol id="i-grup" viewBox="0 0 24 24"><path d="M12 3l9 4.5-9 4.5-9-4.5z"/><path d="M3 12l9 4.5 9-4.5"/><path d="M3 16.5L12 21l9-4.5"/></symbol>
-    <symbol id="i-malz" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M7.5 9.5a5 5 0 0 1 4-3"/><path d="M3.5 13.5c3 2 14 2 17 0"/></symbol>
-    <symbol id="i-kut" viewBox="0 0 24 24"><path d="M12 21v-6"/><path d="M12 15c-4.5 0-7-2.3-7-5.5S8 3 12 3s7 3.3 7 6.5S16.5 15 12 15z"/><path d="M12 15l-3-3M12 13l3-2.5"/></symbol>
-    <symbol id="i-isik" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/></symbol>
-    <symbol id="i-cephe" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M4 9h16M4 15h16M10 3v18M14 9v6"/></symbol>
-    <symbol id="i-foto" viewBox="0 0 24 24"><path d="M4 8h3l1.5-2.5h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></symbol>
-    <symbol id="i-kam" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/></symbol>
-    <symbol id="i-ayar" viewBox="0 0 24 24"><path d="M9.78 5.15L10.06 2.39A9.8 9.8 0 0 1 13.94 2.39L14.22 5.15A7.2 7.2 0 0 1 16.82 6.65L19.35 5.52A9.8 9.8 0 0 1 21.29 8.87L19.04 10.50A7.2 7.2 0 0 1 19.04 13.50L21.29 15.13A9.8 9.8 0 0 1 19.35 18.48L16.82 17.35A7.2 7.2 0 0 1 14.22 18.85L13.94 21.61A9.8 9.8 0 0 1 10.06 21.61L9.78 18.85A7.2 7.2 0 0 1 7.18 17.35L4.65 18.48A9.8 9.8 0 0 1 2.71 15.13L4.96 13.50A7.2 7.2 0 0 1 4.96 10.50L2.71 8.87A9.8 9.8 0 0 1 4.65 5.52L7.18 6.65A7.2 7.2 0 0 1 9.78 5.15Z"/><circle cx="12" cy="12" r="3.2"/></symbol>
-    <symbol id="i-ekran" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12.5" rx="2"/><path d="M9 20.5h6M12 16.5v4"/></symbol>
-    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
-    <symbol id="i-gunes" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
-    <symbol id="i-gok" viewBox="0 0 24 24"><path d="M3 15c3-4 6-6 9-6s6 2 9 6"/><path d="M3 19h18"/></symbol>
-    <symbol id="i-hava" viewBox="0 0 24 24"><path d="M7 16h10a4 4 0 0 0 .4-8A5.5 5.5 0 0 0 7 9.6 3.2 3.2 0 0 0 7 16z"/><path d="M8 19l-1 2M12 19l-1 2M16 19l-1 2"/></symbol>
-    <symbol id="i-poz" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17"/><path d="M12 7.5a4.5 4.5 0 0 1 0 9" fill="currentColor"/></symbol>
-    <symbol id="i-tema" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
-    <symbol id="i-hedef" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4"/><circle cx="12" cy="12" r="1.2"/></symbol>
-    <symbol id="i-rozet" viewBox="0 0 24 24"><path d="M12 3c3 3.5 5 6.4 5 9.5a5 5 0 0 1-10 0C7 9.4 9 6.5 12 3z"/></symbol>
-    <symbol id="i-pusula" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></symbol>
-    <symbol id="i-klasor" viewBox="0 0 24 24"><path d="M3 7.5V18a1.5 1.5 0 0 0 1.5 1.5h15A1.5 1.5 0 0 0 21 18V9a1.5 1.5 0 0 0-1.5-1.5H12L10 5H4.5A1.5 1.5 0 0 0 3 6.5z"/><path d="M12 10.5v5.5M9.5 13.5l2.5 2.5 2.5-2.5"/></symbol>
-    <symbol id="i-k-hizli" viewBox="0 0 24 24"><path d="M13.2 2.5L5.2 13.6h6.1l-1 7.9 8-11.1h-6.1z"/></symbol>
-    <symbol id="i-k-dengeli" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.2"/><path d="M12 3.8a8.2 8.2 0 0 1 0 16.4z" fill="currentColor" stroke="none"/></symbol>
-    <symbol id="i-k-keskin" viewBox="0 0 24 24"><path d="M12 2.8l1.9 6.3 6.3 1.9-6.3 1.9L12 19.2l-1.9-6.3L3.8 11l6.3-1.9z"/></symbol>
-    <symbol id="i-klaket" viewBox="0 0 24 24"><rect x="3" y="9" width="18" height="11.5" rx="1.8"/><path d="M3 9l1.6-4.6 16 0L19 9M8.2 4.4 6.6 9M13.4 4.4 11.8 9M18.6 4.4 17 9"/></symbol>
+    <clipPath id="cl-ust" clipPathUnits="userSpaceOnUse"><rect x="0" y="0" width="24" height="14.2" vector-effect="non-scaling-stroke"/></clipPath><clipPath id="cl-alt" clipPathUnits="userSpaceOnUse"><rect x="0" y="9.8" width="24" height="14.2" vector-effect="non-scaling-stroke"/></clipPath>
+    <!-- İkon standardı (Özcan 02.12 23:29): tek güneş/bulut/ay/yarım/fare; çizgi ekranda 2 px (non-scaling-stroke) -->
+    <symbol id="n-gunes" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" vector-effect="non-scaling-stroke"/><path d="M18.60 12.00L21.00 12.00M16.67 16.67L18.36 18.36M12.00 18.60L12.00 21.00M7.33 16.67L5.64 18.36M5.40 12.00L3.00 12.00M7.33 7.33L5.64 5.64M12.00 5.40L12.00 3.00M16.67 7.33L18.36 5.64" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="n-bulut" viewBox="0 0 24 24"><path d="M6.6 19.5h9.8a3.7 3.7 0 0 0 .5-7.4 5.1 5.1 0 0 0-9.9 1 3.2 3.2 0 0 0-.4 6.4z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="n-ay" viewBox="0 0 24 24"><path d="M19.5 14.6A8 8 0 0 1 9.4 4.5a8 8 0 1 0 10.1 10.1z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="n-yarim" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" vector-effect="non-scaling-stroke"/><path d="M12 4a8 8 0 0 1 0 16z" style="fill:var(--hf,currentColor);stroke:none" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="n-fare" viewBox="0 0 24 24"><rect x="6" y="2.6" width="12" height="18.8" rx="6" vector-effect="non-scaling-stroke"/><path d="M6 10.2h12M12 2.6v2.2M12 9.6v.6" vector-effect="non-scaling-stroke"/><rect x="10.7" y="4.8" width="2.6" height="4.8" rx="1.3" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="n-arti" viewBox="0 0 24 24"><path d="M12 5.5v13M5.5 12h13" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="n-tik" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="n-x" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-ortam" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2" vector-effect="non-scaling-stroke"/><path d="M9 1.8v1.4M3.6 3.6l1 1M1.8 8h1.4M14.4 3.6l-1 1" vector-effect="non-scaling-stroke"/><path d="M7.5 20h10a4 4 0 0 0 .4-8A5.5 5.5 0 0 0 7.6 13.6 3.2 3.2 0 0 0 7.5 20z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-sahne" viewBox="0 0 24 24"><rect x="3" y="7" width="14" height="12" rx="2" vector-effect="non-scaling-stroke"/><path d="M7 3.5h11.5A2.5 2.5 0 0 1 21 6v9" vector-effect="non-scaling-stroke"/><path d="M8.5 10.5l4 2.5-4 2.5z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-klaket" viewBox="0 0 24 24"><path d="M4 10h16v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z" vector-effect="non-scaling-stroke"/><path d="M4 10l-.6-3.2a1 1 0 0 1 .8-1.2l13.8-2.5a1 1 0 0 1 1.2.8L19.6 7z" vector-effect="non-scaling-stroke"/><path d="M5.6 5.9l2.6-.5 2 4-2.6.5zM11.6 4.8l2.6-.5 2 4-2.6.5z" fill="currentColor" stroke="none" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-grup" viewBox="0 0 24 24"><path d="M12 3l9 4.5-9 4.5-9-4.5z" vector-effect="non-scaling-stroke"/><path d="M3 12l9 4.5 9-4.5" vector-effect="non-scaling-stroke"/><path d="M3 16.5L12 21l9-4.5" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-malz" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" vector-effect="non-scaling-stroke"/><path d="M7.5 9.5a5 5 0 0 1 4-3" vector-effect="non-scaling-stroke"/><path d="M3.5 13.5c3 2 14 2 17 0" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-kut" viewBox="0 0 24 24"><path d="M12 21v-6" vector-effect="non-scaling-stroke"/><path d="M12 15c-4.5 0-7-2.3-7-5.5S8 3 12 3s7 3.3 7 6.5S16.5 15 12 15z" vector-effect="non-scaling-stroke"/><path d="M12 15l-3-3M12 13l3-2.5" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-isik" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4" vector-effect="non-scaling-stroke"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-cephe" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="1" vector-effect="non-scaling-stroke"/><path d="M4 9h16M4 15h16M10 3v18M14 9v6" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-foto" viewBox="0 0 24 24"><path d="M4 8h3l1.5-2.5h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" vector-effect="non-scaling-stroke"/><circle cx="12" cy="13" r="3.5" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-kam" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" vector-effect="non-scaling-stroke"/><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-ayar" viewBox="0 0 24 24"><path d="M9.78 5.15L10.06 2.39A9.8 9.8 0 0 1 13.94 2.39L14.22 5.15A7.2 7.2 0 0 1 16.82 6.65L19.35 5.52A9.8 9.8 0 0 1 21.29 8.87L19.04 10.50A7.2 7.2 0 0 1 19.04 13.50L21.29 15.13A9.8 9.8 0 0 1 19.35 18.48L16.82 17.35A7.2 7.2 0 0 1 14.22 18.85L13.94 21.61A9.8 9.8 0 0 1 10.06 21.61L9.78 18.85A7.2 7.2 0 0 1 7.18 17.35L4.65 18.48A9.8 9.8 0 0 1 2.71 15.13L4.96 13.50A7.2 7.2 0 0 1 4.96 10.50L2.71 8.87A9.8 9.8 0 0 1 4.65 5.52L7.18 6.65A7.2 7.2 0 0 1 9.78 5.15Z" vector-effect="non-scaling-stroke"/><circle cx="12" cy="12" r="3.2" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-ekran" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12.5" rx="2" vector-effect="non-scaling-stroke"/><path d="M9 20.5h6M12 16.5v4" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-gunes" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" vector-effect="non-scaling-stroke"/><path d="M18.60 12.00L21.00 12.00M16.67 16.67L18.36 18.36M12.00 18.60L12.00 21.00M7.33 16.67L5.64 18.36M5.40 12.00L3.00 12.00M7.33 7.33L5.64 5.64M12.00 5.40L12.00 3.00M16.67 7.33L18.36 5.64" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-gok" viewBox="0 0 24 24"><path d="M3 15c3-4 6-6 9-6s6 2 9 6" vector-effect="non-scaling-stroke"/><path d="M3 19h18" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-hava" viewBox="0 0 24 24"><path d="M7 16h10a4 4 0 0 0 .4-8A5.5 5.5 0 0 0 7 9.6 3.2 3.2 0 0 0 7 16z" vector-effect="non-scaling-stroke"/><path d="M8 19l-1 2M12 19l-1 2M16 19l-1 2" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-poz" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" vector-effect="non-scaling-stroke"/><path d="M12 3.5v17" vector-effect="non-scaling-stroke"/><path d="M12 7.5a4.5 4.5 0 0 1 0 9" fill="currentColor" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-tema" viewBox="0 0 24 24"><path d="M19.5 14.6A8 8 0 0 1 9.4 4.5a8 8 0 1 0 10.1 10.1z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-hedef" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5" vector-effect="non-scaling-stroke"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4" vector-effect="non-scaling-stroke"/><circle cx="12" cy="12" r="1.2" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-rozet" viewBox="0 0 24 24"><path d="M12 3c3 3.5 5 6.4 5 9.5a5 5 0 0 1-10 0C7 9.4 9 6.5 12 3z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-pusula" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" vector-effect="non-scaling-stroke"/><path d="M15.5 8.5l-2 5-5 2 2-5z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-klasor" viewBox="0 0 24 24"><path d="M3.5 7a1.5 1.5 0 0 1 1.5-1.5h4l2 2.2h8a1.5 1.5 0 0 1 1.5 1.5V18a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z" vector-effect="non-scaling-stroke"/><path d="M12 10.6v6M9.4 14l2.6 2.6 2.6-2.6" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-k-hizli" viewBox="0 0 24 24"><path d="M13.2 2.5L5.2 13.6h6.1l-1 7.9 8-11.1h-6.1z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-k-dengeli" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" vector-effect="non-scaling-stroke"/><path d="M12 4a8 8 0 0 1 0 16z" style="fill:var(--hf,currentColor);stroke:none" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-k-keskin" viewBox="0 0 24 24"><path d="M12 2.8l1.9 6.3 6.3 1.9-6.3 1.9L12 19.2l-1.9-6.3L3.8 11l6.3-1.9z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-klaket" viewBox="0 0 24 24"><rect x="3" y="9" width="18" height="11.5" rx="1.8" vector-effect="non-scaling-stroke"/><path d="M3 9l1.6-4.6 16 0L19 9M8.2 4.4 6.6 9M13.4 4.4 11.8 9M18.6 4.4 17 9" vector-effect="non-scaling-stroke"/></symbol>
     <!-- Görüntü ön ayarları (Özcan 02.12, tasarımcı on_ayar_ikonlari): Yükle klasör B (kesin), Varsayılan ev B, Kaydet disket A tiresiz (Özcan "ok"). -->
-    <symbol id="i-oa-yukle" viewBox="0 0 24 24"><path d="M3.5 7a1.5 1.5 0 0 1 1.5-1.5h4l2 2.2h8a1.5 1.5 0 0 1 1.5 1.5V18a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z"/><path d="M12 10.6v6M9.4 14l2.6 2.6 2.6-2.6"/></symbol>
-    <symbol id="i-oa-ev" viewBox="0 0 24 24"><path d="M4 10.6L12 4l8 6.6V19a1 1 0 0 1-1 1h-4.6v-5.6H9.6V20H5a1 1 0 0 1-1-1z"/></symbol>
-    <symbol id="i-oa-kaydet" viewBox="0 0 24 24"><path d="M4 5a1 1 0 0 1 1-1h11.6L20 7.4V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M8 4v4.6h7.2V4"/><path d="M7.5 20v-6h9v6"/></symbol>
-    <symbol id="i-oto" viewBox="0 0 24 24"><path d="M8 17l4-10 4 10M9.4 13.6h5.2"/><path d="M4.5 9a8 8 0 0 1 13-3.6M19.5 15a8 8 0 0 1-13 3.6"/><path d="M17.8 2.8v3h-3M6.2 21.2v-3h3"/></symbol>
-    <symbol id="i-fare" viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="6"/><path d="M12 3v6M6 10h12"/></symbol>
+    <symbol id="i-oa-yukle" viewBox="0 0 24 24"><path d="M3.5 7a1.5 1.5 0 0 1 1.5-1.5h4l2 2.2h8a1.5 1.5 0 0 1 1.5 1.5V18a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z" vector-effect="non-scaling-stroke"/><path d="M12 10.6v6M9.4 14l2.6 2.6 2.6-2.6" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-oa-ev" viewBox="0 0 24 24"><path d="M4 10.6L12 4l8 6.6V19a1 1 0 0 1-1 1h-4.6v-5.6H9.6V20H5a1 1 0 0 1-1-1z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-oa-kaydet" viewBox="0 0 24 24"><path d="M4 5a1 1 0 0 1 1-1h11.6L20 7.4V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z" vector-effect="non-scaling-stroke"/><path d="M8 4v4.6h7.2V4" vector-effect="non-scaling-stroke"/><path d="M7.5 20v-6h9v6" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-oto" viewBox="0 0 24 24"><path d="M8 17l4-10 4 10M9.4 13.6h5.2" vector-effect="non-scaling-stroke"/><path d="M4.5 9a8 8 0 0 1 13-3.6M19.5 15a8 8 0 0 1-13 3.6" vector-effect="non-scaling-stroke"/><path d="M17.8 2.8v3h-3M6.2 21.2v-3h3" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-fare" viewBox="0 0 24 24"><rect x="6" y="2.6" width="12" height="18.8" rx="6" vector-effect="non-scaling-stroke"/><path d="M6 10.2h12M12 2.6v2.2M12 9.6v.6" vector-effect="non-scaling-stroke"/><rect x="10.7" y="4.8" width="2.6" height="4.8" rx="1.3" vector-effect="non-scaling-stroke"/></symbol>
     <!-- 0.4.75 Fare menüsü: yan tuş ve işlev ikonları (Orbit, Pan, Zoom, Etrafa bak, Güneş, Sahne, Boş) -->
-    <symbol id="i-fare-yan" viewBox="0 0 24 24"><rect x="6" y="2.6" width="12" height="18.8" rx="6"/><path d="M6 10.2h12"/><path d="M12 2.6v2.2M12 9.6v.6"/><rect x="10.7" y="4.8" width="2.6" height="4.8" rx="1.3"/><g fill="#FF8A5F" stroke="none"><rect x="3.4" y="11.6" width="2.6" height="5" rx="1.2"/></g></symbol>
-    <symbol id="i-f-dondur" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="9" ry="4.3"/><circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none"/><path d="M17.6 5.6l2.4 2.3-3.2.8"/></symbol>
-    <symbol id="i-f-kaydir" viewBox="0 0 24 24"><path d="M12 3.5v17M3.5 12h17M9.6 5.9 12 3.5l2.4 2.4M9.6 18.1l2.4 2.4 2.4-2.4M5.9 9.6 3.5 12l2.4 2.4M18.1 9.6l2.4 2.4-2.4 2.4"/></symbol>
-    <symbol id="i-f-zoom" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.3 15.3 20.5 20.5M10.5 7.8v5.4M7.8 10.5h5.4"/></symbol>
-    <symbol id="i-f-bak" viewBox="0 0 24 24"><path d="M2.5 12s3.5-6.2 9.5-6.2 9.5 6.2 9.5 6.2-3.5 6.2-9.5 6.2S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.7"/></symbol>
-    <symbol id="i-f-gunes" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.8"/><path d="M12 2.8v2.1M12 19.1v2.1M2.8 12h2.1M19.1 12h2.1M5.5 5.5 7 7M17 17l1.5 1.5M5.5 18.5 7 17M17 7l1.5-1.5"/></symbol>
-    <symbol id="i-f-sahne" viewBox="0 0 24 24"><path d="M9 6.5 3.5 12 9 17.5M15 6.5l5.5 5.5-5.5 5.5"/></symbol>
-    <symbol id="i-f-yok" viewBox="0 0 24 24"><path d="M3 12h2.6M8 12h2.6M13.4 12H16M18.4 12H21"/></symbol>
-    <symbol id="i-fare-sol" viewBox="0 0 24 24"><rect x="6" y="2.6" width="12" height="18.8" rx="6"/><path d="M6 10.2h12"/><path d="M12 2.6v2.2M12 9.6v.6"/><rect x="10.7" y="4.8" width="2.6" height="4.8" rx="1.3"/><g fill="#FF8A5F" stroke="none"><path d="M10.1 3.55V9.4H6.8V8.6A5.3 5.3 0 0 1 10.1 3.55z"/></g></symbol>
-    <symbol id="i-fare-orta" viewBox="0 0 24 24"><rect x="6" y="2.6" width="12" height="18.8" rx="6"/><path d="M6 10.2h12"/><path d="M12 2.6v2.2M12 9.6v.6"/><rect x="10.7" y="4.8" width="2.6" height="4.8" rx="1.3"/><g fill="#FF8A5F" stroke="none"><rect x="10.7" y="4.8" width="2.6" height="4.8" rx="1.3"/></g></symbol>
-    <symbol id="i-fare-sag" viewBox="0 0 24 24"><rect x="6" y="2.6" width="12" height="18.8" rx="6"/><path d="M6 10.2h12"/><path d="M12 2.6v2.2M12 9.6v.6"/><rect x="10.7" y="4.8" width="2.6" height="4.8" rx="1.3"/><g fill="#FF8A5F" stroke="none"><path d="M13.9 3.55V9.4h3.3V8.6A5.3 5.3 0 0 0 13.9 3.55z"/></g></symbol>
+    <symbol id="i-fare-yan" viewBox="0 0 24 24"><rect x="6" y="2.6" width="12" height="18.8" rx="6" vector-effect="non-scaling-stroke"/><path d="M6 10.2h12" vector-effect="non-scaling-stroke"/><path d="M12 2.6v2.2M12 9.6v.6" vector-effect="non-scaling-stroke"/><rect x="10.7" y="4.8" width="2.6" height="4.8" rx="1.3" vector-effect="non-scaling-stroke"/><g fill="#FF8A5F" stroke="none"><rect x="3.4" y="11.6" width="2.6" height="5" rx="1.2" vector-effect="non-scaling-stroke"/></g></symbol>
+    <symbol id="i-f-dondur" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="9" ry="4.3" vector-effect="non-scaling-stroke"/><circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none" vector-effect="non-scaling-stroke"/><path d="M17.6 5.6l2.4 2.3-3.2.8" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-f-kaydir" viewBox="0 0 24 24"><path d="M12 3.5v17M3.5 12h17M9.6 5.9 12 3.5l2.4 2.4M9.6 18.1l2.4 2.4 2.4-2.4M5.9 9.6 3.5 12l2.4 2.4M18.1 9.6l2.4 2.4-2.4 2.4" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-f-zoom" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" vector-effect="non-scaling-stroke"/><path d="M15.3 15.3 20.5 20.5M10.5 7.8v5.4M7.8 10.5h5.4" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-f-bak" viewBox="0 0 24 24"><path d="M2.5 12s3.5-6.2 9.5-6.2 9.5 6.2 9.5 6.2-3.5 6.2-9.5 6.2S2.5 12 2.5 12z" vector-effect="non-scaling-stroke"/><circle cx="12" cy="12" r="2.7" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-f-gunes" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.8" vector-effect="non-scaling-stroke"/><path d="M12 2.8v2.1M12 19.1v2.1M2.8 12h2.1M19.1 12h2.1M5.5 5.5 7 7M17 17l1.5 1.5M5.5 18.5 7 17M17 7l1.5-1.5" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-f-sahne" viewBox="0 0 24 24"><path d="M9 6.5 3.5 12 9 17.5M15 6.5l5.5 5.5-5.5 5.5" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-f-yok" viewBox="0 0 24 24"><path d="M3 12h2.6M8 12h2.6M13.4 12H16M18.4 12H21" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-fare-sol" viewBox="0 0 24 24"><rect x="6" y="2.6" width="12" height="18.8" rx="6" vector-effect="non-scaling-stroke"/><path d="M6 10.2h12" vector-effect="non-scaling-stroke"/><path d="M12 2.6v2.2M12 9.6v.6" vector-effect="non-scaling-stroke"/><rect x="10.7" y="4.8" width="2.6" height="4.8" rx="1.3" vector-effect="non-scaling-stroke"/><g fill="#FF8A5F" stroke="none"><path d="M10.1 3.55V9.4H6.8V8.6A5.3 5.3 0 0 1 10.1 3.55z" vector-effect="non-scaling-stroke"/></g></symbol>
+    <symbol id="i-fare-orta" viewBox="0 0 24 24"><rect x="6" y="2.6" width="12" height="18.8" rx="6" vector-effect="non-scaling-stroke"/><path d="M6 10.2h12" vector-effect="non-scaling-stroke"/><path d="M12 2.6v2.2M12 9.6v.6" vector-effect="non-scaling-stroke"/><rect x="10.7" y="4.8" width="2.6" height="4.8" rx="1.3" vector-effect="non-scaling-stroke"/><g fill="#FF8A5F" stroke="none"><rect x="10.7" y="4.8" width="2.6" height="4.8" rx="1.3" vector-effect="non-scaling-stroke"/></g></symbol>
+    <symbol id="i-fare-sag" viewBox="0 0 24 24"><rect x="6" y="2.6" width="12" height="18.8" rx="6" vector-effect="non-scaling-stroke"/><path d="M6 10.2h12" vector-effect="non-scaling-stroke"/><path d="M12 2.6v2.2M12 9.6v.6" vector-effect="non-scaling-stroke"/><rect x="10.7" y="4.8" width="2.6" height="4.8" rx="1.3" vector-effect="non-scaling-stroke"/><g fill="#FF8A5F" stroke="none"><path d="M13.9 3.55V9.4h3.3V8.6A5.3 5.3 0 0 0 13.9 3.55z" vector-effect="non-scaling-stroke"/></g></symbol>
     <!-- Sağ kenar açma/kapama düğmeleri (Özcan seçimi 01.12, arayuz_tasarim/sag_kenar/secim.md) -->
-    <symbol id="i-r-zemin" viewBox="0 0 24 24"><path d="M2.5 17L7 10h14.5L17 17z" fill="currentColor"/></symbol>
+    <symbol id="i-r-zemin" viewBox="0 0 24 24"><path d="M2.5 17L7 10h14.5L17 17z" fill="currentColor" vector-effect="non-scaling-stroke"/></symbol>
     <!-- Hava menüsü ikonları (Özcan 01.12 23:12: başlıklar ikon) -->
     <!-- Hava ikonları: beyaz ince çizgi, renk yalnız vurguda (Özcan 02.12 03:48) -->
     <!-- Zaman ikonları (Özcan 02.12 "bu tarzda çiz"): sarı güneş + turuncu ufuk çizgisi; çizginin güneşe göre yeri zamanı anlatır, gece ay. -->
-    <symbol id="i-h-sabah" viewBox="0 0 24 24"><circle clip-path="url(#cl-ust)" style="stroke:var(--ac-y,currentColor);fill:var(--ac-yf,none)" cx="12" cy="11.6" r="3.4"/><path style="stroke:var(--ac-y,currentColor)" d="M17.0 11.6L19.0 11.6M7.0 11.6L5.0 11.6M8.5 8.1L7.1 6.7M12.0 6.6L12.0 4.6M15.5 8.1L16.9 6.7"/><path style="stroke:var(--ac-h,currentColor);stroke-width:2.2" d="M4 14.2h16"/></symbol>
-    <symbol id="i-h-ogle" viewBox="0 0 24 24"><circle style="stroke:var(--ac-y,currentColor);fill:var(--ac-yf,none)" cx="12" cy="9.2" r="3.4"/><path style="stroke:var(--ac-y,currentColor)" d="M17.0 9.2L19.0 9.2M15.5 12.7L16.9 14.1M12.0 14.2L12.0 16.2M8.5 12.7L7.1 14.1M7.0 9.2L5.0 9.2M8.5 5.7L7.1 4.3M12.0 4.2L12.0 2.2M15.5 5.7L16.9 4.3"/><path style="stroke:var(--ac-h,currentColor);stroke-width:2.2" d="M4 20.2h16"/></symbol>
-    <symbol id="i-h-aksam" viewBox="0 0 24 24"><circle clip-path="url(#cl-alt)" style="stroke:var(--ac-y,currentColor);fill:var(--ac-yf,none)" cx="12" cy="12.4" r="3.4"/><path style="stroke:var(--ac-y,currentColor)" d="M17.0 12.4L19.0 12.4M15.5 15.9L16.9 17.3M12.0 17.4L12.0 19.4M8.5 15.9L7.1 17.3M7.0 12.4L5.0 12.4"/><path style="stroke:var(--ac-h,currentColor);stroke-width:2.2" d="M4 9.8h16"/></symbol>
-    <symbol id="i-h-gece" viewBox="0 0 24 24"><path style="stroke:var(--ac-n,currentColor);fill:var(--ac-nf,none)" d="M14.6 3.6a6.6 6.6 0 1 0 3.6 10.6A5.4 5.4 0 0 1 14.6 3.6z"/><path style="stroke:var(--ac-s2,currentColor)" d="M18.4 4v2.4M17.2 5.2h2.4"/><path style="stroke:var(--ac-h,currentColor);stroke-width:2.2" d="M4 20.2h16"/></symbol>
-    <symbol id="i-h-acik" viewBox="0 0 24 24"><circle style="stroke:var(--ac-o,currentColor)" cx="12" cy="12" r="4.2"/><path style="stroke:var(--ac-o,currentColor)" d="M12 2.6v2.3M12 19.1v2.3M2.6 12h2.3M19.1 12h2.3M5.4 5.4l1.6 1.6M17 17l1.6 1.6M5.4 18.6 7 17M17 7l1.6-1.6"/></symbol>
-    <symbol id="i-h-bulutlu" viewBox="0 0 24 24"><path style="stroke:var(--ac-o,currentColor)" d="M13.6 6.6a3.6 3.6 0 0 1 6.2 3.3M16.8 2.4v1.4M21.4 6.4H20M20.2 3.4l-1 1"/><path d="M6.6 19.5h9.8a3.7 3.7 0 0 0 .5-7.4 5.1 5.1 0 0 0-9.9 1 3.2 3.2 0 0 0-.4 6.4z"/></symbol>
-    <symbol id="i-h-yagmur" viewBox="0 0 24 24"><path d="M7.2 15h10.3a3.9 3.9 0 0 0 .5-7.8 5.4 5.4 0 0 0-10.4 1.1 3.4 3.4 0 0 0-.4 6.7z"/><path style="stroke:var(--ac-b,currentColor)" d="M9.4 17.4 8.2 20.6M12.6 17.4l-1.2 3.2M15.8 17.4l-1.2 3.2"/></symbol>
-    <symbol id="i-h-kar" viewBox="0 0 24 24"><g style="stroke:var(--ac-lb,currentColor)"><path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9"/><path d="M10 4.6 12 6.4l2-1.8M10 19.4l2-1.8 2 1.8M4.9 10.2l2.6-.6-.7-2.6M19.1 13.8l-2.6.6.7 2.6M4.9 13.8l2.6.6-.7 2.6M19.1 10.2l-2.6-.6.7-2.6"/></g></symbol>
-    <symbol id="i-h-sis" viewBox="0 0 24 24"><path style="stroke:var(--ac-s,currentColor)" d="M3.5 8.2c1.6-1.4 3.2-1.4 4.8 0s3.2 1.4 4.8 0 3.2-1.4 4.8 0 2.4 1 2.6.6M3.5 12.4c1.6-1.4 3.2-1.4 4.8 0s3.2 1.4 4.8 0 3.2-1.4 4.8 0 2.4 1 2.6.6"/><path style="stroke:var(--ac-s,currentColor)" stroke-opacity=".6" d="M5.5 16.6c1.3-1.1 2.6-1.1 3.9 0s2.6 1.1 3.9 0 2.6-1.1 3.9 0"/></symbol>
-    <symbol id="i-h-islak" viewBox="0 0 24 24"><path style="stroke:var(--ac-b,currentColor)" d="M12 3.2s6 6.6 6 10.9a6 6 0 0 1-12 0C6 9.8 12 3.2 12 3.2z"/><path d="M9.2 14.4a2.9 2.9 0 0 0 2.6 2.9"/></symbol>
-    <symbol id="i-h-ruzgar" viewBox="0 0 24 24"><path style="stroke:var(--ac-m,currentColor)" d="M3 9.2h11.2a2.6 2.6 0 1 0-2.5-3.3M3 13h15.4a2.8 2.8 0 1 1-2.7 3.5"/><path style="stroke:var(--ac-m,currentColor)" stroke-opacity=".6" d="M3 16.8h7.5"/></symbol>
+    <symbol id="i-h-sabah" viewBox="0 0 24 24"><clipPath id="nc-ust"><rect x="0" y="0" width="24" height="14.6" vector-effect="non-scaling-stroke"/></clipPath><g clip-path="url(#nc-ust)"><use href="#n-gunes" transform="translate(12 15.6) scale(0.9) translate(-12 -12)" /></g><path d="M3.5 15.6h17" style="stroke:var(--ac-h,currentColor)" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-h-ogle" viewBox="0 0 24 24"><use href="#n-gunes" transform="translate(12 10) scale(0.9) translate(-12 -12)" /><path d="M3.5 20.5h17" style="stroke:var(--ac-h,currentColor)" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-h-aksam" viewBox="0 0 24 24"><clipPath id="nc-alt"><rect x="0" y="9.4" width="24" height="15" vector-effect="non-scaling-stroke"/></clipPath><g clip-path="url(#nc-alt)"><use href="#n-gunes" transform="translate(12 8.4) scale(0.9) translate(-12 -12)" /></g><path d="M3.5 8.4h17" style="stroke:var(--ac-h,currentColor)" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-h-gece" viewBox="0 0 24 24"><use href="#n-ay" transform="translate(11.4 10.2) scale(0.78) translate(-12 -12)" /><path d="M18.6 3.4v2.6M17.3 4.7h2.6" vector-effect="non-scaling-stroke"/><path d="M3.5 20.5h17" style="stroke:var(--ac-h,currentColor)" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-h-acik" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" vector-effect="non-scaling-stroke"/><path d="M18.60 12.00L21.00 12.00M16.67 16.67L18.36 18.36M12.00 18.60L12.00 21.00M7.33 16.67L5.64 18.36M5.40 12.00L3.00 12.00M7.33 7.33L5.64 5.64M12.00 5.40L12.00 3.00M16.67 7.33L18.36 5.64" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-h-bulutlu" viewBox="0 0 24 24"><mask id="mk-bul" maskUnits="userSpaceOnUse" x="-2" y="-2" width="28" height="28"><rect x="-2" y="-2" width="28" height="28" fill="#fff" vector-effect="non-scaling-stroke"/><g style="fill:#000;stroke:#000;stroke-width:4.4"><path d="M6.6 19.5h9.8a3.7 3.7 0 0 0 .5-7.4 5.1 5.1 0 0 0-9.9 1 3.2 3.2 0 0 0-.4 6.4z" transform="translate(11.4 13.4) scale(0.95) translate(-12 -12)" vector-effect="non-scaling-stroke"/></g></mask><g mask="url(#mk-bul)"><g transform="translate(16.4 7.4) scale(0.62) translate(-12 -12)"><circle cx="12" cy="12" r="4" vector-effect="non-scaling-stroke"/><path d="M18.60 12.00L21.00 12.00M16.67 16.67L18.36 18.36M12.00 18.60L12.00 21.00M5.40 12.00L3.00 12.00M7.33 7.33L5.64 5.64M12.00 5.40L12.00 3.00M16.67 7.33L18.36 5.64" vector-effect="non-scaling-stroke"/></g></g><use href="#n-bulut" transform="translate(11.4 13.4) scale(0.95) translate(-12 -12)" /></symbol>
+    <symbol id="i-h-yagmur" viewBox="0 0 24 24"><use href="#n-bulut" transform="translate(12 8.6) scale(1) translate(-12 -12)" /><path d="M9.4 18.4l-.9 2.6M12.8 18.4l-.9 2.6M16.2 18.4l-.9 2.6" style="stroke:var(--ac-b,currentColor)" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-h-kar" viewBox="0 0 24 24"><g style="stroke:var(--ac-lb,currentColor)"><path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9" vector-effect="non-scaling-stroke"/><path d="M10 4.6 12 6.4l2-1.8M10 19.4l2-1.8 2 1.8M4.9 10.2l2.6-.6-.7-2.6M19.1 13.8l-2.6.6.7 2.6M4.9 13.8l2.6.6-.7 2.6M19.1 10.2l-2.6-.6.7-2.6" vector-effect="non-scaling-stroke"/></g></symbol>
+    <symbol id="i-h-sis" viewBox="0 0 24 24"><path style="stroke:var(--ac-s,currentColor)" d="M3.5 8.2c1.6-1.4 3.2-1.4 4.8 0s3.2 1.4 4.8 0 3.2-1.4 4.8 0 2.4 1 2.6.6M3.5 12.4c1.6-1.4 3.2-1.4 4.8 0s3.2 1.4 4.8 0 3.2-1.4 4.8 0 2.4 1 2.6.6" vector-effect="non-scaling-stroke"/><path style="stroke:var(--ac-s,currentColor)" stroke-opacity=".6" d="M5.5 16.6c1.3-1.1 2.6-1.1 3.9 0s2.6 1.1 3.9 0 2.6-1.1 3.9 0" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-h-islak" viewBox="0 0 24 24"><path style="stroke:var(--ac-b,currentColor)" d="M12 3.2s6 6.6 6 10.9a6 6 0 0 1-12 0C6 9.8 12 3.2 12 3.2z" vector-effect="non-scaling-stroke"/><path d="M9.2 14.4a2.9 2.9 0 0 0 2.6 2.9" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-h-ruzgar" viewBox="0 0 24 24"><path style="stroke:var(--ac-m,currentColor)" d="M3 9.2h11.2a2.6 2.6 0 1 0-2.5-3.3M3 13h15.4a2.8 2.8 0 1 1-2.7 3.5" vector-effect="non-scaling-stroke"/><path style="stroke:var(--ac-m,currentColor)" stroke-opacity=".6" d="M3 16.8h7.5" vector-effect="non-scaling-stroke"/></symbol>
     <!-- SketchUp gölgelerini izle (Özcan 02.12 seçimi A): SU harflerinin arkasında dolu güneş, yerde harflerin gölgesi. -->
     <!-- Gökyüzü (Özcan 02.12 örneğine benzer özgün çizim): ortada güneş, çevresinde 2 büyük 2 küçük bulut. -->
-    <path id="gk-bulut" d="M1.6 5h6.6a1.9 1.9 0 0 0 .1-3.8A3 3 0 0 0 2.6 1.6 1.7 1.7 0 0 0 1.6 5z"/>
-    <!-- Arka Plan: çerçeve içinde manzara (Özcan 02.12 "arka plana başka bişi bul") --><symbol id="i-r-gok" viewBox="0 0 24 24"><rect x="3.2" y="4.8" width="17.6" height="14.4" rx="2.4"/><path style="stroke:var(--ac-g,currentColor)" d="M3.6 17.2l5.2-5.4 4.1 4.2 2.6-2.6 4.9 4.9"/><circle style="fill:var(--ac-f,none);stroke:var(--ac-o,currentColor)" cx="15.6" cy="9.4" r="1.8"/></symbol>
-    <symbol id="i-h-sketchup" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path style="stroke:var(--ac-b,currentColor)" d="M4 13h16"/><text x="12" y="11" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-size="6.5" font-weight="800" style="fill:currentColor;stroke:none">SU</text></symbol>
-    <symbol id="i-h-fiziksel" viewBox="0 0 24 24"><circle style="fill:var(--ac-f,none);stroke:var(--ac-o,currentColor)" cx="11.6" cy="12.2" r="2.5"/><path style="stroke:var(--ac-o,currentColor)" d="M11.6 7.9v.9M11.6 15.6v.9M7.3 12.2h.9M15 12.2h.9M8.6 9.2l.6.6M14 14.6l.6.6M8.6 15.2l.6-.6M14 9.8l.6-.6"/><use href="#gk-bulut" transform="translate(.9 1.3) scale(.98)"/><use href="#gk-bulut" transform="translate(15.8 4.2) scale(.66)"/><use href="#gk-bulut" transform="translate(1.6 17.2) scale(.66)"/><use href="#gk-bulut" transform="translate(12.8 16.3) scale(.98)"/></symbol>
-    <symbol id="i-h-hdri" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><ellipse style="stroke:var(--ac-b,currentColor)" cx="12" cy="12" rx="3.6" ry="8"/><path d="M4 12h16M5.5 8h13M5.5 16h13"/></symbol>
-    <symbol id="i-h-renk" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path style="fill:var(--ac-r,currentColor);stroke:none" d="M12 4a8 8 0 0 1 0 16z"/></symbol>
-    <symbol id="i-h-poz" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v16"/><path style="fill:var(--ac-o,currentColor);stroke:none" d="M12 7.6a4.4 4.4 0 0 1 0 8.8z"/><path d="M5.6 8.6h3.6M7.4 6.8v3.6M14.8 15.4h3.6" stroke-width="1.4"/></symbol>
-    <symbol id="i-h-sugolge" viewBox="0 0 48 48"><g style="stroke:#FFB347" stroke-width="2.2" stroke-linecap="round"><path d="M35 4.5v3M43.5 13H40.5M41 6.5l-2 2M29 6.5l2 2M41 19.5l-2-2"/></g><circle cx="35" cy="13" r="6" style="fill:#FFB347;stroke:none"/><path d="M6 33h40l-4 11H2z" style="fill:#6E6E76;stroke:none"/><g transform="translate(24 33) skewX(-38) scale(1 -.38) translate(-24 -33)"><text x="24" y="33" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-weight="800" font-size="21" style="fill:#26262A;stroke:none">SU</text></g><text x="24" y="33" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-weight="800" font-size="21" style="fill:#fff;stroke:none">SU</text></symbol>
-    <symbol id="i-h-birikme" viewBox="0 0 24 24"><!-- kardan adam: kırmızı atkı, havuç sola (Özcan 02.12 03:52) --><circle cx="12" cy="15.6" r="4.6"/><circle cx="12" cy="7.6" r="3"/><path style="stroke:var(--ac-o,currentColor)" d="M11.4 7.7 8.6 8.6l2.9.4"/><path style="stroke:var(--ac-r,currentColor)" d="M9.2 10.4c1.9.8 3.7.8 5.6 0M13.9 10.8l.7 2.6"/><path d="M7.6 14 4.6 12M16.4 14l3-2"/><path style="stroke:var(--ac-lb,currentColor)" d="M3 21.4c3-1.4 6-1.4 9 0s6 1.4 9 0"/></symbol>
-    <symbol id="i-test" viewBox="0 0 24 24"><path d="M3.8 17.5A9 9 0 1 1 20.2 17.5"/><path d="M12 14.5l4.3-4.6"/><circle cx="12" cy="14.5" r="1.4"/></symbol>
-    <symbol id="i-r-hava" viewBox="0 0 24 24"><g transform="translate(2.2 -0.6) scale(.82)"><circle cx="9" cy="8" r="3.2" vector-effect="non-scaling-stroke"/><path d="M9 1.8v1.4M3.6 3.6l1 1M1.8 8h1.4M14.4 3.6l-1 1" vector-effect="non-scaling-stroke"/><path d="M7.5 20h10a4 4 0 0 0 .4-8A5.5 5.5 0 0 0 7.6 13.6 3.2 3.2 0 0 0 7.5 20z" vector-effect="non-scaling-stroke"/></g><path d="M9.6 18.6l-.9 2.6M13.4 18.6l-.9 2.6M17.2 18.6l-.9 2.6"/></symbol>
-    <symbol id="i-r-saat" viewBox="0 0 24 24"><path d="M9 6.6 9.6 2.8h4.8l.6 3.8M9 17.4l.6 3.8h4.8l.6-3.8"/><circle cx="12" cy="12" r="5.6"/><path d="M12 9.3V12l1.9 1.3"/></symbol>
-    <symbol id="i-r-eksen" viewBox="0 0 24 24"><g stroke-width="1.9"><path d="M9 15V4" stroke="#4C8DFF"/><path d="M9 15l10 4" stroke="#E5484D"/><path d="M9 15l-6 4" stroke="#3ECF8E"/><circle cx="9" cy="15" r="1.5" fill="currentColor" stroke="none"/></g></symbol>
-    <symbol id="i-r-cizgi" viewBox="0 0 24 24"><path d="M4 20L20 4"/><path d="M4 13l7-7M11 20l7-7"/></symbol>
-    <symbol id="i-r-gpanel" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="5" height="5" rx="1"/><rect x="9.5" y="3.5" width="5" height="5" rx="1"/><rect x="15.5" y="3.5" width="5" height="5" rx="1"/><rect x="3.5" y="9.5" width="5" height="5" rx="1"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><rect x="15.5" y="9.5" width="5" height="5" rx="1"/><rect x="3.5" y="15.5" width="5" height="5" rx="1"/><rect x="9.5" y="15.5" width="5" height="5" rx="1"/><rect x="15.5" y="15.5" width="5" height="5" rx="1"/></symbol>
-    <symbol id="i-r-golge" viewBox="0 0 24 24"><circle cx="7" cy="6" r="2.6"/><path d="M7 1.6v1M2.6 6h1M3.9 2.9l.7.7M10.1 2.9l-.7.7"/><rect x="11" y="9" width="6" height="9" rx=".5"/><path d="M11 18l-7 3h7l6-3" fill="currentColor" fill-opacity=".35"/></symbol>
-    <symbol id="i-r-keskin" viewBox="0 0 24 24"><path d="M8 4h7v11H8z"/><path d="M8 15l-5 5h7l5-5z" fill="currentColor"/><path d="M19.5 3v4M17.5 5h4"/></symbol>
-    <symbol id="i-r-gton" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 7.8a4.2 4.2 0 0 1 0 8.4z" fill="currentColor" stroke="none"/><path d="M12 2v2.4M12 19.6V22M2 12h2.4M19.6 12H22M4.9 4.9l1.7 1.7M17.4 17.4l1.7 1.7M4.9 19.1l1.7-1.7M17.4 6.6l1.7-1.7"/></symbol>
-    <symbol id="i-r-mesafe" viewBox="0 0 24 24"><rect x="2.5" y="6" width="8" height="13" rx=".5"/><rect x="10.5" y="8.5" width="6" height="9" rx=".5" fill="currentColor" fill-opacity=".35"/><rect x="16.5" y="10.5" width="5" height="6" rx=".5" fill="currentColor" fill-opacity=".7"/></symbol>
-    <symbol id="i-r-kuzey" viewBox="0 0 24 24"><path d="M12 2.5l3.5 9h-7z" fill="currentColor"/><path d="M9.5 21v-6l5 6v-6"/></symbol>
-    <symbol id="i-r-pusula2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></symbol>
-    <symbol id="i-r-yagmur" viewBox="0 0 24 24"><path d="M12 3s6 6.8 6 11a6 6 0 0 1-12 0c0-4.2 6-11 6-11z"/></symbol>
-    <symbol id="i-r-kar" viewBox="0 0 24 24"><path d="M12 12L12.00 2.50M12.00 7.80L13.56 6.24M12.00 7.80L10.44 6.24M12.00 4.80L13.27 3.53M12.00 4.80L10.73 3.53M12 12L20.23 7.25M15.64 9.90L17.76 10.47M15.64 9.90L16.21 7.77M18.24 8.40L19.97 8.87M18.24 8.40L18.70 6.66M12 12L20.23 16.75M15.64 14.10L16.21 16.23M15.64 14.10L17.76 13.53M18.24 15.60L18.70 17.34M18.24 15.60L19.97 15.13M12 12L12.00 21.50M12.00 16.20L10.44 17.76M12.00 16.20L13.56 17.76M12.00 19.20L10.73 20.47M12.00 19.20L13.27 20.47M12 12L3.77 16.75M8.36 14.10L6.24 13.53M8.36 14.10L7.79 16.23M5.76 15.60L4.03 15.13M5.76 15.60L5.30 17.34M12 12L3.77 7.25M8.36 9.90L7.79 7.77M8.36 9.90L6.24 10.47M5.76 8.40L5.30 6.66M5.76 8.40L4.03 8.87"/></symbol>
-    <symbol id="i-bilgi" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.6v.1"/></symbol>
+    <path id="gk-bulut" d="M1.6 5h6.6a1.9 1.9 0 0 0 .1-3.8A3 3 0 0 0 2.6 1.6 1.7 1.7 0 0 0 1.6 5z" vector-effect="non-scaling-stroke"/>
+    <!-- Arka Plan: çerçeve içinde manzara (Özcan 02.12 "arka plana başka bişi bul") --><symbol id="i-r-gok" viewBox="0 0 24 24"><rect x="3.2" y="4.8" width="17.6" height="14.4" rx="2.4" vector-effect="non-scaling-stroke"/><path style="stroke:#2ECC71" d="M3.6 17.2l5.2-5.4 4.1 4.2 2.6-2.6 4.9 4.9" vector-effect="non-scaling-stroke"/><circle style="fill:var(--ac-f,#FFD35A);stroke:var(--ac-o,#F6A623)" cx="15.6" cy="9.4" r="1.8" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-h-sketchup" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3" vector-effect="non-scaling-stroke"/><path d="M4 13h16" style="stroke:var(--ac-b,currentColor)" vector-effect="non-scaling-stroke"/><text x="12" y="11" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-size="6.5" font-weight="800" style="fill:currentColor;stroke:none">SU</text></symbol>
+    <symbol id="i-h-fiziksel" viewBox="0 0 24 24"><mask id="mk-fiz" maskUnits="userSpaceOnUse" x="-2" y="-2" width="28" height="28"><rect x="-2" y="-2" width="28" height="28" fill="#fff" vector-effect="non-scaling-stroke"/><g style="fill:#000;stroke:#000;stroke-width:4.4"><path d="M6.6 19.5h9.8a3.7 3.7 0 0 0 .5-7.4 5.1 5.1 0 0 0-9.9 1 3.2 3.2 0 0 0-.4 6.4z" transform="translate(6.6 6.4) scale(0.58) translate(-12 -12)" vector-effect="non-scaling-stroke"/><path d="M6.6 19.5h9.8a3.7 3.7 0 0 0 .5-7.4 5.1 5.1 0 0 0-9.9 1 3.2 3.2 0 0 0-.4 6.4z" transform="translate(17.2 16.2) scale(0.58) translate(-12 -12)" vector-effect="non-scaling-stroke"/></g></mask><g mask="url(#mk-fiz)"><g transform="translate(12 11.4) scale(0.62) translate(-12 -12)"><circle cx="12" cy="12" r="4" vector-effect="non-scaling-stroke"/><path d="M18.60 12.00L21.00 12.00M12.00 18.60L12.00 21.00M7.33 16.67L5.64 18.36M5.40 12.00L3.00 12.00M12.00 5.40L12.00 3.00M16.67 7.33L18.36 5.64" vector-effect="non-scaling-stroke"/></g></g><use href="#n-bulut" transform="translate(6.6 6.4) scale(0.58) translate(-12 -12)" /><use href="#n-bulut" transform="translate(17.2 16.2) scale(0.58) translate(-12 -12)" /></symbol>
+    <symbol id="i-h-hdri" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" vector-effect="non-scaling-stroke"/><ellipse style="stroke:var(--ac-b,currentColor)" cx="12" cy="12" rx="3.6" ry="8" vector-effect="non-scaling-stroke"/><path d="M4 12h16M5.5 8h13M5.5 16h13" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-h-renk" viewBox="0 0 24 24"><g style="--hf:var(--ac-r,#E5483A)"><use href="#n-yarim" transform="translate(12 12) scale(1.0) translate(-12 -12)" /></g></symbol>
+    <symbol id="i-h-poz" viewBox="0 0 24 24"><g style="--hf:var(--ac-o,#F6A623)"><use href="#n-yarim" transform="translate(12 12) scale(1.0) translate(-12 -12)" /></g><path d="M5.4 8.6h3M6.9 7.1v3M15 15.4h3" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-h-sugolge" viewBox="0 0 24 24"><mask id="mk-su2" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><rect width="24" height="24" fill="#fff" vector-effect="non-scaling-stroke"/><text x="12" y="16.5" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-weight="800" font-size="10.5" style="fill:#000;stroke:#000;stroke-width:2.4">SU</text></mask><g mask="url(#mk-su2)" style="color:var(--ac-y,#FFD35A)"><g transform="translate(18.4 5.6) scale(0.52) translate(-12 -12)"><circle cx="12" cy="12" r="4" vector-effect="non-scaling-stroke"/><path d="M18.60 12.00L21.00 12.00M16.67 16.67L18.36 18.36M12.00 18.60L12.00 21.00M7.33 16.67L5.64 18.36M5.40 12.00L3.00 12.00M7.33 7.33L5.64 5.64M12.00 5.40L12.00 3.00M16.67 7.33L18.36 5.64" vector-effect="non-scaling-stroke"/></g></g><path d="M3 16.5h20l-2 5.5H1z" style="fill:#6E6E76;stroke:none" vector-effect="non-scaling-stroke"/><g transform="translate(12 16.5) skewX(-38) scale(1 -.38) translate(-12 -16.5)"><text x="12" y="16.5" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-weight="800" font-size="10.5" style="fill:#26262A;stroke:none">SU</text></g><text x="12" y="16.5" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-weight="800" font-size="10.5" style="fill:#fff;stroke:none">SU</text></symbol>
+    <symbol id="i-h-birikme" viewBox="0 0 24 24"><!-- kardan adam: kırmızı atkı, havuç sola (Özcan 02.12 03:52) --><circle cx="12" cy="15.6" r="4.6" vector-effect="non-scaling-stroke"/><circle cx="12" cy="7.6" r="3" vector-effect="non-scaling-stroke"/><path style="stroke:var(--ac-o,currentColor)" d="M11.4 7.7 8.6 8.6l2.9.4" vector-effect="non-scaling-stroke"/><path style="stroke:var(--ac-r,currentColor)" d="M9.2 10.4c1.9.8 3.7.8 5.6 0M13.9 10.8l.7 2.6" vector-effect="non-scaling-stroke"/><path d="M7.6 14 4.6 12M16.4 14l3-2" vector-effect="non-scaling-stroke"/><path style="stroke:var(--ac-lb,currentColor)" d="M3 21.4c3-1.4 6-1.4 9 0s6 1.4 9 0" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-test" viewBox="0 0 24 24"><path d="M3.8 17.5A9 9 0 1 1 20.2 17.5" vector-effect="non-scaling-stroke"/><path d="M12 14.5l4.3-4.6" vector-effect="non-scaling-stroke"/><circle cx="12" cy="14.5" r="1.4" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-r-hava" viewBox="0 0 24 24"><mask id="mk-hava" maskUnits="userSpaceOnUse" x="-2" y="-2" width="28" height="28"><rect x="-2" y="-2" width="28" height="28" fill="#fff" vector-effect="non-scaling-stroke"/><g style="fill:#000;stroke:#000;stroke-width:4.4"><path d="M6.6 19.5h9.8a3.7 3.7 0 0 0 .5-7.4 5.1 5.1 0 0 0-9.9 1 3.2 3.2 0 0 0-.4 6.4z" transform="translate(13.4 9.8) scale(0.82) translate(-12 -12)" vector-effect="non-scaling-stroke"/></g></mask><g mask="url(#mk-hava)"><g transform="translate(6.0 4.8) scale(0.58) translate(-12 -12)"><circle cx="12" cy="12" r="4" vector-effect="non-scaling-stroke"/><path d="M18.60 12.00L21.00 12.00M12.00 18.60L12.00 21.00M7.33 16.67L5.64 18.36M5.40 12.00L3.00 12.00M7.33 7.33L5.64 5.64M12.00 5.40L12.00 3.00M16.67 7.33L18.36 5.64" vector-effect="non-scaling-stroke"/></g></g><use href="#n-bulut" transform="translate(13.4 9.8) scale(0.82) translate(-12 -12)" /><path d="M11.2 18.6l-.9 2.6M14.2 18.6l-.9 2.6M17.2 18.6l-.9 2.6" style="stroke:var(--ac-b,currentColor)" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-r-saat" viewBox="0 0 24 24"><path d="M9 6.6 9.6 2.8h4.8l.6 3.8M9 17.4l.6 3.8h4.8l.6-3.8" vector-effect="non-scaling-stroke"/><circle cx="12" cy="12" r="5.6" vector-effect="non-scaling-stroke"/><path d="M12 9.3V12l1.9 1.3" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-r-eksen" viewBox="0 0 24 24"><g stroke-width="2"><path d="M9 15V4" stroke="#4C8DFF" vector-effect="non-scaling-stroke"/><path d="M9 15l10 4" stroke="#E5484D" vector-effect="non-scaling-stroke"/><path d="M9 15l-6 4" stroke="#2ECC71" vector-effect="non-scaling-stroke"/><circle cx="9" cy="15" r="1.5" fill="currentColor" stroke="none" vector-effect="non-scaling-stroke"/></g></symbol>
+    <symbol id="i-r-cizgi" viewBox="0 0 24 24"><path d="M4 20L20 4" vector-effect="non-scaling-stroke"/><path d="M4 13l7-7M11 20l7-7" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-r-gpanel" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="5" height="5" rx="1" vector-effect="non-scaling-stroke"/><rect x="9.5" y="3.5" width="5" height="5" rx="1" vector-effect="non-scaling-stroke"/><rect x="15.5" y="3.5" width="5" height="5" rx="1" vector-effect="non-scaling-stroke"/><rect x="3.5" y="9.5" width="5" height="5" rx="1" vector-effect="non-scaling-stroke"/><rect x="9.5" y="9.5" width="5" height="5" rx="1" vector-effect="non-scaling-stroke"/><rect x="15.5" y="9.5" width="5" height="5" rx="1" vector-effect="non-scaling-stroke"/><rect x="3.5" y="15.5" width="5" height="5" rx="1" vector-effect="non-scaling-stroke"/><rect x="9.5" y="15.5" width="5" height="5" rx="1" vector-effect="non-scaling-stroke"/><rect x="15.5" y="15.5" width="5" height="5" rx="1" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-r-golge" viewBox="0 0 24 24"><mask id="mk-golge" maskUnits="userSpaceOnUse" x="-2" y="-2" width="28" height="28"><rect x="-2" y="-2" width="28" height="28" fill="#fff" vector-effect="non-scaling-stroke"/><g style="fill:#000;stroke:#000;stroke-width:4.4"><rect x="11" y="9" width="6" height="9" rx=".5" vector-effect="non-scaling-stroke"/></g></mask><g mask="url(#mk-golge)"><use href="#n-gunes" transform="translate(6.8 6.6) scale(0.58) translate(-12 -12)" /></g><rect x="11" y="9" width="6" height="9" rx=".5" vector-effect="non-scaling-stroke"/><path d="M11 18l-7 3h7l6-3" fill="currentColor" fill-opacity=".35" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-r-keskin" viewBox="0 0 24 24"><path d="M8 4h7v11H8z" vector-effect="non-scaling-stroke"/><path d="M8 15l-5 5h7l5-5z" fill="currentColor" vector-effect="non-scaling-stroke"/><path d="M19.5 3v4M17.5 5h4" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-r-gton" viewBox="0 0 24 24"><use href="#n-gunes" transform="translate(12 12) scale(1.0) translate(-12 -12)" /><path d="M12 8a4 4 0 0 1 0 8z" style="fill:currentColor;stroke:none" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-r-mesafe" viewBox="0 0 24 24"><rect x="2.5" y="6" width="8" height="13" rx=".5" vector-effect="non-scaling-stroke"/><rect x="10.5" y="8.5" width="6" height="9" rx=".5" fill="currentColor" fill-opacity=".35" vector-effect="non-scaling-stroke"/><rect x="16.5" y="10.5" width="5" height="6" rx=".5" fill="currentColor" fill-opacity=".7" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-r-kuzey" viewBox="0 0 24 24"><path d="M12 2.5l3.5 9h-7z" fill="currentColor" vector-effect="non-scaling-stroke"/><path d="M9.5 21v-6l5 6v-6" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-r-pusula2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" vector-effect="non-scaling-stroke"/><path d="M15.5 8.5l-2 5-5 2 2-5z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-r-yagmur" viewBox="0 0 24 24"><path d="M12 3s6 6.8 6 11a6 6 0 0 1-12 0c0-4.2 6-11 6-11z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-r-kar" viewBox="0 0 24 24"><path d="M12 12L12.00 2.50M12.00 7.80L13.56 6.24M12.00 7.80L10.44 6.24M12.00 4.80L13.27 3.53M12.00 4.80L10.73 3.53M12 12L20.23 7.25M15.64 9.90L17.76 10.47M15.64 9.90L16.21 7.77M18.24 8.40L19.97 8.87M18.24 8.40L18.70 6.66M12 12L20.23 16.75M15.64 14.10L16.21 16.23M15.64 14.10L17.76 13.53M18.24 15.60L18.70 17.34M18.24 15.60L19.97 15.13M12 12L12.00 21.50M12.00 16.20L10.44 17.76M12.00 16.20L13.56 17.76M12.00 19.20L10.73 20.47M12.00 19.20L13.27 20.47M12 12L3.77 16.75M8.36 14.10L6.24 13.53M8.36 14.10L7.79 16.23M5.76 15.60L4.03 15.13M5.76 15.60L5.30 17.34M12 12L3.77 7.25M8.36 9.90L7.79 7.77M8.36 9.90L6.24 10.47M5.76 8.40L5.30 6.66M5.76 8.40L4.03 8.87" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-bilgi" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" vector-effect="non-scaling-stroke"/><path d="M12 11v5.5M12 7.6v.1" vector-effect="non-scaling-stroke"/></symbol>
   </svg>
 
   <header id="bar">

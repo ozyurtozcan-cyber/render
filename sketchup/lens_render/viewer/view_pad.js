@@ -11,17 +11,17 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 // Üst köşeler: A arka-sol, B arka-sağ, C ön-sağ, D ön-sol; alttakiler küçük harf (b gizli köşe).
 const P = { A: [2, 4.3], B: [14, 2], C: [22, 6.3], D: [9, 8.7], a: [2.3, 15.9], b: [14, 13.4], c: [21.6, 18.3], d: [9.2, 21.4] };
 const EDGES = ['AB', 'BC', 'CD', 'DA', 'ab', 'bc', 'cd', 'da', 'Aa', 'Bb', 'Cc', 'Dd'];
-const seg = (e, attrs) => `<line x1="${P[e[0]][0]}" y1="${P[e[0]][1]}" x2="${P[e[1]][0]}" y2="${P[e[1]][1]}" ${attrs}/>`;
+const seg = (e, attrs) => `<line x1="${P[e[0]][0]}" y1="${P[e[0]][1]}" x2="${P[e[1]][0]}" y2="${P[e[1]][1]}" ${attrs} vector-effect="non-scaling-stroke"/>`;
 // ayna: sağ sütundaki izolar soldakilerin yatay aynası (Özcan 02.12 "soldaki izoların aynası olsun").
 const cube = (k, ayna = false) => {
-  const st = (e) => (e.includes(k) ? 'stroke="#3ECF8E" stroke-width="1.75"' : 'stroke="currentColor" stroke-width="1.3"');
+  const st = (e) => (e.includes(k) ? 'stroke="#2ECC71" stroke-width="2"' : 'stroke="currentColor" stroke-width="2"'); // ikon standardı: çizgi 2 px, yeşil #2ECC71
   // Arkada kalan 3 kenar (gizli köşe b'ye bağlananlar) çizilmez (Özcan, 0.4.18); üst yüz şeffaf.
   const front = EDGES.filter((e) => !e.includes('b')).map((e) => seg(e, st(e))).join('');
   const body = ayna ? `<g transform="translate(24 0) scale(-1 1)">${front}</g>` : front;
   return `<svg viewBox="0 0 24 24" class="vp-i" fill="none" stroke-linecap="round">${body}</svg>`;
 };
 const arrow = (rot) => `<svg viewBox="0 0 24 24" class="vp-i" style="transform:rotate(${rot}deg)"><path d="M12 5l7 13H5z" fill="currentColor"/></svg>`;
-const square = '<svg viewBox="0 0 24 24" class="vp-i"><rect x="6" y="6" width="12" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+const square = '<svg viewBox="0 0 24 24" class="vp-i"><rect x="6" y="6" width="12" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>';
 
 // Izgara sırası: soldan sağa, yukarıdan aşağı. corner: views.js'teki izo köşe sırası
 // (0 ön-sağ, 1 arka-sağ, 2 arka-sol, 3 ön-sol).
@@ -47,11 +47,11 @@ export function initViewPad(root, { setView, onAdd, onLayout, onClose, headHost,
   // Sağ sütunda açma/kapama düğmesi olmadığı için eski 'kapali' kaydı okunmaz; panel hep açık gelir.
 
   root.innerHTML = '<div class="vp-head"><button class="vp-add" type="button" aria-label="Lens sahnesi ekle">'
-    + '<svg viewBox="0 0 24 24" class="vp-i"><path d="M6 12h12M12 6v12" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button>'
+    + '<svg viewBox="0 0 24 24" class="vp-i"><path d="M12 5.5v13M5.5 12h13" stroke="currentColor" stroke-width="2" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg></button>'
     // Lens logosu "Yenile": sahneyi SketchUp'tan yeniden alır (Özcan 02.12; Bilgi kartındaki düğme kalktı).
     + '<span class="vp-t"><button class="vp-logo-b" type="button" title="Yenile" aria-label="Yenile"><img class="vp-logo" src="lens.svg" alt=""></button></span>'
     + '<button class="vp-x" type="button" aria-label="Kapat">'
-    + '<svg viewBox="0 0 24 24" class="vp-i"><path d="M7 7l10 10M17 7L7 17" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg></button></div>'
+    + '<svg viewBox="0 0 24 24" class="vp-i"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" stroke="currentColor" stroke-width="2" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg></button></div>'
     + `<div class="vp-grid">${PAD.map((p) => `<button type="button" class="vp-b" data-id="${p.id}" aria-label="${esc(p.tip)}">${p.icon}</button>`).join('')}</div>`;
 
   if (!IZGARA) root.querySelector('.vp-grid').style.display = 'none';
