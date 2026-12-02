@@ -180,6 +180,12 @@ module LensRender
       @clients.reject!(&:closed?)
     end
 
+    # Ek klasör bağlama: ör. '/kutuphane/' => Lens kütüphanesi (HDRI vb.). Yalnız o klasörün içi sunulur.
+    def mount(prefix, dir)
+      @mounts ||= {}
+      @mounts[prefix] = File.expand_path(dir)
+    end
+
     def send_text(client, str)
       client.enqueue(self.class.frame(str.to_s.dup.force_encoding(Encoding::BINARY), 0x1))
     end
@@ -323,9 +329,16 @@ module LensRender
     def serve_static(client, raw_path, head_only)
       path = raw_path.split('?', 2).first.to_s
       path = '/index.html' if path == '/' || path.empty?
-      rel = path.sub(%r{\A/+}, '')
-      full = File.expand_path(rel, @static_root)
-      inside = full.start_with?(@static_root + File::SEPARATOR) || full.start_with?(@static_root + '/')
+      root = @static_root
+      (@mounts || {}).each do |prefix, dir|
+        next unless path.start_with?(prefix)
+        root = dir
+        path = path[prefix.length..]
+        break
+      end
+      rel = percent_decode(path.sub(%r{\A/+}, ''))
+      full = File.expand_path(rel, root)
+      inside = full.start_with?(root + File::SEPARATOR) || full.start_with?(root + '/')
       unless inside && File.file?(full)
         respond(client, 404, 'text/plain; charset=utf-8', 'Bulunamadı')
         return
@@ -333,6 +346,11 @@ module LensRender
       body = File.binread(full)
       type = MIME[File.extname(full).downcase] || 'application/octet-stream'
       respond(client, 200, type, body, head_only)
+    end
+
+    # %20 gibi kodları çözer (Türkçe ve boşluklu dosya adları).
+    def percent_decode(str)
+      str.gsub(/%([0-9A-Fa-f]{2})/) { Regexp.last_match(1).hex.chr }.force_encoding(Encoding::UTF_8)
     end
 
     def respond(client, code, type, body, head_only = false)

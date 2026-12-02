@@ -998,7 +998,7 @@ const POPS = {
     // Kar birikmesi Kar'ın hemen yanında (Özcan 01.12 23:24); Islak ve Rüzgar ayraçtan sonra.
     extras: { poz: { label: 'Pozlama', key: 'exposure', first: true }, birikme: { label: 'Kar birikmesi', key: 'birikme', above: 'kar' }, nem: { label: 'Islak', key: 'wet' }, ruzgar: { label: 'Rüzgar', key: 'wind' } } },
   gok: { presets: SKY_PRESETS, key: 'sky', icons: true, level: { sketchup: 'skyPower', fiziksel: 'skyPower', hdri: 'skyPower', renk: 'skyPower' },
-    apply: (k) => { if (k === 'hdri' && !env.hdri) $('e-hdri').click(); env.set({ sky: k }); } },
+    apply: (k) => { if (k === 'hdri' && !env.hdri && !hdriPick()) $('e-hdri').click(); env.set({ sky: k }); } },
 };
 // Konum (şehir, enlem, boylam): Pusula açılınca düğmenin soluna açılır (Özcan 01.12 23:28).
 // Ortam'daki alanlar buraya taşınır; olayları env_panel.js'te aynen çalışır.
@@ -1169,8 +1169,27 @@ popShows.push((on) => { if (!on) showKonum(false); });
       // Gökyüzü: HDRI'nin altında dosya seç, Renk'in altında renk kutusu (Ortam'daki alanlar buraya taşınır).
       if (popDef.key === 'sky') {
         const ek = (k, el) => { const gw = pop.querySelector(`.pi[data-v="${k}"] > .gw`); if (!gw || !el) return; const d = document.createElement('label'); d.className = 'gk-ek'; d.appendChild(el); gw.appendChild(d); };
-        const f = document.querySelector('#hdri-box label.file'); if (f) { f.classList.remove('file'); ek('hdri', f); }
-        ek('renk', $('e-color'));
+        // HDRI'nin üstünde "Dosya aç" (klasör) düğmesi (Özcan 02.12); seçilen dosya Lens kütüphanesine kopyalanır.
+        const hp = pop.querySelector('.pi[data-v="hdri"]'), f = document.querySelector('#hdri-box label.file');
+        if (hp && f) {
+          f.classList.remove('file'); f.className = 'pi ust hdri-ac'; f.title = 'Dosya aç'; f.setAttribute('aria-label', 'Dosya aç');
+          f.insertAdjacentHTML('afterbegin', '<svg class="i"><use href="#i-klasor"/></svg>');
+          f.addEventListener('click', (e) => { if (hdriPick()) e.preventDefault(); });
+          hp.appendChild(f);
+        }
+        // Düz renk paleti Renk düğmesinin üstünde, düğme boyutunda (Özcan 02.12 "renk paleti üste gelsin buton boyutunda").
+        const rp = pop.querySelector('.pi[data-v="renk"]'), ci = $('e-color');
+        // Üstünde de serbest renk seçici (Özcan 02.12 "renk seçici ekleyelim"): renk penceresi, Windows'ta damlalığıyla.
+        if (rp && ci) {
+          const pal = document.createElement('div'); pal.className = 'pi ust renk'; pal.title = 'Renk paleti';
+          for (const c of ['#FFFFFF', '#BFD9F2', '#EDE3D1', '#D9D9D9', '#7A7A7E', '#1C1C1E']) {
+            const sw = document.createElement('button'); sw.style.setProperty('--sw', c); sw.title = c; sw.setAttribute('aria-label', `Renk ${c}`);
+            sw.addEventListener('click', () => { env.set({ color: c.toLowerCase() }); ci.value = c.toLowerCase(); });
+            pal.appendChild(sw);
+          }
+          const sec = document.createElement('label'); sec.className = 'pi ust renk-sec'; sec.title = 'Renk seçici'; sec.setAttribute('aria-label', 'Renk seçici');
+          sec.appendChild(ci); rp.append(pal, sec);
+        }
       }
       const show = (on) => {
         if (on) for (const f of popShows) if (f !== show) f(false);
@@ -1297,6 +1316,20 @@ function send(obj) {
   if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
 }
 
+// HDRI dosyası: SketchUp'a bağlıyken SketchUp'ın dosya penceresi açılır, dosya Lens kütüphanesine kopyalanır
+// ve oradan yüklenir (Özcan 02.12). Bağlı değilse (tarayıcı) false döner, tarayıcının dosya seçicisi kullanılır.
+function hdriPick() {
+  if (!ws || ws.readyState !== WebSocket.OPEN) return false;
+  send({ t: 'hdri_pick' });
+  return true;
+}
+function hdriFromLibrary(name, url, quiet) {
+  const v = $('v-hdri'); if (!quiet && v) v.textContent = 'Yükleniyor…';
+  return env.loadHdri({ url: url || `/kutuphane/hdri/${encodeURIComponent(name)}`, name })
+    .then(() => panel.refresh())
+    .catch(() => { if (!quiet) flash('HDRI okunamadı. .hdr (Radiance) dosyası seçin.'); });
+}
+
 function handle(msg) {
   switch (msg.t) {
     case 'hello':
@@ -1364,10 +1397,16 @@ function handle(msg) {
       flash('Lens güncellendi, yenileniyor…');
       setTimeout(() => location.reload(), 600);
       break;
+    case 'hdri_file':
+      if (msg.error) flash(`HDRI kopyalanamadı: ${msg.error}`);
+      else hdriFromLibrary(msg.name, msg.url, false);
+      break;
     case 'env':
       // Lens her açıldığında tarih o günün tarihi; kayıtlı tarih olsa bile (Özcan 02.12 "ne zaman açarsak o gün"). Saat kayıttaki gibi.
       { const t = new Date(); env.replace(cleanSettings({ ...msg.env, month: t.getMonth() + 1, day: t.getDate() })); }
       panel.refresh();
+      // Modeldeki HDRI adı Lens kütüphanesinde varsa kendiliğinden yüklenir.
+      if (env.settings.hdriName && !env.hdri) hdriFromLibrary(env.settings.hdriName, null, true);
       $('e-saved').textContent = 'modelden yüklendi'; $('e-saved').title = 'Ortam ayarı modelden yüklendi';
       break;
     case 'ready':

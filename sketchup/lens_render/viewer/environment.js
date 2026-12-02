@@ -1001,17 +1001,19 @@ export class Environment {
 
   // --- HDRI ---------------------------------------------------------------
 
+  /** file: seçilen dosya ya da { url, name } (Lens kütüphanesinden, Özcan 02.12). */
   loadHdri(file) {
     return new Promise((resolve, reject) => {
-      const url = URL.createObjectURL(file);
+      const own = !file.url;
+      const url = own ? URL.createObjectURL(file) : file.url;
       new RGBELoader().setDataType(THREE.FloatType).load(url, (tex) => {
-        URL.revokeObjectURL(url);
+        if (own) URL.revokeObjectURL(url);
         tex.mapping = THREE.EquirectangularReflectionMapping;
         if (this.hdri) { this.hdri.texture.dispose(); this.hdri.envRT?.dispose(); }
         this.hdri = { texture: tex, envRT: this.pmrem.fromEquirectangular(tex), texSun: findBrightest(tex) };
         this.set({ sky: 'hdri', hdriName: file.name });
         resolve();
-      }, undefined, (err) => { URL.revokeObjectURL(url); reject(err); });
+      }, undefined, (err) => { if (own) URL.revokeObjectURL(url); reject(err); });
     });
   }
 

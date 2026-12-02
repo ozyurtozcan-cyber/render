@@ -14,6 +14,8 @@
 # tanımlar yeniden hesaplanmaz.
 
 require 'json'
+require 'fileutils'
+require 'erb'
 
 module LensRender
   class Sync
@@ -36,9 +38,14 @@ module LensRender
 
     attr_reader :model, :stats
 
+    # Kullanıcı başına tek Lens kütüphanesi (Özcan 01.12 karma yol: proje yanında dosya yok).
+    # Windows: %APPDATA%\Lens\kutuphane. Görüntüleyici /kutuphane/... adresinden okur.
+    LIB_DIR = File.join(ENV['APPDATA'] || File.join(Dir.home, '.config'), 'Lens', 'kutuphane')
+
     def initialize(server, logger: nil)
       @server = server
       @logger = logger
+      @server.mount('/kutuphane/', LIB_DIR) if @server.respond_to?(:mount)
       @model = nil
       @xf_cache = {}        # inst_id => [matris, imza, örnek]
       @def_cache = {}       # def_id => { frames:, child_defs:, tris: }
@@ -339,6 +346,22 @@ module LensRender
       d[:need_camera] = true
     end
 
+    # HDRI "Dosya aç": SketchUp'ın dosya penceresiyle seçilir, Lens kütüphanesine kopyalanır
+    # (Özcan 02.12). Model başka zaman açılınca da aynı ad kütüphaneden yüklenir; .skp'ye yalnız ad yazılır.
+    def pick_hdri(client)
+      path = UI.openpanel('HDRI seç', '', 'HDRI (*.hdr)|*.hdr||')
+      return if path.nil? || path.empty?
+      name = File.basename(path)
+      dir = File.join(LIB_DIR, 'hdri')
+      FileUtils.mkdir_p(dir)
+      dest = File.join(dir, name)
+      FileUtils.cp(path, dest) unless File.exist?(dest) && File.size(dest) == File.size(path)
+      send_to(client, { t: 'hdri_file', name: name, url: "/kutuphane/hdri/#{ERB::Util.url_encode(name)}" })
+    rescue StandardError => e
+      log("HDRI kopyalanamadı: #{e.message}")
+      send_to(client, { t: 'hdri_file', error: e.message })
+    end
+
     # Hız testi sonucu eklenti klasörüne yazılır (lens_render/hiz_testi.json).
     def save_perf(data)
       return unless data.is_a?(Hash)
@@ -359,6 +382,7 @@ module LensRender
       when 'camera_set' then set_camera(msg['cam'])
       when 'scene_move' then move_scene(msg['name'])
       when 'perf' then save_perf(msg['data'])
+      when 'hdri_pick' then UI.start_timer(0, false) { pick_hdri(client) }
       end
     rescue JSON::ParserError
       nil

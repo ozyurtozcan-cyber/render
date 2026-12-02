@@ -232,6 +232,20 @@
     /* Gökyüzü seçeneklerinin altındaki HDRI dosyası ve renk kutusu */
     #gok-pop .gk-ek { display: flex; align-items: center; justify-content: center; max-width: 120px; font-size: 11px; font-weight: 600; background: rgba(28,27,30,.82); color: var(--tx); border: 1px solid var(--line); border-radius: 8px; padding: 3px 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
     #gok-pop .gk-ek input[type=file] { display: none; }
+    /* Düz renk: Renk düğmesinin üstünde düğme boyutunda 6'lı palet, onun üstünde renk seçici (Özcan 02.12). */
+    /* HDRI'nin üstünde Dosya aç (klasör) düğmesi (Özcan 02.12). */
+    #gok-pop .pi.ust.hdri-ac { display: grid; place-items: center; width: 44px; height: 36px; box-sizing: border-box; border-radius: 10px; background: rgba(28,27,30,.58); border: 1px solid var(--line); box-shadow: var(--sh); color: var(--tx); cursor: pointer; }
+    [data-t=acik] #gok-pop .pi.ust.hdri-ac, [data-t=acik] #gok-pop .pi.ust.renk { background: rgba(251,249,246,.62); }
+    #gok-pop .pi.ust.hdri-ac:hover { transform: scale(1.08); }
+    #gok-pop .pi.ust.hdri-ac input, #gok-pop .pi.ust.hdri-ac span { display: none; }
+    #gok-pop .pi[data-v="hdri"]:not(.on) > .pi.ust.hdri-ac { display: none; }
+    #gok-pop .pi.ust.renk { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; width: 44px; height: 36px; padding: 3px; box-sizing: border-box; border-radius: 10px; background: rgba(28,27,30,.58); border: 1px solid var(--line); box-shadow: var(--sh); }
+    #gok-pop .pi.ust.renk > button { background: var(--sw) !important; box-shadow: none !important; width: auto; height: auto; min-width: 0; border: 1px solid rgba(255,255,255,.25); border-radius: 4px; padding: 0; cursor: pointer; }
+    #gok-pop .pi.ust.renk > button:hover { transform: scale(1.12); }
+    #gok-pop .pi.ust.renk-sec { bottom: calc(100% + 9px + 36px + 6px); display: block; width: 44px; height: 36px; border-radius: 10px; overflow: hidden; cursor: pointer; box-shadow: var(--sh);
+      background: conic-gradient(#ff4d4d, #ffd24d, #6ee36e, #4dd2ff, #6b6bff, #e24de2, #ff4d4d); border: 1px solid var(--line); }
+    #gok-pop .pi.ust.renk-sec input[type=color] { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+    #gok-pop .pi[data-v="renk"]:not(.on) > :is(.pi.ust.renk, .pi.ust.renk-sec) { display: none; }
     #gok-pop .gk-ek input[type=color] { width: 34px; height: 20px; border: 0; padding: 0; background: none; cursor: pointer; }
     #rail .rb.on { opacity: 1; background: rgba(255,106,61,.16); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
     #rail .rsep { height: 1px; margin: 3px 7px; background: var(--line); flex: none; }
@@ -605,6 +619,7 @@
     <symbol id="i-hedef" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4"/><circle cx="12" cy="12" r="1.2"/></symbol>
     <symbol id="i-rozet" viewBox="0 0 24 24"><path d="M12 3c3 3.5 5 6.4 5 9.5a5 5 0 0 1-10 0C7 9.4 9 6.5 12 3z"/></symbol>
     <symbol id="i-pusula" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></symbol>
+    <symbol id="i-klasor" viewBox="0 0 24 24"><path d="M3 7.5V18a1.5 1.5 0 0 0 1.5 1.5h15A1.5 1.5 0 0 0 21 18V9a1.5 1.5 0 0 0-1.5-1.5H12L10 5H4.5A1.5 1.5 0 0 0 3 6.5z"/><path d="M12 11v5M9.5 13.5L12 11l2.5 2.5"/></symbol>
     <symbol id="i-fare" viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="6"/><path d="M12 3v6M6 10h12"/></symbol>
     <symbol id="i-fare-sol" viewBox="0 0 24 24"><path d="M6 9.5V8.5a6 6 0 0 1 6-6v7z" fill="#F07A2C" stroke="none"/><rect x="6" y="2.5" width="12" height="19" rx="6"/><path d="M12 2.5v7M6 9.5h12"/></symbol>
     <symbol id="i-fare-orta" viewBox="0 0 24 24"><rect x="10.6" y="4.5" width="2.8" height="4.2" rx="1.4" fill="#F07A2C" stroke="none"/><rect x="6" y="2.5" width="12" height="19" rx="6"/><path d="M12 2.5v2M12 8.7v.8M6 9.5h12"/></symbol>
