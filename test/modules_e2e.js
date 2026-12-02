@@ -35,7 +35,7 @@ const { chromium } = require('playwright');
   r.sagKenar = await page.evaluate(() => {
     const rail = document.getElementById('rail').getBoundingClientRect(), k = document.getElementById('corner').getBoundingClientRect();
     const bs = [...document.querySelectorAll('#rail .rb:not(.pm):not(.saat):not(.hava)')], pm = [...document.querySelectorAll('#rail .rb.pm')].map((b) => b.dataset.mod);
-    return { grupDugmesiYok: !document.querySelector('[data-mod="gruplar"]'), ayarDisliYok: !document.querySelector('[data-mod="ayarlar"]'), panelDugmeleri: pm.join() === 'goruntu,fare', oniki: bs.length === 9, temaSagUstte: (() => { const t = document.getElementById('b-tema').getBoundingClientRect(); return Math.round(t.right) === 1264 && Math.round(t.top) === 16 && ['Koyu', 'Açık'].includes(document.getElementById('b-tema').getAttribute('aria-label')); })(), kameraBolumuYok: !document.querySelector('#mod-ayarlar #b-fit:not([tabindex])') && getComputedStyle(document.getElementById('controls')).display === 'none', yaziYok: bs.every((b) => b.textContent.trim() === ''),
+    return { grupDugmesiYok: !document.querySelector('[data-mod="gruplar"]'), ayarDisliYok: !document.querySelector('[data-mod="ayarlar"]'), panelDugmeleri: pm.join() === 'goruntu,fare', oniki: bs.length === 4, temaSagUstte: (() => { const t = document.getElementById('b-tema').getBoundingClientRect(); return Math.round(t.right) === 1264 && Math.round(t.top) === 16 && ['Koyu', 'Açık'].includes(document.getElementById('b-tema').getAttribute('aria-label')); })(), kameraBolumuYok: !document.querySelector('#mod-ayarlar #b-fit:not([tabindex])') && getComputedStyle(document.getElementById('controls')).display === 'none', yaziYok: bs.every((b) => b.textContent.trim() === ''),
       sagda: Math.round(rail.right) === 1264, hapOrtada: Math.abs((k.left + k.right) / 2 - 640) <= 1 && Math.round(rail.bottom) === 704, adlar: bs.every((b) => b.getAttribute('aria-label')) };
   });
   await page.click('#rail button[data-mod="fare"]');
@@ -133,7 +133,9 @@ const { chromium } = require('playwright');
   await page.click(rb('Zemin'));
   r.zeminKapali = await page.evaluate(() => !window.lens.ground.visible && !document.getElementById('c-ground').checked && !document.querySelector('#rail .rb[aria-label="Zemin"]').classList.contains('on'));
   await page.click(rb('Zemin'));
-  for (const n of ['Kuzey rozeti', 'Pusula']) if (!(await page.evaluate((s) => document.querySelector(s).classList.contains('on'), rb(n)))) await page.click(rb(n));
+  await page.click(rb('Pusula')); // Kuzey rozeti ve Pusula, Pusula menüsünde
+  for (const n of ['Kuzey rozeti', 'Pusula']) { const k = `#konum-pop .kt[aria-label="${n}"]`; if (!(await page.evaluate((s) => document.querySelector(s).classList.contains('on'), k))) await page.click(k); }
+  await page.click(rb('Pusula'));
   r.yardimcilarAcik = await page.evaluate(() => window.lens.ground.visible && window.lens.env.settings.northBadge && document.getElementById('e-compass').classList.contains('on') && window.lens.north.pinned
     && document.querySelector('#rail .rb[aria-label="Pusula"]').classList.contains('on'));
   await page.evaluate(() => window.lens.env.set({ rain: 0.7 }));
@@ -142,19 +144,23 @@ const { chromium } = require('playwright');
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}_sagkenar.png` });
   await page.click('#rail .rb.saat');
   await page.click('#saat-pop button[data-v="aksam"]');
+  // Seçince ayar kapanır (Özcan 02.12 "zamanda ikinci tık ayarı kapatsın"); yeniden açıp yerleşimi ölç.
+  const secinceKapandi = await page.evaluate(() => document.getElementById('saat-pop').classList.contains('hidden'));
+  await page.click('#rail .rb.saat');
   r.kolSaati = await page.evaluate(() => { const p = document.getElementById('saat-pop'), q = p.getBoundingClientRect(), k = document.getElementById('rail').getBoundingClientRect();
     return { ustte: document.querySelector('#rail .rb').classList.contains('saat'), dort: [...p.querySelectorAll(':scope > button')].map((b) => b.textContent).join() === 'Sabah,Öğle,Akşam,Gece',
       solda: q.right <= k.left, aksam: window.lens.env.settings.zaman === 'aksam' && p.querySelector('.on')?.dataset.v === 'aksam',
       tarihSolda: p.firstElementChild.classList.contains('tarih') && !!p.querySelector('#e-day') && !!p.querySelector('#e-month') }; });
   await page.click('#rail .rb.saat');
   r.kolSaati.kapanir = await page.evaluate(() => document.getElementById('saat-pop').classList.contains('hidden'));
+  r.kolSaati.secinceKapandi = secinceKapandi;
   // Hava: kol saatinin altında; seçenekler sola açılır, Ortam panelinde hava kartları yok.
   await page.click('#rail .rb.saat');
   await page.click('#rail .rb.hava');
   await page.click('#hava-pop .pi[data-v="yagmur"] > button');
   r.hava = await page.evaluate(() => { const p = document.getElementById('hava-pop'), q = p.getBoundingClientRect(), k = document.getElementById('rail').getBoundingClientRect(), rb = [...document.querySelectorAll('#rail .rb')];
-    return { saatAltinda: rb[1].classList.contains('hava'), bes: [...p.querySelectorAll('.pi > button')].map((b) => b.getAttribute('aria-label')).join() === 'Pozlama,Güneş,SketchUp gölgelerini izle,Bulutlu,Yağmur,Kar,Kar birikmesi,Sis,Islak,Rüzgar' && Math.round(p.querySelector('.pi > button').getBoundingClientRect().width) === 44 && new Set([...p.querySelectorAll('.pi > button')].map((b) => Math.round(b.getBoundingClientRect().width))).size === 1, solda: q.right <= k.left,
-      saatKapandi: document.getElementById('saat-pop').classList.contains('hidden'), yagmur: window.lens.env.settings.hava === 'yagmur' && p.querySelector('.on')?.dataset.v === 'yagmur',
+    return { saatAltinda: rb[1].classList.contains('hava'), bes: [...p.querySelectorAll('.pi > button')].map((b) => b.getAttribute('aria-label')).join() === 'Pozlama,Gölge,Keskin gölgeler,Mesafe tonu,Güneş,SketchUp gölgelerini izle,Güneş tonları,Bulutlu,Yağmur,Kar,Kar birikmesi,Sis,Islak,Rüzgar' && Math.round(p.querySelector('.pi > button').getBoundingClientRect().width) === 44 && new Set([...p.querySelectorAll('.pi > button')].map((b) => Math.round(b.getBoundingClientRect().width)).filter(Boolean)).size === 1, solda: q.right <= k.left,
+      saatKapandi: document.getElementById('saat-pop').classList.contains('hidden'), yagmur: window.lens.env.settings.hava === 'yagmur' && p.querySelector('.pi.on[data-v]')?.dataset.v === 'yagmur',
       ortamdaYok: getComputedStyle(document.getElementById('p-hava')).display === 'none' }; });
   { const g = await page.evaluate(() => { const q = document.querySelector('#hava-pop .pi.on .gauge').getBoundingClientRect(); return [q.left + q.width / 2, q.top + q.height * 0.2]; });
     await page.mouse.click(g[0], g[1]); }
@@ -179,12 +185,19 @@ const { chromium } = require('playwright');
   await page.click('#hava-pop .pi[data-v="nem"] > button');
   r.hava.nemKapanir = await page.evaluate(() => getComputedStyle(document.querySelector('#hava-pop .pi[data-v="nem"] .gw')).display === 'none');
   // Kar birikmesi: Kar düğmesinin üstünde (çubuğun dışında), kendi göstergesi var.
+  // Kar birikmesi yalnız Kar seçiliyken görünür (Özcan 02.12).
+  r.hava.birikmeGizli = await page.evaluate(() => document.querySelector('#hava-pop .pi[data-v="birikme"] > button').getBoundingClientRect().width === 0);
+  await page.click('#hava-pop .pi[data-v="kar"] > button');
   r.hava.birikme = await page.evaluate(() => { const k = document.querySelector('#hava-pop .pi[data-v="kar"] > button').getBoundingClientRect(), b = document.querySelector('#hava-pop .pi[data-v="birikme"] > button').getBoundingClientRect(), p = document.getElementById('hava-pop').getBoundingClientRect(); return Math.abs(b.left - k.left) < 1 && b.bottom <= p.top && b.top >= 0; });
   await page.click('#rail .rb.hava');
   r.hava.kapanir = await page.evaluate(() => document.getElementById('hava-pop').classList.contains('hidden'));
   // Konum: Pusula açılınca soluna şehir/enlem/boylam açılır; Ortam'da Hava sekmesi yok.
-  if (await page.evaluate(() => window.lens.north.pinned)) await page.click('#rail .rb[aria-label="Pusula"]');
   await page.click('#rail .rb[aria-label="Pusula"]');
+  // Rozet ve eksen Pusula'nın içinde (Özcan 02.12): menüde Pusula, Kuzey rozeti, Eksenler; sağ sütunda ayrı düğmeleri yok.
+  r.pusulaIci = await page.evaluate(() => [...document.querySelectorAll('#konum-pop .kt')].map((b) => b.getAttribute('aria-label')).join() === 'Pusula,Kuzey rozeti,Eksenler'
+    && !document.querySelector('#rail .rb[aria-label="Eksenler"]') && !document.querySelector('#rail .rb[aria-label="Kuzey rozeti"]'));
+  { const p0 = await page.evaluate(() => window.lens.north.pinned); await page.click('#konum-pop .kt[aria-label="Pusula"]');
+    r.pusulaIci = r.pusulaIci && await page.evaluate((p0) => window.lens.north.pinned !== p0 && document.querySelector('#konum-pop .kt[aria-label="Pusula"]').classList.contains('on') === window.lens.north.pinned, p0); }
   r.konum = await page.evaluate(() => { const p = document.getElementById('konum-pop'), q = p.getBoundingClientRect(), k = document.getElementById('rail').getBoundingClientRect();
     return !p.classList.contains('hidden') && q.right <= k.left && !!p.querySelector('#e-city') && !!p.querySelector('#e-lat') && getComputedStyle(document.getElementById('e-lat')).display !== 'none'
       && getComputedStyle(document.querySelector('#env-tabs button[data-tab="hava"]')).display === 'none'; });
@@ -210,7 +223,7 @@ const { chromium } = require('playwright');
   await page.click('#status');
   r.testKapanir = await page.evaluate(() => document.getElementById('test-card').classList.contains('hidden'));
   await page.click('#b-info');
-  r.bilgiKapanir = await page.evaluate(() => document.getElementById('info-card').classList.contains('hidden')) && r.bilgiDugmesi && r.bilgiSagda && Object.values(r.hava).every(Boolean) && r.konum && Object.values(r.testKarti).every(Boolean) && r.testKapanir;
+  r.bilgiKapanir = await page.evaluate(() => document.getElementById('info-card').classList.contains('hidden')) && r.bilgiDugmesi && r.bilgiSagda && Object.values(r.hava).every(Boolean) && r.konum && r.pusulaIci && Object.values(r.testKarti).every(Boolean) && r.testKapanir;
   await page.click('#b-tema');
   r.temaAcik = await page.evaluate(() => ({ t: document.documentElement.dataset.t, bg: getComputedStyle(document.getElementById('bar')).backgroundColor }));
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}_acik.png` });

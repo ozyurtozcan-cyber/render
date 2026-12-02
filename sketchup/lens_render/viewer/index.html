@@ -96,107 +96,118 @@
     #rail .rb { position: relative; display: grid; place-items: center; width: 40px; height: 40px; flex: none; border: 0; border-radius: 13px;
       background: none; color: var(--mut); opacity: .6; cursor: pointer; padding: 0; }
     #rail .rb:hover { opacity: 1; background: var(--hov); }
-    #saat-pop, #hava-pop { position: fixed; z-index: 11; display: flex; align-items: center; gap: 2px; padding: 4px; background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--sh); }
-    #saat-pop.hidden, #hava-pop.hidden { display: none; }
-    #hava-pop .psep { width: 1px; align-self: stretch; max-height: 32px; margin: 3px 4px; background: var(--line); }
-    #hava-pop .pi { position: relative; display: flex; flex-direction: column; }
+    #saat-pop, :is(#hava-pop, #gok-pop) { position: fixed; z-index: 11; display: flex; align-items: center; gap: 2px; padding: 4px; background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--sh); }
+    #saat-pop.hidden, :is(#hava-pop, #gok-pop).hidden { display: none; }
+    :is(#hava-pop, #gok-pop) .psep { width: 1px; align-self: stretch; max-height: 32px; margin: 3px 4px; background: var(--line); }
+    :is(#hava-pop, #gok-pop) .pi { position: relative; display: flex; flex-direction: column; }
     /* Düğmeler sabit ve eşit genişlikte; seçilince genişlemez (Özcan 01.12 23:09). */
     #saat-pop > button { width: 74px; padding-left: 0 !important; padding-right: 0 !important; text-align: center; }
     /* Hava: başlıklar ikon; düğme ile gösterge aynı genişlikte (Özcan 01.12 23:12-23:13). */
-    #hava-pop .pi > button { width: 44px; height: 36px; padding: 0 !important; display: grid; place-items: center; }
-    #hava-pop .pi > button svg.i { width: 21px; height: 21px; }
+    :is(#hava-pop, #gok-pop) .pi > button { width: 44px; height: 36px; padding: 0 !important; display: grid; place-items: center; }
+    :is(#hava-pop, #gok-pop) .pi > button svg.i { width: 21px; height: 21px; }
     /* Gösterge: dar, sabit kapsül; yalnız seçili/açık öğenin altında ayrı sarkar, yüzde altında (Özcan 01.12 23:08). */
-    #hava-pop .gw { display: none; position: absolute; left: 50%; top: calc(100% + 10px); transform: translateX(-50%); flex-direction: column; align-items: center; gap: 5px; }
-    #hava-pop .pi.on > .gw { display: flex; }
-    #hava-pop .pi.ust { position: absolute; left: 0; bottom: calc(100% + 9px); }
-    #hava-pop .pi.ust > button { height: 36px; border-radius: 10px; background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); box-shadow: var(--sh); }
-    #hava-pop .pi.ust > button.on { background: linear-gradient(rgba(255,106,61,.16), rgba(255,106,61,.16)), var(--bg); color: var(--tx); box-shadow: inset 0 0 0 1px rgba(255,106,61,.55), var(--sh); }
+    :is(#hava-pop, #gok-pop) .gw { display: none; position: absolute; left: 50%; top: calc(100% + 10px); transform: translateX(-50%); flex-direction: column; align-items: center; gap: 5px; }
+    :is(#hava-pop, #gok-pop) .pi.on > .gw { display: flex; }
+    :is(#hava-pop, #gok-pop) .pi.ust { position: absolute; left: 0; bottom: calc(100% + 9px); }
+    :is(#hava-pop, #gok-pop) .pi.ust > button { height: 36px; border-radius: 10px; background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); box-shadow: var(--sh); }
+    :is(#hava-pop, #gok-pop) .pi.ust > button.on { background: linear-gradient(rgba(255,106,61,.16), rgba(255,106,61,.16)), var(--bg); color: var(--tx); box-shadow: inset 0 0 0 1px rgba(255,106,61,.55), var(--sh); }
     /* Kar birikmesi göstergesi düğmenin üstüne açılır, santim yazısı düğmeye yakın (Özcan 02.12). */
-    #hava-pop .pi.ust > .gw { top: auto; bottom: calc(100% + 8px); flex-direction: column-reverse; }
-    #hava-pop .pi.ust.dn > .gw { top: 91px; bottom: auto; flex-direction: column; }
-    #hava-pop .pi.ust.su > button svg.i { width: 30px; height: 30px; }
-    #hava-pop .pi.ust > .gw > .gauge { height: 64px; } /* Kar birikmesi göstergesi yarı boyda (Özcan 02.12 "yüksekliği %50 düşür") */
-    #hava-pop .pi[data-v="poz"] .pct { width: auto; min-width: 44px; white-space: nowrap; padding: 2px 5px; }
-    #hava-pop .pi.ust .pct { width: auto; min-width: 44px; white-space: nowrap; padding: 2px 5px; }
-    #hava-pop .pi.on > .pi.ust.dn > .gw { left: calc(50% + 46px); }
-    #hava-pop .gauge { width: 44px; height: 128px; border-radius: 11px; background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); box-shadow: var(--sh); cursor: ns-resize; touch-action: none; display: block; }
-    #hava-pop .fill.v::before { opacity: calc(.38 + .62 * var(--k, 1)); inset: auto 0 0 0; width: auto; height: var(--v); border-right: 0; border-top: 2px solid var(--ce, #FF7A3D); background: linear-gradient(0deg, var(--c1, rgba(255,94,58,.55)), var(--c2, rgba(255,200,87,.3))); }
+    :is(#hava-pop, #gok-pop) .pi.ust > .gw { top: auto; bottom: calc(100% + 8px); flex-direction: column-reverse; }
+    :is(#hava-pop, #gok-pop) .pi.ust.dn > .gw { top: 91px; bottom: auto; flex-direction: column; }
+    :is(#hava-pop, #gok-pop) .pi.ust.su > button svg.i { width: 30px; height: 30px; }
+    :is(#hava-pop, #gok-pop) .pi.ust.gton { bottom: calc(100% + 9px + 36px + 6px); } /* Güneş tonları SU düğmesinin üstünde */
+    /* Kar birikmesi yalnız Kar seçiliyken görünür (Özcan 02.12 "kar tıklanınca görünsün"). */
+    #hava-pop .pi[data-v="kar"]:not(.on) > .pi[data-v="birikme"] { display: none; }
+    :is(#hava-pop, #gok-pop) .pi.alt { position: absolute; left: 0; top: calc(100% + 9px); }
+    :is(#hava-pop, #gok-pop) .pi.alt > button { height: 36px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); box-shadow: var(--sh); }
+    :is(#hava-pop, #gok-pop) .pi.alt > button.on { background: linear-gradient(rgba(255,106,61,.16), rgba(255,106,61,.16)), var(--bg); color: var(--tx); box-shadow: inset 0 0 0 1px rgba(255,106,61,.55), var(--sh); }
+    :is(#hava-pop, #gok-pop) .pi.golge > button.on { color: var(--tx); }
+    :is(#hava-pop, #gok-pop) .pi.ust > .gw > .gauge { height: 64px; } /* Kar birikmesi göstergesi yarı boyda (Özcan 02.12 "yüksekliği %50 düşür") */
+    :is(#hava-pop, #gok-pop) .pi[data-v="poz"] .pct { width: auto; min-width: 44px; white-space: nowrap; padding: 2px 5px; }
+    :is(#hava-pop, #gok-pop) .pi.ust .pct { width: auto; min-width: 44px; white-space: nowrap; padding: 2px 5px; }
+    :is(#hava-pop, #gok-pop) .pi.on > .pi.ust.dn > .gw { left: calc(50% + 46px); }
+    :is(#hava-pop, #gok-pop) .gauge { width: 44px; height: 128px; border-radius: 11px; background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); box-shadow: var(--sh); cursor: ns-resize; touch-action: none; display: block; }
+    :is(#hava-pop, #gok-pop) .fill.v::before { opacity: calc(.38 + .62 * var(--k, 1)); inset: auto 0 0 0; width: auto; height: var(--v); border-right: 0; border-top: 2px solid var(--ce, #FF7A3D); background: linear-gradient(0deg, var(--c1, rgba(255,94,58,.55)), var(--c2, rgba(255,200,87,.3))); }
     /* Her havanın açık tonu: alt / üst / üst çizgi (Özcan 02.12 02:57 "renkler başlığa uygun, tonu açık") */
-    #hava-pop .k-sunPower { --c1: rgba(255,190,50,.95); --c2: rgba(255,233,160,.38); --ce: #FFC23D; }
+    :is(#hava-pop, #gok-pop) .k-sunPower { --c1: rgba(255,190,50,.95); --c2: rgba(255,233,160,.38); --ce: #FFC23D; }
     /* Güneş: aşağıdan yukarı sarıdan kırmızıya ısınır (Özcan 02.12 03:17) */
-    #hava-pop .k-sunPower.fill.v::before { background: linear-gradient(0deg, #FFF0A8, #FFD25A 30%, #FFA33A 58%, #FF6B3A 82%, #F0402E) bottom / 100% 126px no-repeat; }
-    #hava-pop .k-cloud { --c1: rgba(150,170,196,.92); --c2: rgba(205,217,232,.4); --ce: #F2F6FA; }
-    #hava-pop .k-rain { --c1: rgba(70,150,245,.95); --c2: rgba(186,222,255,.34); --ce: #8CC6FF; }
-    #hava-pop .k-snow { --c1: rgba(186,220,250,.92); --c2: rgba(240,248,255,.38); --ce: #E4F3FF; }
-    #hava-pop .k-birikme { --c1: rgba(226,236,248,.95); --c2: rgba(210,228,244,.4); --ce: #FFFFFF; }
-    #hava-pop .k-fog { --c1: rgba(192,200,210,.9); --c2: rgba(232,236,240,.34); --ce: #E2E6EB; }
-    #hava-pop .k-wet { --c1: rgba(50,190,222,.92); --c2: rgba(178,236,248,.34); --ce: #6FDCF2; }
-    #hava-pop .k-exposure { --c1: rgba(255,244,214,.92); --c2: rgba(90,90,100,.35); --ce: #FFF1CC; }
-    #hava-pop .k-wind { --c1: rgba(100,212,176,.9); --c2: rgba(210,246,234,.34); --ce: #8FE3C8; }
+    :is(#hava-pop, #gok-pop) .k-sunPower.fill.v::before { background: linear-gradient(0deg, #FFF0A8, #FFD25A 30%, #FFA33A 58%, #FF6B3A 82%, #F0402E) bottom / 100% 126px no-repeat; }
+    :is(#hava-pop, #gok-pop) .k-cloud { --c1: rgba(150,170,196,.92); --c2: rgba(205,217,232,.4); --ce: #F2F6FA; }
+    :is(#hava-pop, #gok-pop) .k-rain { --c1: rgba(70,150,245,.95); --c2: rgba(186,222,255,.34); --ce: #8CC6FF; }
+    :is(#hava-pop, #gok-pop) .k-snow { --c1: rgba(186,220,250,.92); --c2: rgba(240,248,255,.38); --ce: #E4F3FF; }
+    :is(#hava-pop, #gok-pop) .k-birikme { --c1: rgba(226,236,248,.95); --c2: rgba(210,228,244,.4); --ce: #FFFFFF; }
+    :is(#hava-pop, #gok-pop) .k-fog { --c1: rgba(192,200,210,.9); --c2: rgba(232,236,240,.34); --ce: #E2E6EB; }
+    :is(#hava-pop, #gok-pop) .k-wet { --c1: rgba(50,190,222,.92); --c2: rgba(178,236,248,.34); --ce: #6FDCF2; }
+    :is(#hava-pop, #gok-pop) .k-exposure { --c1: rgba(255,244,214,.92); --c2: rgba(90,90,100,.35); --ce: #FFF1CC; }
+    :is(#hava-pop, #gok-pop) .k-skyPower { --c1: rgba(120,180,240,.92); --c2: rgba(200,226,250,.34); --ce: #9CC8F2; }
+    :is(#hava-pop, #gok-pop) .k-wind { --c1: rgba(100,212,176,.9); --c2: rgba(210,246,234,.34); --ce: #8FE3C8; }
     /* Rüzgar: dolgu üstü dalgalanır, renk titrer (Özcan 02.12 03:16) */
-    #hava-pop .k-wind.fill.v::before { border-top: 0; height: calc(var(--v) + 5px); max-height: 100%;
+    :is(#hava-pop, #gok-pop) .k-wind.fill.v::before { border-top: 0; height: calc(var(--v) + 5px); max-height: 100%;
       background: repeating-linear-gradient(100deg, rgba(255,255,255,0) 0 9px, rgba(255,255,255,.22) 13px, rgba(255,255,255,0) 17px) 0 0 / 60px 100%, linear-gradient(0deg, var(--c1), var(--c2));
       -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 6'%3E%3Cpath d='M0 3C4 0 8 0 12 3s8 3 12 0v3H0z'/%3E%3C/svg%3E") 0 0 / 24px 6px repeat-x, linear-gradient(#000, #000) 0 5.5px / 100% 100% no-repeat;
       animation: lens-dalga 1.6s linear infinite, lens-titre .9s ease-in-out infinite alternate; }
     @keyframes lens-dalga { from { -webkit-mask-position: 0 0, 0 5.5px; background-position: 0 0, 0 0; } to { -webkit-mask-position: 24px 0, 0 5.5px; background-position: 60px 0, 0 0; } }
     @keyframes lens-titre { from { opacity: calc(.32 + .6 * var(--k, 1)); } to { opacity: calc(.44 + .56 * var(--k, 1)); } }
-    #hava-pop .k-birikme.fill.v::before { border-top: 0; background: radial-gradient(circle at 5px 9px, #fff 0 5.5px, transparent 6px) 0 0 / 10px 9px repeat-x, radial-gradient(circle at 9px 9px, #F4F9FF 0 6px, transparent 6.5px) 3px 1px / 17px 9px repeat-x, linear-gradient(#fff, #fff) 0 8px / 100% 4px no-repeat, linear-gradient(0deg, var(--c1), var(--c2)); }
+    :is(#hava-pop, #gok-pop) .k-birikme.fill.v::before { border-top: 0; background: radial-gradient(circle at 5px 9px, #fff 0 5.5px, transparent 6px) 0 0 / 10px 9px repeat-x, radial-gradient(circle at 9px 9px, #F4F9FF 0 6px, transparent 6.5px) 3px 1px / 17px 9px repeat-x, linear-gradient(#fff, #fff) 0 8px / 100% 4px no-repeat, linear-gradient(0deg, var(--c1), var(--c2)); }
     /* Açık dolguda seçilsinler diye ince koyu kenar (filtre yok: hız için) */
-    #hava-pop .k-snow .an i:not(.tane), #hava-pop .k-birikme .an i:not(.tane) { box-shadow: 0 0 1px .5px rgba(40,70,100,.45); }
-    #hava-pop .k-wind .an i { box-shadow: 0 0 1px rgba(40,70,100,.4); }
-    #hava-pop .gauge > span, #hava-pop .gauge > b { display: none; }
-    #hava-pop .gauge > b:has(input) { display: block; position: absolute; left: 0; right: 0; top: 4px; z-index: 2; }
-    #hava-pop .gauge .fill-edit { width: 40px !important; padding: 1px 2px !important; font-size: 11px; text-align: center; }
-    #hava-pop .gauge .tick { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid var(--line); font-style: normal; font-size: 7.5px; line-height: 1; color: var(--mut); padding: 1px 0 0 3px; pointer-events: none; }
-    #hava-pop .pct { width: 44px; box-sizing: border-box; text-align: center; font-size: 12px; font-weight: 700; color: var(--tx); background: var(--bg); backdrop-filter: blur(22px); border: 1px solid var(--line); border-radius: 8px; padding: 2px 6px; font-variant-numeric: tabular-nums; }
+    :is(#hava-pop, #gok-pop) .k-snow .an i:not(.tane), :is(#hava-pop, #gok-pop) .k-birikme .an i:not(.tane) { box-shadow: 0 0 1px .5px rgba(40,70,100,.45); }
+    :is(#hava-pop, #gok-pop) .k-wind .an i { box-shadow: 0 0 1px rgba(40,70,100,.4); }
+    :is(#hava-pop, #gok-pop) .gauge > span, :is(#hava-pop, #gok-pop) .gauge > b { display: none; }
+    :is(#hava-pop, #gok-pop) .gauge > b:has(input) { display: block; position: absolute; left: 0; right: 0; top: 4px; z-index: 2; }
+    :is(#hava-pop, #gok-pop) .gauge .fill-edit { width: 40px !important; padding: 1px 2px !important; font-size: 11px; text-align: center; }
+    :is(#hava-pop, #gok-pop) .gauge .tick { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid var(--line); font-style: normal; font-size: 7.5px; line-height: 1; color: var(--mut); padding: 1px 0 0 3px; pointer-events: none; }
+    :is(#hava-pop, #gok-pop) .pct { width: 44px; box-sizing: border-box; text-align: center; font-size: 12px; font-weight: 700; color: var(--tx); background: var(--bg); backdrop-filter: blur(22px); border: 1px solid var(--line); border-radius: 8px; padding: 2px 6px; font-variant-numeric: tabular-nums; }
     /* Hız (Testçi 02.12: menü açıkken %15-20 düşüş): göstergeler, yüzde etiketleri ve üstteki birikme düğmesi
        canlı görüntünün üstünde ayrı ayrı bulanıklık hesaplatmasın; yarı saydam düz zemin yeter. */
-    #hava-pop .gauge, #hava-pop .pct, #hava-pop .pi.ust > button { backdrop-filter: none !important; background-color: rgba(28,27,30,.82); }
-    [data-t=acik] #hava-pop .gauge, [data-t=acik] #hava-pop .pct, [data-t=acik] #hava-pop .pi.ust > button { background-color: rgba(251,249,246,.88); }
-    #hava-pop .gauge, #hava-pop .pct { box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+    :is(#hava-pop, #gok-pop) .gauge, :is(#hava-pop, #gok-pop) .pct, :is(#hava-pop, #gok-pop) .pi.ust > button, :is(#hava-pop, #gok-pop) .pi.alt > button { backdrop-filter: none !important; background-color: rgba(28,27,30,.82); }
+    /* Üst/alt küçük düğmeler çubukla aynı saydamlıkta (Özcan 02.12 "kardan adamın opaklığı farklı düzelt"). */
+    :is(#hava-pop, #gok-pop) :is(.pi.ust, .pi.alt) > button { background-color: rgba(28,27,30,.58) !important; }
+    [data-t=acik] :is(#hava-pop, #gok-pop) :is(.pi.ust, .pi.alt) > button { background-color: rgba(251,249,246,.62) !important; }
+    [data-t=acik] :is(#hava-pop, #gok-pop) .gauge, [data-t=acik] :is(#hava-pop, #gok-pop) .pct, [data-t=acik] :is(#hava-pop, #gok-pop) .pi.ust > button, [data-t=acik] :is(#hava-pop, #gok-pop) .pi.alt > button { background-color: rgba(251,249,246,.88); }
+    :is(#hava-pop, #gok-pop) .gauge, :is(#hava-pop, #gok-pop) .pct { box-shadow: 0 6px 18px rgba(0,0,0,.35); }
     /* Göstergenin içindeki hava hareketi: yalnız görünürken çalışır, çizimi yormaz. */
-    #hava-pop .an { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
-    #hava-pop .an i { position: absolute; animation-iteration-count: infinite; animation-timing-function: linear; }
-    #hava-pop .an.yagmur i { width: 1.4px; height: 12px; border-radius: 1px; background: linear-gradient(rgba(190,220,255,0), rgba(205,230,255,.95)); animation-name: lens-yag; }
+    :is(#hava-pop, #gok-pop) .an { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+    :is(#hava-pop, #gok-pop) .an i { position: absolute; animation-iteration-count: infinite; animation-timing-function: linear; }
+    :is(#hava-pop, #gok-pop) .an.yagmur i { width: 1.4px; height: 12px; border-radius: 1px; background: linear-gradient(rgba(190,220,255,0), rgba(205,230,255,.95)); animation-name: lens-yag; }
     /* Bazı damlalar sivri uçlu gerçek damla biçiminde (Özcan 02.12 03:35) */
-    #hava-pop .an.islak i.damla { height: calc(var(--s, 6px) * 1.45); border-radius: 0; box-shadow: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 28'%3E%3Cdefs%3E%3CradialGradient id='g' cx='.42' cy='.64' r='.62'%3E%3Cstop offset='0' stop-color='white' stop-opacity='.3'/%3E%3Cstop offset='.65' stop-color='%23cfeaf7' stop-opacity='.2'/%3E%3Cstop offset='1' stop-color='%23123446' stop-opacity='.6'/%3E%3C/radialGradient%3E%3C/defs%3E%3Cpath d='M10 1.2C10 1.2 2.2 12.6 2.2 19a7.8 7.8 0 0 0 15.6 0C17.8 12.6 10 1.2 10 1.2z' fill='url(%23g)' stroke='white' stroke-opacity='.45' stroke-width='.8'/%3E%3Cellipse cx='6.8' cy='17.5' rx='1.7' ry='3' fill='white' fill-opacity='.9'/%3E%3Cellipse cx='12.5' cy='23.5' rx='2.4' ry='1' fill='white' fill-opacity='.35'/%3E%3C/svg%3E") center / contain no-repeat; }
-    #hava-pop .an.kar i.tane { border-radius: 0; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke-linecap='round'%3E%3Cg id='k'%3E%3Cpath d='M12 2v20M3.3 7l17.4 10M3.3 17l17.4-10M12 6.2 9.8 4M12 6.2 14.2 4M12 17.8 9.8 20M12 17.8 14.2 20M7 9.1 4 8.3M7 9.1 6.2 6.1M17 14.9l3 .8M17 14.9l.8 3M7 14.9l-3 .8M7 14.9l-.8 3M17 9.1l3-.8M17 9.1l.8-3'/%3E%3C/g%3E%3Cuse href='%23k' stroke='%23284664' stroke-opacity='.45' stroke-width='3.4'/%3E%3Cuse href='%23k' stroke='white' stroke-width='1.9'/%3E%3C/svg%3E") center / contain no-repeat; animation-name: lens-kar2; }
-    #hava-pop .an.kar i { width: var(--s, 4px); height: var(--s, 4px); border-radius: 50%; background: radial-gradient(#fff 55%, rgba(255,255,255,0) 70%); animation-name: lens-kar; }
+    :is(#hava-pop, #gok-pop) .an.islak i.damla { height: calc(var(--s, 6px) * 1.45); border-radius: 0; box-shadow: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 28'%3E%3Cdefs%3E%3CradialGradient id='g' cx='.42' cy='.64' r='.62'%3E%3Cstop offset='0' stop-color='white' stop-opacity='.3'/%3E%3Cstop offset='.65' stop-color='%23cfeaf7' stop-opacity='.2'/%3E%3Cstop offset='1' stop-color='%23123446' stop-opacity='.6'/%3E%3C/radialGradient%3E%3C/defs%3E%3Cpath d='M10 1.2C10 1.2 2.2 12.6 2.2 19a7.8 7.8 0 0 0 15.6 0C17.8 12.6 10 1.2 10 1.2z' fill='url(%23g)' stroke='white' stroke-opacity='.45' stroke-width='.8'/%3E%3Cellipse cx='6.8' cy='17.5' rx='1.7' ry='3' fill='white' fill-opacity='.9'/%3E%3Cellipse cx='12.5' cy='23.5' rx='2.4' ry='1' fill='white' fill-opacity='.35'/%3E%3C/svg%3E") center / contain no-repeat; }
+    :is(#hava-pop, #gok-pop) .an.kar i.tane { border-radius: 0; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke-linecap='round'%3E%3Cg id='k'%3E%3Cpath d='M12 2v20M3.3 7l17.4 10M3.3 17l17.4-10M12 6.2 9.8 4M12 6.2 14.2 4M12 17.8 9.8 20M12 17.8 14.2 20M7 9.1 4 8.3M7 9.1 6.2 6.1M17 14.9l3 .8M17 14.9l.8 3M7 14.9l-3 .8M7 14.9l-.8 3M17 9.1l3-.8M17 9.1l.8-3'/%3E%3C/g%3E%3Cuse href='%23k' stroke='%23284664' stroke-opacity='.45' stroke-width='3.4'/%3E%3Cuse href='%23k' stroke='white' stroke-width='1.9'/%3E%3C/svg%3E") center / contain no-repeat; animation-name: lens-kar2; }
+    :is(#hava-pop, #gok-pop) .an.kar i { width: var(--s, 4px); height: var(--s, 4px); border-radius: 50%; background: radial-gradient(#fff 55%, rgba(255,255,255,0) 70%); animation-name: lens-kar; }
     /* Gerçekçi bulut: üstü parlak beyaz kabarıklar, altı gölgeli gri taban, yumuşak kenar (Özcan 02.12 03:16) */
-    #hava-pop .an.bulut i { width: 34px; height: 19px;
+    :is(#hava-pop, #gok-pop) .an.bulut i { width: 34px; height: 19px;
       background: radial-gradient(ellipse 60% 34% at 50% 92%, rgba(120,132,150,.55), rgba(120,132,150,0)),
         radial-gradient(circle at 27% 64%, #fff 0 22%, rgba(255,255,255,.85) 28%, rgba(255,255,255,0) 40%),
         radial-gradient(circle at 50% 42%, #fff 0 26%, rgba(248,250,253,.9) 33%, rgba(255,255,255,0) 47%),
         radial-gradient(circle at 74% 60%, #fff 0 19%, rgba(250,251,253,.85) 26%, rgba(255,255,255,0) 37%),
         radial-gradient(ellipse 48% 30% at 50% 74%, rgba(226,232,240,.95), rgba(226,232,240,0));
       animation-name: lens-bulut; }
-    #hava-pop .an.sis i { left: -14px !important; width: 72px; height: 8px; border-radius: 8px; background: rgba(255,255,255,.45); filter: blur(2.5px); animation-name: lens-sis; animation-timing-function: ease-in-out; animation-direction: alternate; }
+    :is(#hava-pop, #gok-pop) .an.sis i { left: -14px !important; width: 72px; height: 8px; border-radius: 8px; background: rgba(255,255,255,.45); filter: blur(2.5px); animation-name: lens-sis; animation-timing-function: ease-in-out; animation-direction: alternate; }
     /* Cam üstündeki damla: saydam gövde, üstte parlama, altta koyu kırılma kenarı (Özcan 02.12 03:11) */
-    #hava-pop .an.islak i { width: var(--s, 6px); height: calc(var(--s, 6px) * 1.12); border-radius: 50% 50% 47% 47% / 56% 56% 44% 44%;
+    :is(#hava-pop, #gok-pop) .an.islak i { width: var(--s, 6px); height: calc(var(--s, 6px) * 1.12); border-radius: 50% 50% 47% 47% / 56% 56% 44% 44%;
       background: radial-gradient(circle at 34% 28%, rgba(255,255,255,.95) 0 11%, rgba(255,255,255,0) 21%), radial-gradient(ellipse at 52% 78%, rgba(255,255,255,.45) 0 24%, rgba(255,255,255,0) 56%), rgba(200,235,250,.16);
       box-shadow: inset 0 -1.4px 1.2px rgba(10,40,60,.5), inset 0 .8px .8px rgba(255,255,255,.55), 0 1.2px 1.4px rgba(0,0,0,.28); animation-name: lens-islak; animation-timing-function: cubic-bezier(.6,0,.9,.5); }
-    #hava-pop .an.ruzgar i { height: 1.4px; border-radius: 1px; background: linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,.9) 60%, rgba(255,255,255,0)); animation-name: lens-ruzgar; animation-timing-function: ease-in-out; }
-    #hava-pop .an.gunes i { left: 50% !important; top: 22% !important; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%;
+    :is(#hava-pop, #gok-pop) .an.ruzgar i { height: 1.4px; border-radius: 1px; background: linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,.9) 60%, rgba(255,255,255,0)); animation-name: lens-ruzgar; animation-timing-function: ease-in-out; }
+    :is(#hava-pop, #gok-pop) .an.gunes i { left: 50% !important; top: 22% !important; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%;
       background: radial-gradient(circle, #FFE9A8 0 38%, #FFC24D 42%, rgba(255,170,60,0) 72%); box-shadow: 0 0 calc(10px * var(--g, 1)) calc(3px * var(--g, 1)) rgba(255,190,80,.55); animation-name: lens-gunes; animation-timing-function: linear; }
-    #hava-pop .an.gunes i::before { content: ""; position: absolute; inset: -9px; border-radius: 50%; background: repeating-conic-gradient(rgba(255,210,120,.75) 0 6deg, transparent 6deg 30deg);
+    :is(#hava-pop, #gok-pop) .an.gunes i::before { content: ""; position: absolute; inset: -9px; border-radius: 50%; background: repeating-conic-gradient(rgba(255,210,120,.75) 0 6deg, transparent 6deg 30deg);
       -webkit-mask: radial-gradient(circle, transparent 0 55%, #000 57% 72%, transparent 74%); mask: radial-gradient(circle, transparent 0 55%, #000 57% 72%, transparent 74%); }
     @keyframes lens-gunes { to { transform: rotate(360deg); } }
     @keyframes lens-yag { from { transform: translate(5px, -16px) rotate(10deg); } to { transform: translate(-6px, 134px) rotate(10deg); } }
     @keyframes lens-kar { 0% { transform: translate(0, -8px); } 25% { transform: translate(4px, 28px); } 50% { transform: translate(-3px, 64px); } 75% { transform: translate(4px, 100px); } 100% { transform: translate(0, 136px); } }
     @keyframes lens-bulut { from { transform: translateX(-46px); } to { transform: translateX(50px); } }
     /* Hava düğmeleri üstüne gelince canlanır (Özcan 02.12 "üstüne gelince hareket etmiyorlar"): kendi havasına uygun küçük hareket. */
-    #hava-pop .pi > button { transition: transform .15s; }
-    #hava-pop .pi > button:hover { transform: scale(1.08); }
-    #hava-pop .pi > button:hover svg.i { animation: .9s ease-in-out infinite alternate; transform-origin: 50% 50%; }
-    #hava-pop .pi[data-v="acik"] > button:hover svg.i { animation: lens-gunes 4s linear infinite; }
-    #hava-pop .pi[data-v="bulutlu"] > button:hover svg.i { animation-name: lh-salla; animation-duration: 1.4s; }
-    #hava-pop .pi[data-v="yagmur"] > button:hover svg.i { animation-name: lh-yag; animation-duration: .45s; }
-    #hava-pop .pi[data-v="kar"] > button:hover svg.i { animation: lens-gunes 6s linear infinite; }
-    #hava-pop .pi[data-v="sis"] > button:hover svg.i { animation-name: lh-salla; animation-duration: 1.8s; }
-    #hava-pop .pi[data-v="nem"] > button:hover svg.i { animation-name: lh-damla; animation-duration: .6s; }
-    #hava-pop .pi[data-v="ruzgar"] > button:hover svg.i { animation-name: lh-salla; animation-duration: .5s; }
-    #hava-pop .pi.su > button:hover svg.i { animation-name: lh-salla; animation-duration: 1.2s; }
-    #hava-pop .pi[data-v="birikme"] > button:hover svg.i { animation-name: lh-sallan; animation-duration: .7s; transform-origin: 50% 90%; }
+    :is(#hava-pop, #gok-pop) .pi > button { transition: transform .15s; }
+    :is(#hava-pop, #gok-pop) .pi > button:hover { transform: scale(1.08); }
+    :is(#hava-pop, #gok-pop) .pi > button:hover svg.i { animation: .9s ease-in-out infinite alternate; transform-origin: 50% 50%; }
+    :is(#hava-pop, #gok-pop) .pi[data-v="acik"] > button:hover svg.i { animation: lens-gunes 4s linear infinite; }
+    :is(#hava-pop, #gok-pop) .pi[data-v="bulutlu"] > button:hover svg.i { animation-name: lh-salla; animation-duration: 1.4s; }
+    :is(#hava-pop, #gok-pop) .pi[data-v="yagmur"] > button:hover svg.i { animation-name: lh-yag; animation-duration: .45s; }
+    :is(#hava-pop, #gok-pop) .pi[data-v="kar"] > button:hover svg.i { animation: lens-gunes 6s linear infinite; }
+    :is(#hava-pop, #gok-pop) .pi[data-v="sis"] > button:hover svg.i { animation-name: lh-salla; animation-duration: 1.8s; }
+    :is(#hava-pop, #gok-pop) .pi[data-v="nem"] > button:hover svg.i { animation-name: lh-damla; animation-duration: .6s; }
+    :is(#hava-pop, #gok-pop) .pi[data-v="ruzgar"] > button:hover svg.i { animation-name: lh-salla; animation-duration: .5s; }
+    :is(#hava-pop, #gok-pop) .pi.su > button:hover svg.i { animation-name: lh-salla; animation-duration: 1.2s; }
+    :is(#hava-pop, #gok-pop) .pi[data-v="birikme"] > button:hover svg.i { animation-name: lh-sallan; animation-duration: .7s; transform-origin: 50% 90%; }
     @keyframes lh-salla { from { transform: translateX(-2.5px); } to { transform: translateX(2.5px); } }
     @keyframes lh-yag { from { transform: translateY(-1.5px); } to { transform: translateY(1.5px); } }
     @keyframes lh-damla { from { transform: translateY(-2px) scaleY(1.04); } to { transform: translateY(1.5px) scaleY(.94); } }
@@ -205,18 +216,23 @@
     @keyframes lens-islak { 0% { transform: translateY(0) scale(.15); opacity: 0; } 12% { opacity: 1; } 60% { transform: translateY(0) scale(1); opacity: 1; } 72% { transform: translateY(3px) scale(1, 1.06); } 100% { transform: translateY(56px) scale(.92, 1.2); opacity: 0; } }
     @keyframes lens-kar2 { 0% { transform: translate(0, -10px) rotate(0); } 25% { transform: translate(5px, 26px) rotate(60deg); } 50% { transform: translate(-4px, 62px) rotate(120deg); } 75% { transform: translate(5px, 98px) rotate(180deg); } 100% { transform: translate(0, 136px) rotate(240deg); } }
     @keyframes lens-ruzgar { 0% { transform: translateX(-30px); opacity: 0; } 25% { opacity: 1; } 75% { opacity: 1; } 100% { transform: translateX(50px); opacity: 0; } }
-    #saat-pop button, #hava-pop button { padding: 7px 12px; white-space: nowrap; }
+    #saat-pop button, :is(#hava-pop, #gok-pop) button { padding: 7px 12px; white-space: nowrap; }
     /* Seçili seçenek sağ sütundaki standart turuncu düğme gibi (Özcan 02.12 03:12) */
     #saat-pop button.on { background: rgba(255,106,61,.16); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
-    #hava-pop .pi:not(.ust) > button.on { background: rgba(255,106,61,.16); color: var(--tx); box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
+    :is(#hava-pop, #gok-pop) .pi:not(.ust) > button.on { background: rgba(255,106,61,.16); color: var(--tx); box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
     /* Hava ikonları normalde tek renk; seçiliyken vurgu renkleri çıkar (Özcan 02.12 03:54) */
-    #hava-pop button.on { --ac-o: #F6A623; --ac-b: #4FA6EE; --ac-lb: #9BD3F7; --ac-r: #E5483A; --ac-s: #B9C9D8; --ac-m: #7FDCC0; }
+    :is(#hava-pop, #gok-pop) button.on { --ac-o: #F6A623; --ac-b: #4FA6EE; --ac-lb: #9BD3F7; --ac-r: #E5483A; --ac-s: #B9C9D8; --ac-m: #7FDCC0; }
     /* Seçili olmayanlar soluk gri değil, beyaz (koyu temada) (Testçi 02.12) */
-    #hava-pop .pi > button { color: var(--tx); }
+    :is(#hava-pop, #gok-pop) .pi > button { color: var(--tx); }
     #b-tema { position: fixed; z-index: 10; top: 16px; right: 16px; display: grid; place-items: center; width: 50px; height: 50px; padding: 0; border-radius: 16px; cursor: pointer;
       color: var(--tx); background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); box-shadow: var(--sh); }
     #b-tema svg.i { width: 22px; height: 22px; }
     #b-tema:hover { background: var(--fld, var(--bg)); }
+    #rail .rb.gok.on { --ac-o: #F6A623; --ac-f: #FFD35A; }
+    /* Gökyüzü seçeneklerinin altındaki HDRI dosyası ve renk kutusu */
+    #gok-pop .gk-ek { display: flex; align-items: center; justify-content: center; max-width: 120px; font-size: 11px; font-weight: 600; background: rgba(28,27,30,.82); color: var(--tx); border: 1px solid var(--line); border-radius: 8px; padding: 3px 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+    #gok-pop .gk-ek input[type=file] { display: none; }
+    #gok-pop .gk-ek input[type=color] { width: 34px; height: 20px; border: 0; padding: 0; background: none; cursor: pointer; }
     #rail .rb.on { opacity: 1; background: rgba(255,106,61,.16); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
     #rail .rsep { height: 1px; margin: 3px 7px; background: var(--line); flex: none; }
     #rail-tip { position: fixed; z-index: 21; pointer-events: none; background: var(--tipbg); color: var(--tiptx); font-size: 12px; font-weight: 500;
@@ -381,6 +397,10 @@
     /* Konum: Pusula açılınca düğmenin soluna açılır (Özcan 01.12 23:28). */
     #konum-pop { position: fixed; z-index: 11; display: flex; align-items: center; gap: 6px; padding: 6px; transform: translateY(-50%); background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--sh); }
     #konum-pop.hidden { display: none; }
+    #konum-pop .kp-tog { display: flex; gap: 4px; padding-right: 8px; margin-right: 2px; border-right: 1px solid var(--line); }
+    #konum-pop .kt { display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 11px; background: none; color: var(--mut); cursor: pointer; padding: 0; }
+    #konum-pop .kt:hover { background: var(--hov); color: var(--tx); }
+    #konum-pop .kt.on { background: rgba(255,106,61,.16); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
     #konum-pop select { width: 118px; }
     #konum-pop .dt2 { display: flex !important; gap: 6px; margin: 0; }
     #konum-pop .dt2 input { width: 72px; }
@@ -513,6 +533,7 @@
       background: rgba(20,19,22,.72); color: #fff; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
     #stage .sn .ask b { display: grid; place-items: center; width: 32px; height: 32px; cursor: pointer; background: none; filter: drop-shadow(0 1px 2px rgba(0,0,0,.6)); transition: transform .12s; }
     #stage .sn .ask .ev { color: #2ECC71; }
+    #stage .sn .ask span { font-size: 15px; font-weight: 700; padding: 0 4px; }
     #stage .sn .ask .hy { color: #FF4A3D; }
     #stage .sn .ask b:hover { transform: scale(1.15); }
     #stage .sn .mv { flex: none; display: grid; place-items: center; width: 22px; height: 22px; margin-left: auto; border-radius: 6px; color: #FF8A5F; cursor: pointer; transition: transform .12s, color .12s; }
@@ -587,6 +608,13 @@
     <symbol id="i-h-islak" viewBox="0 0 24 24"><path style="stroke:var(--ac-b,currentColor)" d="M12 3.2s6 6.6 6 10.9a6 6 0 0 1-12 0C6 9.8 12 3.2 12 3.2z"/><path d="M9.2 14.4a2.9 2.9 0 0 0 2.6 2.9"/></symbol>
     <symbol id="i-h-ruzgar" viewBox="0 0 24 24"><path style="stroke:var(--ac-m,currentColor)" d="M3 9.2h11.2a2.6 2.6 0 1 0-2.5-3.3M3 13h15.4a2.8 2.8 0 1 1-2.7 3.5"/><path style="stroke:var(--ac-m,currentColor)" stroke-opacity=".6" d="M3 16.8h7.5"/></symbol>
     <!-- SketchUp gölgelerini izle (Özcan 02.12 seçimi A): SU harflerinin arkasında dolu güneş, yerde harflerin gölgesi. -->
+    <!-- Gökyüzü (Özcan 02.12 örneğine benzer özgün çizim): ortada güneş, çevresinde 2 büyük 2 küçük bulut. -->
+    <path id="gk-bulut" d="M1.6 5h6.6a1.9 1.9 0 0 0 .1-3.8A3 3 0 0 0 2.6 1.6 1.7 1.7 0 0 0 1.6 5z"/>
+    <symbol id="i-r-gok" viewBox="0 0 24 24"><circle style="fill:var(--ac-f,none);stroke:var(--ac-o,currentColor)" cx="11.6" cy="12.2" r="2.5"/><path style="stroke:var(--ac-o,currentColor)" d="M11.6 7.9v.9M11.6 15.6v.9M7.3 12.2h.9M15 12.2h.9M8.6 9.2l.6.6M14 14.6l.6.6M8.6 15.2l.6-.6M14 9.8l.6-.6"/><use href="#gk-bulut" transform="translate(.9 1.3) scale(.98)"/><use href="#gk-bulut" transform="translate(15.8 4.2) scale(.66)"/><use href="#gk-bulut" transform="translate(1.6 17.2) scale(.66)"/><use href="#gk-bulut" transform="translate(12.8 16.3) scale(.98)"/></symbol>
+    <symbol id="i-h-sketchup" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path style="stroke:var(--ac-b,currentColor)" d="M4 13h16"/><text x="12" y="11" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-size="6.5" font-weight="800" style="fill:currentColor;stroke:none">SU</text></symbol>
+    <symbol id="i-h-fiziksel" viewBox="0 0 24 24"><path style="stroke:var(--ac-b,currentColor)" d="M3 16c3-5 6-7 9-7s6 2 9 7"/><path d="M3 19h18"/><circle style="stroke:var(--ac-o,currentColor)" cx="12" cy="9" r="2.6"/></symbol>
+    <symbol id="i-h-hdri" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><ellipse style="stroke:var(--ac-b,currentColor)" cx="12" cy="12" rx="3.6" ry="8"/><path d="M4 12h16M5.5 8h13M5.5 16h13"/></symbol>
+    <symbol id="i-h-renk" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path style="fill:var(--ac-r,currentColor);stroke:none" d="M12 4a8 8 0 0 1 0 16z"/></symbol>
     <symbol id="i-h-poz" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v16"/><path style="fill:var(--ac-o,currentColor);stroke:none" d="M12 7.6a4.4 4.4 0 0 1 0 8.8z"/><path d="M5.6 8.6h3.6M7.4 6.8v3.6M14.8 15.4h3.6" stroke-width="1.4"/></symbol>
     <symbol id="i-h-sugolge" viewBox="0 0 48 48"><g style="stroke:#FFB347" stroke-width="2.2" stroke-linecap="round"><path d="M35 4.5v3M43.5 13H40.5M41 6.5l-2 2M29 6.5l2 2M41 19.5l-2-2"/></g><circle cx="35" cy="13" r="6" style="fill:#FFB347;stroke:none"/><path d="M6 33h40l-4 11H2z" style="fill:#6E6E76;stroke:none"/><g transform="translate(24 33) skewX(-38) scale(1 -.38) translate(-24 -33)"><text x="24" y="33" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-weight="800" font-size="21" style="fill:#26262A;stroke:none">SU</text></g><text x="24" y="33" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-weight="800" font-size="21" style="fill:#fff;stroke:none">SU</text></symbol>
     <symbol id="i-h-birikme" viewBox="0 0 24 24"><!-- kardan adam: kırmızı atkı, havuç sola (Özcan 02.12 03:52) --><circle cx="12" cy="15.6" r="4.6"/><circle cx="12" cy="7.6" r="3"/><path style="stroke:var(--ac-o,currentColor)" d="M11.4 7.7 8.6 8.6l2.9.4"/><path style="stroke:var(--ac-r,currentColor)" d="M9.2 10.4c1.9.8 3.7.8 5.6 0M13.9 10.8l.7 2.6"/><path d="M7.6 14 4.6 12M16.4 14l3-2"/><path style="stroke:var(--ac-lb,currentColor)" d="M3 21.4c3-1.4 6-1.4 9 0s6 1.4 9 0"/></symbol>
@@ -646,6 +674,7 @@
   <div id="rail" role="toolbar" aria-label="Görünüm düğmeleri"></div>
   <div id="saat-pop" class="seg hidden" role="group" aria-label="Zaman"></div>
   <div id="hava-pop" class="seg hidden" role="group" aria-label="Hava"></div>
+  <div id="gok-pop" class="seg hidden" role="group" aria-label="Gökyüzü"></div>
   <div id="konum-pop" class="hidden" role="group" aria-label="Konum"></div>
   <div id="rail-tip"></div>
 
@@ -729,7 +758,7 @@
       <div class="pcs h" id="p-hava" style="display:none"></div>
       <div class="tabs" id="env-tabs" role="tablist">
         <button data-tab="gunes" class="on"><svg class="i"><use href="#i-gunes"/></svg>Güneş</button>
-        <button data-tab="gok"><svg class="i"><use href="#i-gok"/></svg>Gökyüzü</button>
+        <button data-tab="gok" style="display:none"><svg class="i"><use href="#i-gok"/></svg>Gökyüzü</button>
         <button data-tab="hava" style="display:none"><svg class="i"><use href="#i-hava"/></svg>Hava</button>
         <button data-tab="poz" style="display:none"><svg class="i"><use href="#i-poz"/></svg>Pozlama</button>
       </div>

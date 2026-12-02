@@ -129,17 +129,17 @@ module LensRender
     File.join(ICON_DIR, "lens_#{size}.png")
   end
 
-  def self.command(text, tip, &block)
+  def self.command(text, tip, title = tip, &block)
     cmd = UI::Command.new(text, &block)
     cmd.small_icon = icon(16)
     cmd.large_icon = icon(32)
-    cmd.tooltip = tip
+    cmd.tooltip = title
     cmd.status_bar_text = tip
     cmd
   end
 
   unless file_loaded?(__FILE__)
-    open_cmd = command('Lens canlı render', 'Lens canlı render penceresini SketchUp içinde aç') do
+    open_cmd = command('Lens canlı render', 'Canlı Render', 'Lens') do
       LensRender.open_in_dialog
     end
     browser_cmd = command('Canlı görüntüleyiciyi tarayıcıda aç',

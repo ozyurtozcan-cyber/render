@@ -18,12 +18,14 @@ const D2R = Math.PI / 180;
 // Ayarlar
 // ---------------------------------------------------------------------------
 
+// Tarih varsayılanı bugün (Özcan 02.12 "zaman da default bugün gelsin"); kaydedilmiş tarih varsa o geçerli.
+const TODAY = new Date();
 export const DEFAULTS = Object.freeze({
   v: 2,
   follow: true,        // SketchUp Gölgeler panelini izle
   hour: 13,            // yerel saat (ondalık)
-  month: 6,
-  day: 21,
+  month: TODAY.getMonth() + 1,
+  day: TODAY.getDate(),
   city: 'İstanbul',
   lat: 41.01,
   lon: 28.98,
