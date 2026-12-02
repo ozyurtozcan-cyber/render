@@ -622,25 +622,28 @@ $('b-resync').addEventListener('click', () => send({ t: 'resync' }));
 // Live: çubuktaki Lens logosu SketchUp kamerasını izlemeyi açar/kapatır.
 function showLive(v) {
   const b = $('b-live');
+  // Her açılışta sıradaki hareket: Işık → Kanat → Parıltı (Özcan 02.12 "her açma kapamada farklı animasyon").
+  if (v && !b.classList.contains('is-on')) nextLiveAnim?.();
   b.classList.toggle('is-on', v);
   b.setAttribute('aria-pressed', String(v));
 }
 $('b-live').addEventListener('click', () => $('c-follow').click());
 $('c-follow').addEventListener('change', (e) => showLive(e.target.checked));
-// Live açıkken logodaki hareket (Ayarlar > Görüntü kalitesi): Işık, Kanat dalgası, Parıltı.
+// Live açıkken logodaki hareket sırayla değişir (Özcan 02.12): Işık, Kanat dalgası, Parıltı.
+// Görüntü kalitesindeki "Live hareketi" seçimi kalktı; sıradaki hareket hatırlanır.
+var nextLiveAnim;
 {
   const LIVE_KEY = 'lens.live';
-  const seg = $('live-anim');
-  const setAnim = (v) => {
-    $('b-live').dataset.v = v;
-    for (const b of seg.children) b.classList.toggle('on', b.dataset.v === v);
-    try { localStorage.setItem(LIVE_KEY, v); } catch (e) { /* yok say */ }
-  };
+  const ANIMS = ['isik', 'kanat', 'parilti'];
   let v = 'isik';
   try { v = localStorage.getItem(LIVE_KEY) || v; } catch (e) { /* yok say */ }
-  if (!['isik', 'kanat', 'parilti'].includes(v)) v = 'isik';
-  for (const b of seg.children) b.addEventListener('click', () => setAnim(b.dataset.v));
-  setAnim(v);
+  if (!ANIMS.includes(v)) v = 'isik';
+  $('b-live').dataset.v = v;
+  nextLiveAnim = () => {
+    v = ANIMS[(ANIMS.indexOf(v) + 1) % ANIMS.length];
+    $('b-live').dataset.v = v;
+    try { localStorage.setItem(LIVE_KEY, v); } catch (e) { /* yok say */ }
+  };
 }
 
 // Ayarlar > Görüntü kalitesi > Renkler: SketchUp gibi (Neutral) ya da Sinematik (ACES).
@@ -983,7 +986,7 @@ const POPS = {
   hava: { presets: WEATHER_PRESETS, key: 'hava', apply: (k) => env.applyWeather(k), level: { acik: 'sunPower', bulutlu: 'cloud', yagmur: 'rain', kar: 'snow', sis: 'fog' },
     icons: true,
     // Kar birikmesi Kar'ın hemen yanında (Özcan 01.12 23:24); Islak ve Rüzgar ayraçtan sonra.
-    extras: { birikme: { label: 'Kar birikmesi', key: 'birikme', above: 'kar' }, nem: { label: 'Islak', key: 'wet' }, ruzgar: { label: 'Rüzgar', key: 'wind' } } },
+    extras: { poz: { label: 'Pozlama', key: 'exposure', first: true }, birikme: { label: 'Kar birikmesi', key: 'birikme', above: 'kar' }, nem: { label: 'Islak', key: 'wet' }, ruzgar: { label: 'Rüzgar', key: 'wind' } } },
 };
 // Konum (şehir, enlem, boylam): Pusula açılınca düğmenin soluna açılır (Özcan 01.12 23:28).
 // Ortam'daki alanlar buraya taşınır; olayları env_panel.js'te aynen çalışır.
@@ -1037,29 +1040,32 @@ canvas.addEventListener('pointerdown', () => showKonum(false));
       // 25 / 50 / 75 ölçeği; çizgiye 4 puan yaklaşınca oturur (Özcan 01.12 22:13-22:14). Seçili hava adı korunur.
       // Dar, sabit kapsül; düğmenin altında ayrı sarkar, yüzde altında, içinde o havanın hareketi (Özcan 01.12 23:08).
       // Güneş gücü 0-2 arası (%0-%200, %100 normal); öbürleri 0-1 (Özcan 01.12 23:23: Ortam'daki güç göstergesi Güneş'in altına).
-      const RANGE = { sunPower: 2 };
+      const RANGE = { sunPower: 2, exposure: 3 };
+      const MIN = { exposure: -3 }; // Pozlama -3..+3 EV (Özcan 02.12: Pozlama hava menüsünde Güneş'in yanında)
       const ANIM = { sunPower: 'gunes', birikme: 'kar', cloud: 'bulut', rain: 'yagmur', snow: 'kar', fog: 'sis', wet: 'islak', wind: 'ruzgar' };
       const gauge = (col, k, key, label, hava, def) => {
         const w = document.createElement('div'); w.className = 'gw';
         const g = document.createElement('div');
-        const R = RANGE[key] || 1;
+        const R = RANGE[key] || 1, M0 = MIN[key] || 0;
         // Dolgu rengi havanın kendi açık tonu (Özcan 02.12 02:57).
-        g.className = `fill gauge v k-${key}`; g.dataset.min = '0'; g.dataset.max = String(R); g.dataset.step = '0.01';
+        g.className = `fill gauge v k-${key}`; g.dataset.min = String(M0); g.dataset.max = String(R); g.dataset.step = '0.01';
         w.appendChild(g);
         const pct = document.createElement('div'); pct.className = 'pct'; w.appendChild(pct);
         col.appendChild(w);
         // Kar birikmesi santim: 0-1 = 0-10 cm (Özcan 02.12 "0'dan 10 cm'ye kadar kar birikebilsin").
         const cm = key === 'birikme';
         const cmTxt = (v) => String(Math.round(v * 10) / 10).replace('.', ',');
-        const f = makeFill(g, { label, fmt: cm ? (n) => `${cmTxt(n * 10)} cm` : (n) => `%${Math.round(n * 100)}`,
-          parse: cm ? (t) => Number(String(t).replace(/cm/i, '').replace(',', '.')) / 10 : (t) => Number(String(t).replace(',', '.')) / 100,
+        const ev = key === 'exposure';
+        const evTxt = (v) => `${v > 0.04 ? '+' : ''}${cmTxt(Math.abs(v) < 0.05 ? 0 : v)}`;
+        const f = makeFill(g, { label, fmt: ev ? (n) => `${evTxt(n)} EV` : cm ? (n) => `${cmTxt(n * 10)} cm` : (n) => `%${Math.round(n * 100)}`,
+          parse: ev ? (t) => Number(String(t).replace(/ev/i, '').replace(',', '.')) : cm ? (t) => Number(String(t).replace(/cm/i, '').replace(',', '.')) / 10 : (t) => Number(String(t).replace(',', '.')) / 100,
           get: () => env.settings[key] || 0, def, vertical: true,
-          set: (n) => { for (const t of [0.25, 0.5, 0.75]) if (Math.abs(n - t * R) <= 0.04 * R) n = t * R; env.set({ [key]: n, hava: hava() }); } });
-        for (const t of [25, 50, 75]) { const m = document.createElement('i'); m.className = 'tick'; m.style.bottom = `${t}%`; m.textContent = cm ? cmTxt(t / 10) : t * R; g.appendChild(m); }
+          set: (n) => { for (const t of [0.25, 0.5, 0.75]) { const tv = M0 + t * (R - M0); if (Math.abs(n - tv) <= 0.04 * (R - M0)) n = tv; } env.set(ev ? { [key]: n } : { [key]: n, hava: hava() }); } });
+        for (const t of [25, 50, 75]) { const m = document.createElement('i'); m.className = 'tick'; m.style.bottom = `${t}%`; m.textContent = ev ? evTxt(M0 + t / 100 * (R - M0)) : cm ? cmTxt(t / 10) : t * R; g.appendChild(m); }
         const an = document.createElement('div'); an.className = `an ${ANIM[key]}`; g.appendChild(an);
         const parts = [];
         // Şiddet arttıkça daha çoğu görünür; yağmurda damla sayısı belirgin artar (Özcan 02.12 03:17).
-        const N = { rain: 40, snow: 24, birikme: 24, wet: 18 }[key] || 14;
+        const N = ev ? 0 : { rain: 40, snow: 24, birikme: 24, wet: 18 }[key] || 14;
         for (let i = 0; i < N; i++) {
           const e = document.createElement('i'), r = (n) => ((Math.sin((i + 1) * n) + 1) / 2);
           const dur = { sunPower: 14, birikme: 4.5 + r(2.3) * 2.5, cloud: 9 + r(2.3) * 6, rain: 0.55 + r(2.3) * 0.35, snow: 3.2 + r(2.3) * 2.2, fog: 3.5 + r(2.3) * 2.5, wet: 4 + r(2.3) * 3, wind: 1.1 + r(2.3) * 0.8 }[key];
@@ -1081,8 +1087,8 @@ canvas.addEventListener('pointerdown', () => showKonum(false));
         fills[k] = { render() {
           f.render();
           const v = env.settings[key] || 0;
-          g.style.setProperty('--k', String(Math.min(1, v / R))); // arttıkça renk yoğunlaşır (Özcan 02.12 03:15)
-          pct.textContent = cm ? `${cmTxt(v * 10)} cm` : `%${Math.round(v * 100)}`;
+          g.style.setProperty('--k', String(Math.min(1, (v - M0) / (R - M0)))); // arttıkça renk yoğunlaşır (Özcan 02.12 03:15)
+          pct.textContent = ev ? `${evTxt(v)} EV` : cm ? `${cmTxt(v * 10)} cm` : `%${Math.round(v * 100)}`;
           const n = key === 'sunPower' ? 1 : key === 'cloud' || key === 'fog' ? 4 : Math.ceil(v * N);
           parts.forEach((e, i) => { e.style.display = i < n ? '' : 'none'; });
           an.style.opacity = key === 'sunPower' ? String(0.3 + Math.min(1, v / R) * 0.7) : key === 'cloud' || key === 'fog' ? String(0.25 + v * 0.75) : '1';
@@ -1107,7 +1113,20 @@ canvas.addEventListener('pointerdown', () => showKonum(false));
         gauge(col, k, v.key, v.label, () => env.settings.hava, () => WEATHER_PRESETS[env.settings.hava]?.[v.key] ?? 0);
         // Kar birikmesi Kar düğmesinin üstünde, çubuğun dışında küçük düğme (Özcan 02.12 02:52 "birikme butonu burda olsun").
         const ref = v.above && pop.querySelector(`.pi[data-v="${v.above}"]`);
-        if (ref) { col.classList.add('ust'); ref.appendChild(col); } else pop.appendChild(col);
+        if (ref) { col.classList.add('ust'); ref.appendChild(col); } else if (v.first) { const sp = document.createElement('div'); sp.className = 'psep'; pop.prepend(col, sp); } else pop.appendChild(col);
+      }
+      // Güneş'in üstünde "SketchUp gölgelerini izle" düğmesi (Özcan 02.12, logo A): basılıyken Lens güneşi
+      // SketchUp Gölgeler ayarını (tarih, saat, konum) canlı izler; Lens'te saat elle değişince kapanır.
+      const suRef = popDef.key === 'hava' && pop.querySelector('.pi[data-v="acik"]');
+      if (suRef) {
+        const col = document.createElement('div'); col.className = 'pi ust su';
+        const x = document.createElement('button');
+        x.innerHTML = '<svg class="i"><use href="#i-h-sugolge"/></svg>';
+        x.title = 'SketchUp gölgelerini izle'; x.setAttribute('aria-label', 'SketchUp gölgelerini izle');
+        x.addEventListener('click', () => env.set({ follow: !env.settings.follow }));
+        col.appendChild(x); suRef.appendChild(col);
+        const markSu = () => x.classList.toggle('on', !!env.settings.follow);
+        env.onChange(markSu); markSu();
       }
       const show = (on) => {
         if (on) for (const f of popShows) if (f !== show) f(false);

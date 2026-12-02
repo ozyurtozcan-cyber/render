@@ -5,6 +5,9 @@ const INDIR = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" strok
 // SketchUp'a taşı simgesi: yükleme gibi yukarı ok, altında tepsi.
 const YUKLE = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">'
   + '<path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M4.5 15.5v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3"/></svg>';
+// Silme onayı: yeşil tik (evet) ve altlıksız kırmızı çarpı (hayır) (Özcan 02.12).
+const TIK = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12.5 9.5 17.5 19.5 6.5"/></svg>';
+const CARPI = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>';
 // Lens sahnesini silme simgesi: çöp kutusu (Özcan 02.12 "çöp kutusu olsun").
 const COP = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">'
   + '<path d="M4 7h16M9.5 7V4.8h5V7M6.5 7l1 12.2a1.5 1.5 0 0 0 1.5 1.3h6a1.5 1.5 0 0 0 1.5-1.3L17.5 7M10 11v6M14 11v6"/></svg>';
@@ -126,7 +129,7 @@ export function initSceneStage(root, { scenes, getThumb, requestThumbs, reserve 
     if (el && e.target.closest('.ask .ev')) { scenes.remove(el.dataset.name); return; }
     if (el && e.target.closest('.ask')) { el.querySelector('.ask')?.remove(); return; }
     if (el && e.target.closest('.xr')) {
-      if (!el.querySelector('.ask')) el.insertAdjacentHTML('beforeend', '<div class="ask"><span>Silinsin mi?</span><b class="ev">Evet</b><b class="hy">Hayır</b></div>');
+      if (!el.querySelector('.ask')) el.insertAdjacentHTML('beforeend', `<div class="ask"><span>Silinsin mi?</span><b class="ev" title="Evet, sil" aria-label="Evet">${TIK}</b><b class="hy" title="Hayır" aria-label="Hayır">${CARPI}</b></div>`);
       return;
     }
     if (el && e.target.closest('.mv.up')) { scenes.up(el.dataset.name); return; }

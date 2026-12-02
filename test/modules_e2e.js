@@ -153,7 +153,7 @@ const { chromium } = require('playwright');
   await page.click('#rail .rb.hava');
   await page.click('#hava-pop .pi[data-v="yagmur"] > button');
   r.hava = await page.evaluate(() => { const p = document.getElementById('hava-pop'), q = p.getBoundingClientRect(), k = document.getElementById('rail').getBoundingClientRect(), rb = [...document.querySelectorAll('#rail .rb')];
-    return { saatAltinda: rb[1].classList.contains('hava'), bes: [...p.querySelectorAll('.pi > button')].map((b) => b.getAttribute('aria-label')).join() === 'Güneş,Bulutlu,Yağmur,Kar,Kar birikmesi,Sis,Islak,Rüzgar' && Math.round(p.querySelector('.pi > button').getBoundingClientRect().width) === 44 && new Set([...p.querySelectorAll('.pi > button')].map((b) => Math.round(b.getBoundingClientRect().width))).size === 1, solda: q.right <= k.left,
+    return { saatAltinda: rb[1].classList.contains('hava'), bes: [...p.querySelectorAll('.pi > button')].map((b) => b.getAttribute('aria-label')).join() === 'Pozlama,Güneş,SketchUp gölgelerini izle,Bulutlu,Yağmur,Kar,Kar birikmesi,Sis,Islak,Rüzgar' && Math.round(p.querySelector('.pi > button').getBoundingClientRect().width) === 44 && new Set([...p.querySelectorAll('.pi > button')].map((b) => Math.round(b.getBoundingClientRect().width))).size === 1, solda: q.right <= k.left,
       saatKapandi: document.getElementById('saat-pop').classList.contains('hidden'), yagmur: window.lens.env.settings.hava === 'yagmur' && p.querySelector('.on')?.dataset.v === 'yagmur',
       ortamdaYok: getComputedStyle(document.getElementById('p-hava')).display === 'none' }; });
   { const g = await page.evaluate(() => { const q = document.querySelector('#hava-pop .pi.on .gauge').getBoundingClientRect(); return [q.left + q.width / 2, q.top + q.height * 0.2]; });

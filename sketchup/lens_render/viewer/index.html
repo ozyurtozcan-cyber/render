@@ -114,6 +114,9 @@
     /* Kar birikmesi göstergesi düğmenin üstüne açılır, santim yazısı düğmeye yakın (Özcan 02.12). */
     #hava-pop .pi.ust > .gw { top: auto; bottom: calc(100% + 8px); flex-direction: column-reverse; }
     #hava-pop .pi.ust.dn > .gw { top: 91px; bottom: auto; flex-direction: column; }
+    #hava-pop .pi.ust.su > button svg.i { width: 30px; height: 30px; }
+    #hava-pop .pi.ust > .gw > .gauge { height: 64px; } /* Kar birikmesi göstergesi yarı boyda (Özcan 02.12 "yüksekliği %50 düşür") */
+    #hava-pop .pi[data-v="poz"] .pct { width: auto; min-width: 44px; white-space: nowrap; padding: 2px 5px; }
     #hava-pop .pi.ust .pct { width: auto; min-width: 44px; white-space: nowrap; padding: 2px 5px; }
     #hava-pop .pi.on > .pi.ust.dn > .gw { left: calc(50% + 46px); }
     #hava-pop .gauge { width: 44px; height: 128px; border-radius: 11px; background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); box-shadow: var(--sh); cursor: ns-resize; touch-action: none; display: block; }
@@ -128,6 +131,7 @@
     #hava-pop .k-birikme { --c1: rgba(226,236,248,.95); --c2: rgba(210,228,244,.4); --ce: #FFFFFF; }
     #hava-pop .k-fog { --c1: rgba(192,200,210,.9); --c2: rgba(232,236,240,.34); --ce: #E2E6EB; }
     #hava-pop .k-wet { --c1: rgba(50,190,222,.92); --c2: rgba(178,236,248,.34); --ce: #6FDCF2; }
+    #hava-pop .k-exposure { --c1: rgba(255,244,214,.92); --c2: rgba(90,90,100,.35); --ce: #FFF1CC; }
     #hava-pop .k-wind { --c1: rgba(100,212,176,.9); --c2: rgba(210,246,234,.34); --ce: #8FE3C8; }
     /* Rüzgar: dolgu üstü dalgalanır, renk titrer (Özcan 02.12 03:16) */
     #hava-pop .k-wind.fill.v::before { border-top: 0; height: calc(var(--v) + 5px); max-height: 100%;
@@ -191,6 +195,7 @@
     #hava-pop .pi[data-v="sis"] > button:hover svg.i { animation-name: lh-salla; animation-duration: 1.8s; }
     #hava-pop .pi[data-v="nem"] > button:hover svg.i { animation-name: lh-damla; animation-duration: .6s; }
     #hava-pop .pi[data-v="ruzgar"] > button:hover svg.i { animation-name: lh-salla; animation-duration: .5s; }
+    #hava-pop .pi.su > button:hover svg.i { animation-name: lh-salla; animation-duration: 1.2s; }
     #hava-pop .pi[data-v="birikme"] > button:hover svg.i { animation-name: lh-sallan; animation-duration: .7s; transform-origin: 50% 90%; }
     @keyframes lh-salla { from { transform: translateX(-2.5px); } to { transform: translateX(2.5px); } }
     @keyframes lh-yag { from { transform: translateY(-1.5px); } to { transform: translateY(1.5px); } }
@@ -505,12 +510,11 @@
       filter: drop-shadow(0 0 1.5px rgba(0,0,0,.75)) drop-shadow(0 1px 2px rgba(0,0,0,.5)); transition: transform .12s, color .12s; }
     #stage .sn .xr:hover { color: #FF6A5E; transform: scale(1.12); }
     #stage .sn .ask { position: absolute; left: 0; right: 0; top: 0; height: 96px; z-index: 3; display: flex; align-items: center; justify-content: center; gap: 8px;
-      background: rgba(20,19,22,.72); color: #fff; font-size: 12.5px; font-weight: 600; }
-    #stage .sn .ask b { padding: 4px 10px; border-radius: 8px; cursor: pointer; }
-    #stage .sn .ask .ev { background: #E5483A; }
-    #stage .sn .ask .ev:hover { background: #F25A4B; }
-    #stage .sn .ask .hy { background: rgba(255,255,255,.16); }
-    #stage .sn .ask .hy:hover { background: rgba(255,255,255,.26); }
+      background: rgba(20,19,22,.72); color: #fff; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+    #stage .sn .ask b { display: grid; place-items: center; width: 32px; height: 32px; cursor: pointer; background: none; filter: drop-shadow(0 1px 2px rgba(0,0,0,.6)); transition: transform .12s; }
+    #stage .sn .ask .ev { color: #2ECC71; }
+    #stage .sn .ask .hy { color: #FF4A3D; }
+    #stage .sn .ask b:hover { transform: scale(1.15); }
     #stage .sn .mv { flex: none; display: grid; place-items: center; width: 22px; height: 22px; margin-left: auto; border-radius: 6px; color: #FF8A5F; cursor: pointer; transition: transform .12s, color .12s; }
     #stage .sn .mv:hover { color: #FFB08F; transform: translateY(1px) scale(1.1); }
     #stage .sn .mv + em { margin-left: 2px; }
@@ -582,6 +586,9 @@
     <symbol id="i-h-sis" viewBox="0 0 24 24"><path style="stroke:var(--ac-s,currentColor)" d="M3.5 8.2c1.6-1.4 3.2-1.4 4.8 0s3.2 1.4 4.8 0 3.2-1.4 4.8 0 2.4 1 2.6.6M3.5 12.4c1.6-1.4 3.2-1.4 4.8 0s3.2 1.4 4.8 0 3.2-1.4 4.8 0 2.4 1 2.6.6"/><path style="stroke:var(--ac-s,currentColor)" stroke-opacity=".6" d="M5.5 16.6c1.3-1.1 2.6-1.1 3.9 0s2.6 1.1 3.9 0 2.6-1.1 3.9 0"/></symbol>
     <symbol id="i-h-islak" viewBox="0 0 24 24"><path style="stroke:var(--ac-b,currentColor)" d="M12 3.2s6 6.6 6 10.9a6 6 0 0 1-12 0C6 9.8 12 3.2 12 3.2z"/><path d="M9.2 14.4a2.9 2.9 0 0 0 2.6 2.9"/></symbol>
     <symbol id="i-h-ruzgar" viewBox="0 0 24 24"><path style="stroke:var(--ac-m,currentColor)" d="M3 9.2h11.2a2.6 2.6 0 1 0-2.5-3.3M3 13h15.4a2.8 2.8 0 1 1-2.7 3.5"/><path style="stroke:var(--ac-m,currentColor)" stroke-opacity=".6" d="M3 16.8h7.5"/></symbol>
+    <!-- SketchUp gölgelerini izle (Özcan 02.12 seçimi A): SU harflerinin arkasında dolu güneş, yerde harflerin gölgesi. -->
+    <symbol id="i-h-poz" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v16"/><path style="fill:var(--ac-o,currentColor);stroke:none" d="M12 7.6a4.4 4.4 0 0 1 0 8.8z"/><path d="M5.6 8.6h3.6M7.4 6.8v3.6M14.8 15.4h3.6" stroke-width="1.4"/></symbol>
+    <symbol id="i-h-sugolge" viewBox="0 0 48 48"><g style="stroke:#FFB347" stroke-width="2.2" stroke-linecap="round"><path d="M35 4.5v3M43.5 13H40.5M41 6.5l-2 2M29 6.5l2 2M41 19.5l-2-2"/></g><circle cx="35" cy="13" r="6" style="fill:#FFB347;stroke:none"/><path d="M6 33h40l-4 11H2z" style="fill:#6E6E76;stroke:none"/><g transform="translate(24 33) skewX(-38) scale(1 -.38) translate(-24 -33)"><text x="24" y="33" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-weight="800" font-size="21" style="fill:#26262A;stroke:none">SU</text></g><text x="24" y="33" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-weight="800" font-size="21" style="fill:#fff;stroke:none">SU</text></symbol>
     <symbol id="i-h-birikme" viewBox="0 0 24 24"><!-- kardan adam: kırmızı atkı, havuç sola (Özcan 02.12 03:52) --><circle cx="12" cy="15.6" r="4.6"/><circle cx="12" cy="7.6" r="3"/><path style="stroke:var(--ac-o,currentColor)" d="M11.4 7.7 8.6 8.6l2.9.4"/><path style="stroke:var(--ac-r,currentColor)" d="M9.2 10.4c1.9.8 3.7.8 5.6 0M13.9 10.8l.7 2.6"/><path d="M7.6 14 4.6 12M16.4 14l3-2"/><path style="stroke:var(--ac-lb,currentColor)" d="M3 21.4c3-1.4 6-1.4 9 0s6 1.4 9 0"/></symbol>
     <symbol id="i-test" viewBox="0 0 24 24"><path d="M3.8 17.5A9 9 0 1 1 20.2 17.5"/><path d="M12 14.5l4.3-4.6"/><circle cx="12" cy="14.5" r="1.4"/></symbol>
     <symbol id="i-r-hava" viewBox="0 0 24 24"><g transform="translate(2.2 -0.6) scale(.82)"><circle cx="9" cy="8" r="3.2" vector-effect="non-scaling-stroke"/><path d="M9 1.8v1.4M3.6 3.6l1 1M1.8 8h1.4M14.4 3.6l-1 1" vector-effect="non-scaling-stroke"/><path d="M7.5 20h10a4 4 0 0 0 .4-8A5.5 5.5 0 0 0 7.6 13.6 3.2 3.2 0 0 0 7.5 20z" vector-effect="non-scaling-stroke"/></g><path d="M9.6 18.6l-.9 2.6M13.4 18.6l-.9 2.6M17.2 18.6l-.9 2.6"/></symbol>
@@ -652,7 +659,6 @@
         <label class="chk"><input type="checkbox" id="c-fast" checked> Hızlı çizim</label>
         <div class="hint">%100 ekranın kendi çözünürlüğü. Üstü daha keskin görüntü verir ama FPS düşer; altı FPS'i artırır.</div>
         <div class="mrow" style="grid-template-columns: 90px 1fr"><span>Renkler</span><div class="seg two" id="tone"><button data-v="sketchup" title="Renkler SketchUp'taki gibi canlı kalır">SketchUp gibi</button><button data-v="sinema" title="Film görünümü: parlak yerler yumuşar, renkler biraz solar">Sinematik</button></div></div>
-        <div class="mrow" style="grid-template-columns: 90px 1fr"><span>Live hareketi</span><div class="seg" id="live-anim"><button data-v="isik">Işık</button><button data-v="kanat">Kanat</button><button data-v="parilti">Parıltı</button></div></div>
       </div>
     </div>
   </section>
@@ -725,7 +731,7 @@
         <button data-tab="gunes" class="on"><svg class="i"><use href="#i-gunes"/></svg>Güneş</button>
         <button data-tab="gok"><svg class="i"><use href="#i-gok"/></svg>Gökyüzü</button>
         <button data-tab="hava" style="display:none"><svg class="i"><use href="#i-hava"/></svg>Hava</button>
-        <button data-tab="poz"><svg class="i"><use href="#i-poz"/></svg>Pozlama</button>
+        <button data-tab="poz" style="display:none"><svg class="i"><use href="#i-poz"/></svg>Pozlama</button>
       </div>
       <div class="panes">
         <div class="pane" data-pane="gunes" id="pane-gunes">
