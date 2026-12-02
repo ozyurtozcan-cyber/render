@@ -993,7 +993,8 @@ const POPS = {
   // Sabah/Öğle/Akşam/Gece seçilince ayar kapanır (Özcan 02.12 "zamanda ikinci tık ayarı kapatsın").
   saat: { presets: TIME_PRESETS, key: 'zaman', apply: (k) => env.applyTime(k), closeOnPick: true, icons: true },
   // Etkin hava seçeneğinin altında şiddet göstergesi ve aşağı/yukarı düğmeleri (Özcan 01.12 22:01).
-  hava: { presets: WEATHER_PRESETS, key: 'hava', apply: (k) => env.applyWeather(k), level: { acik: 'sunPower', bulutlu: 'cloud', yagmur: 'rain', kar: 'snow', sis: 'fog' },
+  // Seçili havaya yeniden basınca kapanır (Özcan 02.12 "tekrar basınca deaktif olsun, gölge gibi").
+  hava: { presets: WEATHER_PRESETS, key: 'hava', apply: (k) => (env.settings.hava === k ? env.clearWeather() : env.applyWeather(k)), level: { acik: 'sunPower', bulutlu: 'cloud', yagmur: 'rain', kar: 'snow', sis: 'fog' },
     icons: true,
     // Kar birikmesi Kar'ın hemen yanında (Özcan 01.12 23:24); Islak ve Rüzgar ayraçtan sonra.
     extras: { poz: { label: 'Pozlama', key: 'exposure', first: true }, birikme: { label: 'Kar birikmesi', key: 'birikme', above: 'kar' }, nem: { label: 'Islak', key: 'wet' }, ruzgar: { label: 'Rüzgar', key: 'wind' } } },
@@ -1162,8 +1163,11 @@ popShows.push((on) => { if (!on) showKonum(false); });
         if (gl) {
           suRef.before(gl);
           const gb = gl.querySelector('button'); gb.title = 'Gölge'; gb.setAttribute('aria-label', 'Gölge');
+          // Keskin yalnız Gölge açıkken görünür (Özcan 02.12 "gölge açmayınca keskin gölge görünmesin").
+          const syncG = () => gl.classList.toggle('kapali', !gb.classList.contains('on'));
           tog('Keskin gölgeler', 'keskin', 'ust', gl);
           tog('Mesafe tonu', 'mesafe', 'alt', gl);
+          gb.addEventListener('click', syncG); syncG();
         }
       }
       // Gökyüzü: HDRI'nin altında dosya seç, Renk'in altında renk kutusu (Ortam'daki alanlar buraya taşınır).

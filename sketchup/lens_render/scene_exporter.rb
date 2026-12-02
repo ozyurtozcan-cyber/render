@@ -335,6 +335,8 @@ module LensRender
       msg[:lat] = si['Latitude'].to_f
       msg[:lon] = si['Longitude'].to_f
       msg[:north] = si['NorthAngle'].to_f
+      # Coğrafi konum verilmemiş model (SketchUp varsayılanı Boulder): Lens kendi konumunu (varsayılan İstanbul) kullanır.
+      msg[:geo] = model.georeferenced? ? true : false if model.respond_to?(:georeferenced?)
       msg[:tz] = si['TZOffset'].to_f
       city = si['City'].to_s
       msg[:city] = city unless city.empty?

@@ -746,6 +746,11 @@ export class Environment {
     this.set(patch);
   }
 
+  /** Seçili havaya yeniden basınca hava kapanır: bulut, yağmur, kar, sis, birikme sıfır (Özcan 02.12 "gölge gibi"). */
+  clearWeather() {
+    this.set({ hava: '', preset: '', cloud: 0, fog: 0, rain: 0, snow: 0, birikme: 0, snowCover: false });
+  }
+
   applyPreset(key) {
     const p = PRESETS[key];
     if (!p) return;
@@ -810,6 +815,11 @@ export class Environment {
     if (s.follow && this.su && this.su.date) {
       const [, mo, da, hh, mi] = this.su.date;
       const tz = Number.isFinite(this.su.tz) ? this.su.tz : Math.round(this.su.lon / 15);
+      // Modelde coğrafi konum yoksa (SketchUp varsayılanı Boulder) Lens'in konumu, varsayılan İstanbul (Özcan 02.12).
+      if (this.su.geo === false) {
+        return { lat: s.lat, lon: s.lon, tz: s.tz, month: mo, day: da, hour: (hh + mi / 60 + this.suTimeShift + 24) % 24,
+          north: this.suNorth, city: s.city, fromSU: true };
+      }
       return {
         lat: this.su.lat, lon: this.su.lon, tz, month: mo, day: da,
         hour: (hh + mi / 60 + this.suTimeShift + 24) % 24, north: this.suNorth,
@@ -831,7 +841,7 @@ export class Environment {
   sunDirection() {
     const s = this.settings;
     if (s.sky === 'hdri' && s.hdriSun && this.hdri?.sunDir) return this.hdri.sunDir.clone();
-    if (s.follow && this.su?.dir) return new THREE.Vector3().fromArray(this.su.dir).normalize();
+    if (s.follow && this.su?.dir && this.su.geo !== false) return new THREE.Vector3().fromArray(this.su.dir).normalize();
     const c = this.currentSolar();
     const p = solarPosition(c.lat, c.lon, c.tz, c.month, c.day, c.hour);
     return sunVector(p.el, p.az, c.north);
