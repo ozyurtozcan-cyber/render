@@ -80,7 +80,7 @@ const { chromium } = require('playwright');
     const y = (sel) => document.querySelector(sel).getBoundingClientRect().top;
     const d = document.getElementById('dock').getBoundingClientRect();
     return { cubuktaYok: !document.querySelector('#bar [data-mod="sahne"]'), solAltta: d.left < 40 && d.bottom > window.innerHeight - 30,
-      sira: y('#vpad') < y('#stage .stage-list'), sahneEkleYok: !document.querySelector('.sadd'),
+      sira: y('#vpad') < y('#stage .stage-list:not(:empty)'), sahneEkleYok: !document.querySelector('.sadd'),
       baslikYok: document.querySelector('#stage .vp-t').textContent.trim() === '',
       acikkenDugmeYok: getComputedStyle(document.getElementById('b-sahne')).display === 'none', ucgenYok: !document.querySelector('#b-sahne .chev'),
       gorunumDugmeleriVar: getComputedStyle(document.querySelector('#vpad .vp-grid')).display !== 'none',
