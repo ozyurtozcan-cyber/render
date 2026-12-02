@@ -553,11 +553,20 @@ function setStatus(kind, text) {
   $('status-text').textContent = text;
 }
 
-function flash(text, ms = 1600) {
+// act: { label, run } verilirse yazının yanında tıklanır bir düğme çıkar (ör. "Geri al").
+function flash(text, ms = 1600, act = null) {
   flashEl.textContent = text;
+  flashEl.classList.toggle('act', !!act);
+  if (act) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = act.label;
+    b.addEventListener('click', () => { clearTimeout(flashTimer); flashEl.classList.remove('on', 'act'); act.run(); });
+    flashEl.append(b);
+  }
   flashEl.classList.add('on');
   clearTimeout(flashTimer);
-  flashTimer = setTimeout(() => flashEl.classList.remove('on'), ms);
+  flashTimer = setTimeout(() => flashEl.classList.remove('on', 'act'), ms);
 }
 
 function fmt(n) {
@@ -772,7 +781,7 @@ const scenes = initScenes({
   isFollowing: () => follow,
   setFollow: (v) => { if (follow !== v) $('c-follow').click(); },
   currentView: () => ({ eye: camera.position.toArray(), target: controls.target.toArray(), up: [0, 0, 1] }),
-  flash: (t) => flash(t),
+  flash: (t, ms, act) => flash(t, ms, act),
 });
 
 // Sahne şeridi (sol kenar): sahne kartlarının küçük resimleri o sahnenin
@@ -1016,6 +1025,12 @@ canvas.addEventListener('pointerdown', () => showKonum(false));
           x.querySelector('button')?.classList.toggle('on', on);
           if (on) fills[k]?.render();
         }
+        // Kar birikmesi göstergesi yukarı açılır (Özcan 02.12); pencerede üstte yer yoksa eskisi gibi aşağı.
+        for (const u of pop.querySelectorAll('.pi.ust.on')) {
+          u.classList.remove('dn');
+          const gw = u.querySelector(':scope > .gw');
+          if (gw && gw.getBoundingClientRect().top < 6) u.classList.add('dn');
+        }
       };
       const fills = {};
       // Ortam'daki eski dolgu kaydırıcı, dikey: sürükle/tıkla, çift tık yaz, sağ tık varsayılan.
@@ -1033,10 +1048,14 @@ canvas.addEventListener('pointerdown', () => showKonum(false));
         w.appendChild(g);
         const pct = document.createElement('div'); pct.className = 'pct'; w.appendChild(pct);
         col.appendChild(w);
-        const f = makeFill(g, { label, fmt: (n) => `%${Math.round(n * 100)}`, parse: (t) => Number(String(t).replace(',', '.')) / 100,
+        // Kar birikmesi santim: 0-1 = 0-10 cm (Özcan 02.12 "0'dan 10 cm'ye kadar kar birikebilsin").
+        const cm = key === 'birikme';
+        const cmTxt = (v) => String(Math.round(v * 10) / 10).replace('.', ',');
+        const f = makeFill(g, { label, fmt: cm ? (n) => `${cmTxt(n * 10)} cm` : (n) => `%${Math.round(n * 100)}`,
+          parse: cm ? (t) => Number(String(t).replace(/cm/i, '').replace(',', '.')) / 10 : (t) => Number(String(t).replace(',', '.')) / 100,
           get: () => env.settings[key] || 0, def, vertical: true,
           set: (n) => { for (const t of [0.25, 0.5, 0.75]) if (Math.abs(n - t * R) <= 0.04 * R) n = t * R; env.set({ [key]: n, hava: hava() }); } });
-        for (const t of [25, 50, 75]) { const m = document.createElement('i'); m.className = 'tick'; m.style.bottom = `${t}%`; m.textContent = t * R; g.appendChild(m); }
+        for (const t of [25, 50, 75]) { const m = document.createElement('i'); m.className = 'tick'; m.style.bottom = `${t}%`; m.textContent = cm ? cmTxt(t / 10) : t * R; g.appendChild(m); }
         const an = document.createElement('div'); an.className = `an ${ANIM[key]}`; g.appendChild(an);
         const parts = [];
         // Şiddet arttıkça daha çoğu görünür; yağmurda damla sayısı belirgin artar (Özcan 02.12 03:17).
@@ -1063,7 +1082,7 @@ canvas.addEventListener('pointerdown', () => showKonum(false));
           f.render();
           const v = env.settings[key] || 0;
           g.style.setProperty('--k', String(Math.min(1, v / R))); // arttıkça renk yoğunlaşır (Özcan 02.12 03:15)
-          pct.textContent = `%${Math.round(v * 100)}`;
+          pct.textContent = cm ? `${cmTxt(v * 10)} cm` : `%${Math.round(v * 100)}`;
           const n = key === 'sunPower' ? 1 : key === 'cloud' || key === 'fog' ? 4 : Math.ceil(v * N);
           parts.forEach((e, i) => { e.style.display = i < n ? '' : 'none'; });
           an.style.opacity = key === 'sunPower' ? String(0.3 + Math.min(1, v / R) * 0.7) : key === 'cloud' || key === 'fog' ? String(0.25 + v * 0.75) : '1';

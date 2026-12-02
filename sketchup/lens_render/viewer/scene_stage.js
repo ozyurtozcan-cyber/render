@@ -122,7 +122,13 @@ export function initSceneStage(root, { scenes, getThumb, requestThumbs, reserve 
   });
   list.addEventListener('click', (e) => {
     const el = e.target.closest('.sn');
-    if (el && e.target.closest('.xr')) { scenes.remove(el.dataset.name); return; }
+    // Çöp kutusu önce sorar (Özcan 02.12 kartı "Önce sorsun"): kartın üstünde "Silinsin mi? Evet / Hayır".
+    if (el && e.target.closest('.ask .ev')) { scenes.remove(el.dataset.name); return; }
+    if (el && e.target.closest('.ask')) { el.querySelector('.ask')?.remove(); return; }
+    if (el && e.target.closest('.xr')) {
+      if (!el.querySelector('.ask')) el.insertAdjacentHTML('beforeend', '<div class="ask"><span>Silinsin mi?</span><b class="ev">Evet</b><b class="hy">Hayır</b></div>');
+      return;
+    }
     if (el && e.target.closest('.mv.up')) { scenes.up(el.dataset.name); return; }
     if (el && e.target.closest('.mv')) { scenes.move(el.dataset.name); return; }
     if (el && !el.classList.contains('none')) { hovered = null; scenes.go(el.dataset.name); }
