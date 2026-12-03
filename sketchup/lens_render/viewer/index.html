@@ -248,22 +248,25 @@
     /* Gökyüzü seçeneklerinin altındaki HDRI dosyası ve renk kutusu */
     #gok-pop .gk-ek { display: flex; align-items: center; justify-content: center; max-width: 120px; font-size: 11px; font-weight: 600; background: rgba(28,27,30,.82); color: var(--tx); border: 1px solid var(--line); border-radius: 8px; padding: 3px 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
     #gok-pop .gk-ek input[type=file] { display: none; }
-    /* Düz renk: Renk düğmesinin üstünde düğme boyutunda 6'lı palet, onun üstünde renk seçici (Özcan 02.12). */
+    /* Düz renk: Renk düğmesinin üstünde tek palet ikonu, basınca renk seçici açılır (Özcan 03.12 "ikon tek olsun"). */
     /* HDRI'nin üstünde Dosya aç (klasör) düğmesi (Özcan 02.12). */
-    #gok-pop .pi.ust.hdri-ac { display: grid; place-items: center; width: var(--k4); height: var(--k4); box-sizing: border-box; border-radius: var(--r4); background: rgba(28,27,30,.58); border: 1px solid var(--line); box-shadow: var(--sh); color: var(--tx); cursor: pointer; }
-    [data-t=acik] #gok-pop .pi.ust.hdri-ac, [data-t=acik] #gok-pop .pi.ust.renk { background: rgba(251,249,246,.62); }
-    #gok-pop .pi.ust.hdri-ac:hover { transform: scale(1.08); }
+    #gok-pop .pi.ust:is(.hdri-ac, .renk-ac) { display: grid; place-items: center; width: var(--k4); height: var(--k4); box-sizing: border-box; border-radius: var(--r4); background: rgba(28,27,30,.58); border: 1px solid var(--line); box-shadow: var(--sh); color: var(--tx); cursor: pointer; }
+    [data-t=acik] #gok-pop .pi.ust:is(.hdri-ac, .renk-ac) { background: rgba(251,249,246,.62); }
+    #gok-pop .pi.ust:is(.hdri-ac, .renk-ac):hover { transform: scale(1.08); }
     #gok-pop .pi.ust.hdri-ac input, #gok-pop .pi.ust.hdri-ac span { display: none; }
     #gok-pop .pi[data-v="hdri"]:not(.on) > .pi.ust.hdri-ac { display: none; }
-    #gok-pop .pi.ust.renk { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; width: var(--k4); height: var(--k4); padding: 3px; box-sizing: border-box; border-radius: 10px; background: rgba(28,27,30,.58); border: 1px solid var(--line); box-shadow: var(--sh); }
-    #gok-pop .pi.ust.renk > button { background: var(--sw) !important; box-shadow: none !important; width: auto; height: auto; min-width: 0; border: 1px solid rgba(255,255,255,.25); border-radius: 4px; padding: 0; cursor: pointer; }
-    #gok-pop .pi.ust.renk > button:hover { transform: scale(1.12); }
-    /* Renk seçici paletin içinde, son karede (Özcan 02.12 "renk seçici paletin içinde olsun"). */
-    #gok-pop .pi.ust.renk > label.renk-sec { position: relative; border-radius: 4px; overflow: hidden; cursor: pointer; border: 1px solid rgba(255,255,255,.25);
-      background: conic-gradient(#ff4d4d, #ffd24d, #6ee36e, #4dd2ff, #6b6bff, #e24de2, #ff4d4d); }
-    #gok-pop .pi.ust.renk > label.renk-sec:hover { transform: scale(1.12); }
-    #gok-pop .pi.ust.renk > label.renk-sec input[type=color] { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
-    #gok-pop .pi[data-v="renk"]:not(.on) > :is(.pi.ust.renk, .pi.ust.renk-sec) { display: none; }
+    #gok-pop .pi.ust.renk-ac.acik { background: linear-gradient(rgba(255,106,61,.16), rgba(255,106,61,.16)), var(--bg); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55), var(--sh); }
+    /* Lens temasında renk seçici: paletin solunda, alt kenarı hizalı, yukarı ve sola büyür (Özcan 03.12, tasarımcı ölçüleri). */
+    #renk-pop { position: fixed; z-index: 12; display: flex; flex-direction: column; gap: 12px; width: 232px; padding: 12px; background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: var(--r1); box-shadow: var(--sh); color: var(--tx); }
+    #renk-pop .sv { position: relative; height: 128px; border-radius: 12px; cursor: crosshair; touch-action: none; }
+    #renk-pop .hue { position: relative; height: 12px; border-radius: 6px; cursor: ew-resize; touch-action: none; background: linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+    #renk-pop :is(.sv, .hue) > i { position: absolute; width: 20px; height: 20px; border-radius: 50%; transform: translate(-50%, -50%); border: 3px solid #fff; box-shadow: 0 1px 5px rgba(0,0,0,.45); box-sizing: border-box; pointer-events: none; }
+    #renk-pop .hue > i { top: 50%; }
+    #renk-pop .alt { display: flex; align-items: center; gap: 8px; }
+    #renk-pop .on-izle { flex: none; width: 32px; height: 32px; border-radius: 10px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.22); }
+    #renk-pop .hex { flex: 1; min-width: 0; height: 32px; box-sizing: border-box; padding: 0 12px; font-family: inherit; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: .02em; color: var(--tx); background: var(--fld, var(--chip)); border: 0; border-radius: 10px; outline: none; text-transform: uppercase; }
+    #renk-pop .hex:focus { box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
+    #gok-pop .pi[data-v="renk"]:not(.on) > .pi.ust.renk-ac { display: none; }
     #gok-pop .gk-ek input[type=color] { width: 34px; height: 20px; border: 0; padding: 0; background: none; cursor: pointer; }
     #rail .rb.on { opacity: 1; background: rgba(255,106,61,.16); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
     #rail .rsep { height: 1px; margin: 0 7px -1px; background: var(--line); flex: none; }
@@ -449,7 +452,7 @@
     #konum-pop .kp-tog { display: flex; gap: 4px; padding-right: 8px; margin-right: 2px; border-right: 1px solid var(--line); }
     #konum-pop .kp-tog.sag { padding: 0 0 0 8px; margin: 0 0 0 2px; border-right: 0; border-left: 1px solid var(--line); }
     #konum-pop .kt { display: grid; place-items: center; width: var(--k4); height: var(--k4); border: 0; border-radius: var(--r4); background: none; color: var(--mut); cursor: pointer; padding: 0; }
-    #konum-pop .kt svg.i, #gok-pop .pi.ust.hdri-ac svg.i, #coz-pop > button svg.i { width: var(--i4); height: var(--i4); } /* K44 → ikon 30 */
+    #konum-pop .kt svg.i, #gok-pop .pi.ust:is(.hdri-ac, .renk-ac) svg.i, #coz-pop > button svg.i { width: var(--i4); height: var(--i4); } /* K44 → ikon 30 */
     #konum-pop .kt:hover { background: var(--hov); color: var(--tx); }
     #konum-pop .kt.on { background: rgba(255,106,61,.16); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
     #konum-pop select { width: 118px; }
@@ -644,6 +647,7 @@
     <symbol id="i-rozet" viewBox="0 0 24 24"><path d="M12 3c3 3.5 5 6.4 5 9.5a5 5 0 0 1-10 0C7 9.4 9 6.5 12 3z" vector-effect="non-scaling-stroke"/></symbol>
     <symbol id="i-pusula" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" vector-effect="non-scaling-stroke"/><path d="M15.5 8.5l-2 5-5 2 2-5z" vector-effect="non-scaling-stroke"/></symbol>
     <symbol id="i-klasor" viewBox="0 0 24 24"><path d="M3.5 7a1.5 1.5 0 0 1 1.5-1.5h4l2 2.2h8a1.5 1.5 0 0 1 1.5 1.5V18a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z" vector-effect="non-scaling-stroke"/><path d="M12 10.6v6M9.4 14l2.6 2.6 2.6-2.6" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-palet" viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0 0 18c1.4 0 2.1-.9 2.1-2 0-1.2-1-1.6-1-2.7 0-1.1.9-1.9 2-1.9h2.3A3.6 3.6 0 0 0 21 10.8C20.6 6.4 16.7 3 12 3z" vector-effect="non-scaling-stroke"/><circle cx="7.5" cy="10.5" r="1.2" vector-effect="non-scaling-stroke"/><circle cx="10.5" cy="7" r="1.2" vector-effect="non-scaling-stroke"/><circle cx="15" cy="7.2" r="1.2" vector-effect="non-scaling-stroke"/><circle cx="7.8" cy="15" r="1.2" vector-effect="non-scaling-stroke"/></symbol>
     <symbol id="i-k-hizli" viewBox="0 0 24 24"><path d="M13.2 2.5L5.2 13.6h6.1l-1 7.9 8-11.1h-6.1z" vector-effect="non-scaling-stroke"/></symbol>
     <symbol id="i-k-dengeli" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" vector-effect="non-scaling-stroke"/><path d="M12 4a8 8 0 0 1 0 16z" style="fill:var(--hf,currentColor);stroke:none" vector-effect="non-scaling-stroke"/></symbol>
     <symbol id="i-k-keskin" viewBox="0 0 24 24"><path d="M12 2.8l1.9 6.3 6.3 1.9-6.3 1.9L12 19.2l-1.9-6.3L3.8 11l6.3-1.9z" vector-effect="non-scaling-stroke"/></symbol>

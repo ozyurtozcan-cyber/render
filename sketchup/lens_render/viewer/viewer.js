@@ -749,6 +749,47 @@ function setKip(k) {
   cozRender?.();
 }
 // Sağ sütundan açılan menüler sütunun 8 px soluna oturur (her arayüz boyunda).
+// Düz renk seçici: Lens temasında kendi paneli; paletin solunda, alt kenarı hizalı, yukarı ve sola büyür (Özcan 03.12
+// "yukarı sola açılsın, buton temasında altyapımız ile"; ölçüler tasarımcıdan). Değer gizli #e-color'a yazılır, ortam onu dinler.
+const renkPop = (btn, ci) => {
+  const el = document.createElement('div'); el.id = 'renk-pop'; el.className = 'hidden';
+  el.innerHTML = '<div class="sv"><i></i></div><div class="hue"><i></i></div><div class="alt"><span class="on-izle"></span><input class="hex" maxlength="7" spellcheck="false" aria-label="Renk kodu"></div>';
+  document.body.appendChild(el);
+  const sv = el.querySelector('.sv'), svI = sv.firstChild, hue = el.querySelector('.hue'), hueI = hue.firstChild,
+    onIzle = el.querySelector('.on-izle'), hex = el.querySelector('.hex');
+  let h = 0, sa = 0, va = 1;
+  const toHex = () => { const f = (n) => { const k = (n + h / 60) % 6; return va - va * sa * Math.max(0, Math.min(k, 4 - k, 1)); };
+    return '#' + [f(5), f(3), f(1)].map((x) => Math.round(x * 255).toString(16).padStart(2, '0')).join(''); };
+  const fromHex = (v) => { const m = /^#?([0-9a-f]{6})$/i.exec(v.trim()); if (!m) return false;
+    const n = parseInt(m[1], 16), r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+    const mx = Math.max(r, g, b), d = mx - Math.min(r, g, b);
+    if (d) h = 60 * (mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4);
+    sa = mx ? d / mx : 0; va = mx; return true; };
+  const ciz = (yazHex = true) => { const c = toHex();
+    sv.style.background = `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, hsl(${h} 100% 50%))`;
+    svI.style.left = `${sa * 100}%`; svI.style.top = `${(1 - va) * 100}%`; svI.style.background = c;
+    hueI.style.left = `${h / 360 * 100}%`; hueI.style.background = `hsl(${h} 100% 50%)`;
+    onIzle.style.background = c; if (yazHex) hex.value = c.toUpperCase(); return c; };
+  const uygula = (yazHex) => { const c = ciz(yazHex); if (ci.value !== c) { ci.value = c; ci.dispatchEvent(new Event('input')); } };
+  const surukle = (alan, f) => alan.addEventListener('pointerdown', (e) => {
+    alan.setPointerCapture(e.pointerId); const git = (ev) => { const r = alan.getBoundingClientRect();
+      f(Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height))); uygula(); };
+    git(e); alan.onpointermove = git; alan.onpointerup = () => { alan.onpointermove = null; };
+  });
+  surukle(sv, (x, y) => { sa = x; va = 1 - y; });
+  surukle(hue, (x) => { h = Math.min(359.9, x * 360); });
+  hex.addEventListener('input', () => { if (fromHex(hex.value)) uygula(false); });
+  hex.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === 'Escape') kapat(); e.stopPropagation(); });
+  const kapat = () => { el.classList.add('hidden'); btn.classList.remove('acik'); };
+  const ac = () => { fromHex(ci.value || '#ffffff'); ciz();
+    el.classList.remove('hidden'); btn.classList.add('acik');
+    const q = btn.getBoundingClientRect(), hh = el.offsetHeight;
+    el.style.right = `${innerWidth - q.left + 8}px`; el.style.bottom = `${Math.max(8, Math.min(innerHeight - q.bottom, innerHeight - 8 - hh))}px`; };
+  btn.addEventListener('click', () => (el.classList.contains('hidden') ? ac() : kapat()));
+  document.addEventListener('pointerdown', (e) => { if (!el.classList.contains('hidden') && !el.contains(e.target) && !btn.contains(e.target)) kapat(); }, true);
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !el.classList.contains('hidden')) kapat(); });
+  return { kapat };
+};
 const sutunSolu = () => `${innerWidth - $('rail').getBoundingClientRect().left + 8}px`;
 const popShows = []; // açılır menüler (kol saati, hava, konum): biri açılınca öbürleri kapanır
 // Bilgi kartı: alt ortadaki hapta, durum ışığının solundaki "i". Kart hapın soluna, alt kenarı
@@ -1256,6 +1297,7 @@ popShows.push((on) => { if (!on) showKonum(false); });
           gb.addEventListener('click', syncG); syncG();
         }
       }
+      let renkSecici = null;
       // Gökyüzü: HDRI'nin altında dosya seç, Renk'in altında renk kutusu (Ortam'daki alanlar buraya taşınır).
       if (popDef.key === 'sky') {
         const ek = (k, el) => { const gw = pop.querySelector(`.pi[data-v="${k}"] > .gw`); if (!gw || !el) return; const d = document.createElement('label'); d.className = 'gk-ek'; d.appendChild(el); gw.appendChild(d); };
@@ -1267,25 +1309,20 @@ popShows.push((on) => { if (!on) showKonum(false); });
           f.addEventListener('click', (e) => { if (hdriPick()) e.preventDefault(); });
           hp.appendChild(f);
         }
-        // Düz renk paleti Renk düğmesinin üstünde, düğme boyutunda (Özcan 02.12 "renk paleti üste gelsin buton boyutunda").
+        // Düz renk: Renk düğmesinin üstünde tek palet ikonu; basınca renk seçici açılır (Özcan 03.12 "ikon tek olsun").
         const rp = pop.querySelector('.pi[data-v="renk"]'), ci = $('e-color');
-        // Paletin son karesi serbest renk seçici (Özcan 02.12 "renk seçici ekleyelim", "paletin içinde olsun").
         if (rp && ci) {
-          const pal = document.createElement('div'); pal.className = 'pi ust renk'; pal.title = 'Renk paleti';
-          for (const c of ['#FFFFFF', '#BFD9F2', '#EDE3D1', '#D9D9D9', '#1C1C1E']) {
-            const sw = document.createElement('button'); sw.style.setProperty('--sw', c); sw.title = c; sw.setAttribute('aria-label', `Renk ${c}`);
-            sw.addEventListener('click', () => { env.set({ color: c.toLowerCase() }); ci.value = c.toLowerCase(); });
-            pal.appendChild(sw);
-          }
-          const sec = document.createElement('label'); sec.className = 'renk-sec'; sec.title = 'Renk seçici'; sec.setAttribute('aria-label', 'Renk seçici');
-          sec.appendChild(ci); pal.appendChild(sec); rp.appendChild(pal);
+          const pal = document.createElement('div'); pal.className = 'pi ust renk-ac'; pal.setAttribute('role', 'button'); pal.title = 'Renk seç'; pal.setAttribute('aria-label', 'Renk seç');
+          pal.innerHTML = '<svg class="i"><use href="#i-palet"/></svg>';
+          rp.appendChild(pal);
+          renkSecici = renkPop(pal, ci);
         }
       }
       const show = (on) => {
         if (on) for (const f of popShows) if (f !== show) f(false);
         // Hava menüsü/kol saati açılınca sağ alttaki panel kapanır (göstergeler Ortam başlığına binmesin).
         pop.classList.toggle('hidden', !on); b.classList.toggle('on', on);
-        if (!on) return;
+        if (!on) { renkSecici?.kapat(); return; }
         mark(); tip.style.display = 'none';
         // Seçenek satırı düğmeyle aynı hizada; gösterge altına uzar.
         const q = b.getBoundingClientRect(), row = pop.querySelector('button').getBoundingClientRect(), p0 = pop.getBoundingClientRect();

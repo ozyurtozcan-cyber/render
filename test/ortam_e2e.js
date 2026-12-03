@@ -26,6 +26,13 @@ const { chromium } = require('playwright');
   await page.click('#rail .rb[aria-label="Pusula"]');
   // Düz renk: Arka Plan menüsündeki renk kutusu ortamı değiştirir.
   r.renk = await page.evaluate(() => { const c = document.getElementById('e-color'); c.value = '#123456'; c.dispatchEvent(new Event('input')); return window.lens.env.settings.color; });
+  // Renk seçici: Gökyüzü > Renk > palet ikonu; Lens temasında panel paletin solunda, alt kenarı hizalı açılır, kod yazılınca ortam değişir.
+  await page.click('#rail .rb.gok'); await page.click('#gok-pop .pi[data-v="renk"] > button'); await page.click('#gok-pop .renk-ac');
+  await page.fill('#renk-pop .hex', '#336699');
+  r.secici = await page.evaluate(() => { const p = document.getElementById('renk-pop').getBoundingClientRect(), b = document.querySelector('#gok-pop .renk-ac').getBoundingClientRect();
+    return [window.lens.env.settings.color, Math.abs(p.bottom - b.bottom) <= 1, Math.round(b.left - p.right) === 8, document.querySelectorAll('#gok-pop .renk-ac svg use[href="#i-palet"]').length]; });
+  await page.mouse.click(300, 400);
+  r.seciciKapandi = await page.evaluate(() => document.getElementById('renk-pop').classList.contains('hidden'));
   // Bilgi kartında güneşin yönü yazılı.
   r.gunesYazisi = await page.evaluate(() => /^(K|KD|D|GD|G|GB|B|KB) \d+° · \d/.test(document.getElementById('s-sun').textContent));
   // SketchUp stil renkleri: zemin stilin rengini alır.
@@ -37,7 +44,7 @@ const { chromium } = require('playwright');
   });
   r.eskiKayit = await page.evaluate(async () => (await import('./environment.js')).cleanSettings({ v: 1, sky: 'fiziksel' }).sky);
   const ok = r.panelYok && r.tarihSaatte && r.tarih.join() === '12,3' && r.sehir[0] === 'Ankara' && r.sehir[1] === 40 && r.sehir[2]
-    && r.ozel[0] === 'Özel konum' && r.ozel[1] && r.renk === '#123456' && r.gunesYazisi && r.stil === '120,130,90' && errs.length === 0;
+    && r.ozel[0] === 'Özel konum' && r.ozel[1] && r.renk === '#123456' && r.secici.join() === '#336699,true,true,1' && r.seciciKapandi && r.gunesYazisi && r.stil === '120,130,90' && errs.length === 0;
   console.log(JSON.stringify({ ...r, errs, ok }));
   await browser.close();
   process.exit(ok ? 0 : 1);
