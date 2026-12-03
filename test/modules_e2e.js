@@ -66,14 +66,14 @@ const { chromium } = require('playwright');
       && [...s.children].map((b) => b.getAttribute('aria-label')).join() === 'Çizgiler,Zemin,Fare,Arayüz boyu' && Math.round(q.height) === 52 && Math.round(k.left - q.right) === 8
       && !document.querySelector('#rail .rb[aria-label="Zemin"], #rail .rb[aria-label="Çizgiler"], #rail .rb.fare');
   });
-  // Boyut düğmesi (Özcan 03.12): 60 → 50 → 40 → 30 → 60; tüm kademeler birlikte değişir, şerit çarkın yanında kalır.
+  // Boyut düğmesi (Özcan 03.12): 60 → 50 → 40 → 60; tüm kademeler birlikte değişir, şerit çarkın yanında kalır.
   r.boyut = [];
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 3; i++) {
     await page.click('#ayar-pop .boyut');
     r.boyut.push(await page.evaluate(() => { const k = document.getElementById('rail').getBoundingClientRect(), s = document.getElementById('ayar-pop').getBoundingClientRect(), g = document.querySelector('#rail .rb.ayar').getBoundingClientRect();
       return [document.querySelector('#ayar-pop .boyut').textContent, Math.round(k.width), Math.round(g.height), Math.round(s.height), Math.round(k.left - s.right), Math.round((s.top + s.bottom) / 2 - (g.top + g.bottom) / 2), document.documentElement.dataset.boy || '-'].join('/'); }));
   }
-  r.boyutOk = r.boyut.join() === '50/50/44/44/8/0/50,40/40/34/34/8/0/40,30/30/26/26/8/0/30,60/60/52/52/8/0/-';
+  r.boyutOk = r.boyut.join() === '50/50/44/44/8/0/50,40/40/34/34/8/0/40,60/60/52/52/8/0/-'; // 30 kalktı (Özcan 03.12)
   await page.click('#ayar-pop .fare');
   r.ayarSerit = r.ayarSerit && await page.evaluate(() => {
     const s = document.getElementById('ayar-pop').getBoundingClientRect(), p = document.getElementById('fare-pop'), q = p.getBoundingClientRect();

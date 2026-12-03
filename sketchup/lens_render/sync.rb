@@ -409,10 +409,10 @@ module LensRender
       send_to(client, t: 'oa_durum', klasor: folder, liste: onayar_names(folder), varsayilan: user, boyut: genel_ayar['boyut'])
     end
 
-    # Arayüz boyu (Özcan 03.12): 60 / 50 / 40 / 30, Lens genel ayarı; açılışta oa_durum ile geri gelir.
+    # Arayüz boyu (Özcan 03.12): 60 / 50 / 40 (30 kalktı), Lens genel ayarı; açılışta oa_durum ile geri gelir.
     def save_boyut(v)
       v = v.to_s
-      return unless %w[60 50 40 30].include?(v)
+      return unless %w[60 50 40].include?(v)
       FileUtils.mkdir_p(LIB_DIR)
       File.write(GENEL_FILE, JSON.pretty_generate(genel_ayar.merge('boyut' => v)))
     rescue StandardError => e

@@ -1102,9 +1102,9 @@ const RAIL = [['Zaman', 'r-saat', 'saat'], ['Hava', 'r-hava', 'hava'], ['Arka Pl
   /* ['Zemin', 'zemin'], null, ['Fare', 'fare', 'fare'], null, ['Çizgiler', 'cizgi'], Ayarlar çarkının şeridine taşındı (Özcan 03.12) */
   ['Ayarlar', 'ayar', 'ayarlar']]; // en altta tek çark: Çizgi, Zemin, Fare buradan açılır (Özcan 03.12)
 const railBtns = [];
-// Arayüz boyu (Özcan 03.12): Ayarlar şeridindeki düğme 60 → 50 → 40 → 30 → 60 döner; index.html :root[data-boy] yalnız
+// Arayüz boyu (Özcan 03.12): Ayarlar şeridindeki düğme 60 → 50 → 40 → 60 döner; index.html :root[data-boy] yalnız
 // k/r/i kademelerini değiştirir. Seçim genel.json'da (Lens kütüphanesi) saklanır; açılışta önce tarayıcı kopyası, sonra Ruby'deki değer.
-const BOYUTLAR = ['60', '50', '40', '30'];
+const BOYUTLAR = ['60', '50', '40']; // 30 kalktı (Özcan 03.12 "30 seçeneğine gerek yok")
 const arayuzBoyu = {
   v: '60', degisti: null,
   ayarla(v, kaydet) {

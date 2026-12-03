@@ -13,13 +13,12 @@
     /* Ada tasarımı: ortada yüzen hap çubuk, sağ altta yuvarlak panel. */
     :root { --acc: #FF6A3D; --grad: linear-gradient(135deg, #FFC857, #FF5E3A); --fill: linear-gradient(90deg, #FFC857, #FF5E3A);
       --ok: #3ecf8e; --warn: #f5b942; --bad: #ef5d5d;
-      /* Arayüz boyu (Özcan 03.12): Ayarlar şeridindeki boyut düğmesi 60 → 50 → 40 → 30 döner; yalnız bu 12 değer değişir.
+      /* Arayüz boyu (Özcan 03.12): Ayarlar şeridindeki boyut düğmesi 60 → 50 → 40 döner; yalnız bu 12 değer değişir.
          k1 dış kap, k2 çubuk/sütun düğmesi ve şerit, k3 fare, k4 şerit içi; r köşe, i ikon. Boşluklar 4/8/12/16 ve yazılar sabit. */
       --k1: 60px; --k2: 52px; --k3: 48px; --k4: 44px; --r1: 16px; --r2: 14px; --r3: 12px; --r4: 10px; --i1: 40px; --i2: 36px; --i3: 32px; --i4: 30px;
       --pk1: calc((var(--k1) - var(--k2)) / 2 - 1px); --pk2: calc((var(--k2) - var(--k4)) / 2 - 1px); --pk3: calc((var(--k2) - var(--k3)) / 2 - 1px); }
     :root[data-boy="50"] { --k1: 50px; --k2: 44px; --k3: 40px; --k4: 36px; --r1: 14px; --r2: 12px; --r3: 10px; --r4: 8px; --i1: 34px; --i2: 30px; --i3: 27px; --i4: 24px; }
     :root[data-boy="40"] { --k1: 40px; --k2: 34px; --k3: 32px; --k4: 28px; --r1: 10px; --r2: 9px; --r3: 8px; --r4: 6px; --i1: 26px; --i2: 22px; --i3: 20px; --i4: 18px; }
-    :root[data-boy="30"] { --k1: 30px; --k2: 26px; --k3: 24px; --k4: 22px; --r1: 8px; --r2: 7px; --r3: 6px; --r4: 5px; --i1: 20px; --i2: 18px; --i3: 16px; --i4: 14px; }
     :root, [data-t=koyu] { --tx: #F4F1EC; --mut: #A7A29A; --bg: rgba(28,27,30,.58); --line: rgba(255,255,255,.08); --chip: rgba(255,255,255,.06);
       --hov: rgba(255,255,255,.08); --trk: rgba(255,255,255,.14); --fld: rgba(255,255,255,.06); --segon: #F4F1EC; --segtx: #1C1B1E;
       --sh: 0 18px 50px rgba(0,0,0,.45); --tipbg: #F4F1EC; --tiptx: #1C1B1E; color-scheme: dark; }
