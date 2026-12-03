@@ -14,12 +14,12 @@
     :root { --acc: #FF6A3D; --grad: linear-gradient(135deg, #FFC857, #FF5E3A); --fill: linear-gradient(90deg, #FFC857, #FF5E3A);
       --ok: #3ecf8e; --warn: #f5b942; --bad: #ef5d5d;
       /* Ölçü standardı (Özcan 03.12 09:04 "düzen 50x50 temel al, kenarlıklar 2 sabit olsun", "bir küçük buton 4 küçülsün",
-         "her buton alt yapısı bir üst buton genişliğinde olmalı"): düğme 50/46/42/38/34, köşe 14/12/10/8/6, ikon 34/31/28/26/23.
+         "her buton alt yapısı bir üst buton genişliğinde olmalı"): düğme 50/46/42/38/34, köşe 12/10/8/6/4, ikon 34/31/28/26/23.
          Kapların kenarlığı 2 px, iç boşluk 0: 50'lik kapta 46'lık düğme. k1 sütun/dış kap, k2 sütun düğmesi ve açılan şerit,
          k3 şerit düğmesi, k4 şerit düğmesinin üstündeki/altındaki küçük düğme (palet), k5 bir alt.
       Tüm ölçüler üç değerden türer (temel, kenarlık, köşe): Özcan kenarlık/temel seçimini (50/2, 50/3, 60/3) yapınca yalnız bunlar değişir.
       alt kademe = üst - 2 × kenarlık, aralık = 2 × kenarlık, köşe = üst köşe - kenarlık, ikon = düğmenin %68'i. */
-      --kb: 50px; --kn: 2px; --rb: 14px;
+      --kb: 50px; --kn: 2px; --rb: 12px; /* pah: 50'lik zemin r12, içe doğru kenarlık kadar küçülür (Özcan 03.12) */
       --k1: var(--kb); --k2: calc(var(--k1) - 2 * var(--kn)); --k3: calc(var(--k2) - 2 * var(--kn)); --k4: calc(var(--k3) - 2 * var(--kn)); --k5: calc(var(--k4) - 2 * var(--kn));
       --r1: var(--rb); --r2: calc(var(--r1) - var(--kn)); --r3: calc(var(--r2) - var(--kn)); --r4: calc(var(--r3) - var(--kn)); --r5: calc(var(--r4) - var(--kn));
       --i1: calc(var(--k1) * .68); --i2: calc(var(--k2) * .68); --i3: calc(var(--k3) * .68); --i4: calc(var(--k4) * .68); --i5: calc(var(--k5) * .68);
@@ -28,8 +28,8 @@
     /* Yazı ölçeği: düğmelerle birlikte küçülür, okunur kalır (Özcan 03.12 "yazılar butonlarla birlikte küçülmüyor"). */
     :root { --o: 1; --y1: calc(14px * var(--o)); --y2: calc(13px * var(--o)); --y3: calc(12px * var(--o)); --y4: calc(11px * var(--o)); --y5: calc(10px * var(--o)); } /* yazı K1-K5: 14/13/12/11/10 */
     /* Boyut düğmesi kipleri (Özcan'ın yeni kip kararı gelene kadar aynı kuralla ±10): 60 ve 40. 50 temel. */
-    :root[data-boy="60"] { --o: 1.1; --kb: 60px; --rb: 16px; }
-    :root[data-boy="40"] { --o: .85; --kb: 40px; --rb: 12px; }
+    :root[data-boy="60"] { --o: 1.1; --kb: 60px; --rb: 14px; }
+    :root[data-boy="40"] { --o: .85; --kb: 40px; --rb: 10px; }
     :root, [data-t=koyu] { --tx: #F4F1EC; --mut: #A7A29A; --bg: rgba(28,27,30,.58); --line: rgba(255,255,255,.08); --chip: rgba(255,255,255,.06);
       --hov: rgba(255,255,255,.08); --trk: rgba(255,255,255,.14); --fld: rgba(255,255,255,.06); --segon: #F4F1EC; --segtx: #1C1B1E;
       --sh: 0 18px 50px rgba(0,0,0,.45); --tipbg: #F4F1EC; --tiptx: #1C1B1E; color-scheme: dark; }

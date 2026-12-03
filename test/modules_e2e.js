@@ -249,8 +249,9 @@ const { chromium } = require('playwright');
   r.hava.nemKapanir = await page.evaluate(() => getComputedStyle(document.querySelector('#hava-pop .pi[data-v="nem"] .gw')).display === 'none');
   // Kar birikmesi: Kar düğmesinin üstünde (çubuğun dışında), kendi göstergesi var.
   // Kar birikmesi yalnız Kar seçiliyken görünür (Özcan 02.12).
-  r.hava.birikmeGizli = await page.evaluate(() => document.querySelector('#hava-pop .pi[data-v="birikme"] > button').getBoundingClientRect().width === 0);
-  await page.click('#hava-pop .pi[data-v="kar"] > button');
+  r.hava.birikmeGizli = await page.evaluate(() => document.querySelector('#hava-pop .pi[data-v="kar"]').classList.contains('on') || document.querySelector('#hava-pop .pi[data-v="birikme"] > button').getBoundingClientRect().width === 0);
+  // Sunucudaki ortam önceki koşudan Kar açık kalmış olabilir: yalnız kapalıysa aç.
+  if (!(await page.evaluate(() => document.querySelector('#hava-pop .pi[data-v="kar"]').classList.contains('on')))) await page.click('#hava-pop .pi[data-v="kar"] > button');
   r.hava.birikme = await page.evaluate(() => { const k = document.querySelector('#hava-pop .pi[data-v="kar"] > button').getBoundingClientRect(), b = document.querySelector('#hava-pop .pi[data-v="birikme"] > button').getBoundingClientRect(), p = document.getElementById('hava-pop').getBoundingClientRect(); return Math.abs(b.left - k.left) < 3 && b.bottom <= p.top && b.top >= 0; });
   await page.click('#rail .rb.hava');
   r.hava.kapanir = await page.evaluate(() => document.getElementById('hava-pop').classList.contains('hidden'));
