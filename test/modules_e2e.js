@@ -271,7 +271,7 @@ const { chromium } = require('playwright');
     return !!i.closest('#corner') && i.getBoundingClientRect().right <= d.getBoundingClientRect().left; });
   r.bilgiSagda = await page.evaluate(() => { const q = document.getElementById('info-card').getBoundingClientRect(), h = document.getElementById('corner').getBoundingClientRect();
     return !document.getElementById('info-card').classList.contains('hidden') && q.right <= h.left && q.right > h.left - 20 && Math.round(q.bottom) === Math.round(h.bottom)
-      && getComputedStyle(document.querySelector('#info-card .ph')).display === 'none'; });
+      && !document.querySelector('#info-card .ph'); });
   // Test bulguları: hapın sağındaki ışık / fps ile sağa açılır, hız testi orada.
   await page.click('#b-test'); // test kartını yalnız hız göstergesi düğmesi açar (Özcan 02.12)
   await page.waitForTimeout(700);

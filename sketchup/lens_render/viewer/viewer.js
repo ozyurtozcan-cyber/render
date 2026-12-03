@@ -748,6 +748,8 @@ function setKip(k) {
   $('c-res-auto').checked = KIPS[k].auto;
   cozRender?.();
 }
+// Sağ sütundan açılan menüler sütunun 8 px soluna oturur (her arayüz boyunda).
+const sutunSolu = () => `${innerWidth - $('rail').getBoundingClientRect().left + 8}px`;
 const popShows = []; // açılır menüler (kol saati, hava, konum): biri açılınca öbürleri kapanır
 // Bilgi kartı: alt ortadaki hapta, durum ışığının solundaki "i". Kart hapın soluna, alt kenarı
 // hapla aynı hizada açılır (Özcan 01.12 21:50 "butonun sol tarafına").
@@ -1094,7 +1096,7 @@ function showKonum(on, b) {
   if (on) for (const f of popShows) f(false);
   konumPop.classList.toggle('hidden', !on);
   konumCompass?.(on);
-  if (on && b) { const q = b.getBoundingClientRect(); konumPop.style.right = `${innerWidth - $('rail').getBoundingClientRect().left + 8}px`; konumPop.style.top = `${q.top + q.height / 2}px`; }
+  if (on && b) { const q = b.getBoundingClientRect(); konumPop.style.right = sutunSolu(); konumPop.style.top = `${q.top + q.height / 2}px`; }
   railRefresh();
 }
 popShows.push((on) => { if (!on) showKonum(false); });
@@ -1287,7 +1289,7 @@ popShows.push((on) => { if (!on) showKonum(false); });
         mark(); tip.style.display = 'none';
         // Seçenek satırı düğmeyle aynı hizada; gösterge altına uzar.
         const q = b.getBoundingClientRect(), row = pop.querySelector('button').getBoundingClientRect(), p0 = pop.getBoundingClientRect();
-        pop.style.right = `${innerWidth - $('rail').getBoundingClientRect().left + 8}px`;
+        pop.style.right = sutunSolu();
         pop.style.top = `${q.top + q.height / 2 - (row.top - p0.top) - row.height / 2}px`;
       };
       popShows.push(show);
@@ -1344,7 +1346,7 @@ popShows.push((on) => { if (!on) showKonum(false); });
         if (!on) return;
         tip.style.display = 'none';
         const q = b.getBoundingClientRect(), p0 = pop.getBoundingClientRect();
-        pop.style.right = `${innerWidth - $('rail').getBoundingClientRect().left + 8}px`; pop.style.top = `${q.top + q.height / 2 - p0.height / 2}px`;
+        pop.style.right = sutunSolu(); pop.style.top = `${q.top + q.height / 2 - p0.height / 2}px`;
       };
       popShows.push(show);
       b.addEventListener('click', () => show(pop.classList.contains('hidden')));
@@ -1436,7 +1438,7 @@ popShows.push((on) => { if (!on) showKonum(false); });
         if (!on) { show(false); return; }
         tip.style.display = 'none';
         const q = g.getBoundingClientRect();
-        serit.style.right = `${innerWidth - $('rail').getBoundingClientRect().left + 8}px`; serit.style.top = `${q.top + q.height / 2 - serit.offsetHeight / 2}px`;
+        serit.style.right = sutunSolu(); serit.style.top = `${q.top + q.height / 2 - serit.offsetHeight / 2}px`;
       };
       popShows.push(seritShow);
       g.addEventListener('click', () => seritShow(serit.classList.contains('hidden')));
