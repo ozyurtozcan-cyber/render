@@ -751,7 +751,8 @@ function setKip(k) {
 // Sağ sütundan açılan menüler sütunun 8 px soluna oturur (her arayüz boyunda).
 // Düz renk seçici: Lens temasında kendi paneli (Özcan 03.12 "yukarı sola açılsın, buton temasında altyapımız ile";
 // son hali tasarımcıdan). Palet düğmesi panelin sağ alt köşesindeki yuvada kalır; panel yukarı ve sola büyür.
-// Üstten: renk şeridi; ton/koyuluk alanı + sağında 3 koyu ton; 4 açık ton + seçili renk; R/G/B + pipet; HEX + palet yuvası.
+// 5 sütunlu 44'lük ızgara. Üstten: renk şeridi; ton/koyuluk alanı (siyah üstte) + sağında 3 koyu ton; 4 açık ton + seçili renk;
+// RGB etiketi, R/G/B + pipet; HEX etiketi, kod + palet yuvası. Tutamağa tıklanınca ok tuşları onu oynatır.
 // Tonlar seçili rengin siyahla/beyazla karışımı, renk değiştikçe yeniden hesaplanır.
 // Değer gizli #e-color'a yazılır, ortam onu dinler; sistem renk penceresi hiç açılmaz.
 const TON_KOYU = [0.72, 0.5, 0.28], TON_ACIK = [0.75, 0.55, 0.35, 0.18]; // siyah / beyaz karışım oranları
@@ -762,8 +763,8 @@ const renkPop = (btn, ci) => {
   el.innerHTML = '<div class="hue"><i></i></div>'
     + `<div class="ust"><div class="sv"><i></i></div><div class="koyu">${kutu(3)}</div></div>`
     + `<div class="acik">${kutu(4)}<button class="tk secili on" title="Seçili renk"></button></div>`
-    + `<div class="sat">${alan('r', 3)}${alan('g', 3)}${alan('b', 3)}<button class="pipet" title="Pipet: ekrandan renk al" aria-label="Pipet"><svg class="i"><use href="#i-pipet"/></svg></button></div>`
-    + `<div class="sat">${alan('hex', 7)}<span class="yuva"></span></div>`;
+    + `<div class="sat rgb"><span class="ad">RGB</span>${alan('r', 3)}${alan('g', 3)}${alan('b', 3)}<button class="pipet" title="Pipet: ekrandan renk al" aria-label="Pipet"><svg class="i"><use href="#i-pipet"/></svg></button></div>`
+    + `<div class="sat hexs"><span class="ad">HEX</span>${alan('hex', 7)}<span class="yuva"></span></div>`;
   document.body.appendChild(el);
   const q = (x) => el.querySelector(x);
   const sv = q('.sv'), svI = sv.firstChild, hue = q('.hue'), hueI = hue.firstChild, pipet = q('.pipet'), koyular = [...el.querySelectorAll('.koyu > .tk')], aciklar = [...el.querySelectorAll('.acik > .tk:not(.secili)')], secili = q('.tk.secili');
@@ -780,8 +781,8 @@ const renkPop = (btn, ci) => {
     const n = parseInt(m[1], 16); fromRgb(n >> 16, (n >> 8) & 255, n & 255); return true; };
   // yazan: o an kullanıcının yazdığı kutu, üzerine yazılmaz.
   const ciz = (yazan) => { const c = rgb(), x = hexOf(c);
-    sv.style.background = `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, hsl(${h} 100% 50%))`;
-    svI.style.left = `${sa * 100}%`; svI.style.top = `${(1 - va) * 100}%`; svI.style.background = x;
+    sv.style.background = `linear-gradient(180deg, #000, transparent), linear-gradient(90deg, #fff, hsl(${h} 100% 50%))`;
+    svI.style.left = `${sa * 100}%`; svI.style.top = `${va * 100}%`; svI.style.background = x;
     hueI.style.left = `${h / 360 * 100}%`; hueI.style.background = `hsl(${h} 100% 50%)`;
     const boya = (t, tc) => { t.style.background = tc; t.dataset.c = tc; t.title = tc.toUpperCase(); };
     koyular.forEach((t, i) => boya(t, karis(c, 0, TON_KOYU[i])));
@@ -797,8 +798,23 @@ const renkPop = (btn, ci) => {
       f(Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height))); uygula(); };
     git(e); alanEl.onpointermove = git; alanEl.onpointerup = () => { alanEl.onpointermove = null; };
   });
-  surukle(sv, (x, y) => { sa = x; va = 1 - y; });
+  surukle(sv, (x, y) => { sa = x; va = y; });
   surukle(hue, (x) => { h = Math.min(359.9, x * 360); });
+  // Ok tuşları: tıklanan tutamak etkinleşir (turuncu halka); SV'de ←→ doygunluk, ↑↓ parlaklık %2, şerit ←→ 2°; Shift ile 5 kat.
+  // Etkinken kamera ve diğer kısayollar okları almaz; panel dışına tıklama ya da Esc bırakır.
+  let etkin = null;
+  const etkinYap = (t) => { etkin = t; svI.classList.toggle('etkin', t === sv); hueI.classList.toggle('etkin', t === hue); };
+  sv.addEventListener('pointerdown', () => etkinYap(sv)); hue.addEventListener('pointerdown', () => etkinYap(hue));
+  window.addEventListener('keydown', (e) => {
+    if (!etkin || el.classList.contains('hidden')) return;
+    if (e.key === 'Escape') { etkinYap(null); e.stopImmediatePropagation(); return; }
+    const dx = { ArrowLeft: -1, ArrowRight: 1 }[e.key] || 0, dy = { ArrowUp: 1, ArrowDown: -1 }[e.key] || 0;
+    if (!dx && !dy) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    const k = e.shiftKey ? 5 : 1, cl = (v) => Math.min(1, Math.max(0, v));
+    if (etkin === sv) { sa = cl(sa + dx * 0.02 * k); va = cl(va + dy * 0.02 * k); } else if (dx) h = Math.min(359.9, Math.max(0, h + dx * 2 * k));
+    uygula();
+  }, true);
   for (const t of el.querySelectorAll('.tk')) t.addEventListener('click', () => renkYap(t.dataset.c));
   for (const k of ['r', 'g', 'b']) inp[k].addEventListener('input', () => {
     const v = ['r', 'g', 'b'].map((j) => Math.min(255, Math.max(0, parseInt(inp[j].value, 10) || 0)));
@@ -826,13 +842,15 @@ const renkPop = (btn, ci) => {
     // (pipete yeniden basmak, Esc ya da paneli kapatmak bırakır).
     try { const r = await new EyeDropper().open(); if (tuval) { renkYap(r.sRGBHex); tuvalBitir(); } } catch (e) { /* görüntüden alma açık */ }
   });
-  const kapat = () => { el.classList.add('hidden'); btn.classList.remove('acik'); tuvalBitir(); };
+  const kapat = () => { el.classList.add('hidden'); btn.classList.remove('acik'); tuvalBitir(); etkinYap(null); };
   const ac = () => { fromHex(ci.value || '#ffffff'); ciz();
     el.classList.remove('hidden'); btn.classList.add('acik');
     const p = btn.getBoundingClientRect();
-    el.style.right = `${innerWidth - p.right - 8}px`; el.style.bottom = `${innerHeight - p.bottom - 8}px`; };
+    // Palet panelin sağ alt hücresine oturur: 1 px kenar + 1 px iç boşluk (Özcan kuralı: alt kap açan düğmeyle hizalı, 8 px boşluk).
+    el.style.right = `${innerWidth - p.right - 2}px`; el.style.bottom = `${innerHeight - p.bottom - 2}px`; };
   btn.addEventListener('click', () => (el.classList.contains('hidden') ? ac() : kapat()));
   document.addEventListener('pointerdown', (e) => {
+    if (!el.contains(e.target)) etkinYap(null);
     if (el.classList.contains('hidden') || tuval || el.contains(e.target) || btn.contains(e.target)) return;
     if (e.target === canvas || !e.target.closest?.('#gok-pop')) kapat();
   }, true);
