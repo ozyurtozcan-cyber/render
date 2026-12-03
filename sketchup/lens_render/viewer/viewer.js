@@ -395,7 +395,7 @@ function applyFov() {
 // ne olduğunu görmek için boyutlanırken kısa özet satırları lens_render/veri/boyut.log'a yazılır (en çok 64 KB).
 // Ana iş parçacığı takılırsa (100 ms'lik nabız gecikirse) o da yazılır. Yalnız boyutlanırken ve sonraki 3 sn'de çalışır.
 const boyutGunluk = {
-  n: 0, ilk: 0, son: 0, min: [1e9, 1e9], max: [0, 0], takilma: 0, nabiz: 0, zaman: 0,
+  n: 0, ilk: 0, son: 0, min: [1e9, 1e9], max: [0, 0], takilma: 0, nabiz: 0,
   not(tur, veri) { try { send({ t: 'boyut_log', satir: { tur, t: Math.round(performance.now()), dpr: window.devicePixelRatio, ...veri } }); } catch (e) { /* yok say */ } },
   olay(w, h) {
     const now = performance.now();
@@ -436,13 +436,10 @@ function layoutView() {
   // görüntüyü gerdirip gösteriyor, üst çubuk ve panel zıplıyormuş gibi görünüyordu (Özcan).
   if (bufferSized) resizingUntil = performance.now() + 220;
   lastResizeAt = performance.now();
-  boyutGunluk.olay(w, h);
+  if (bufferSized) boyutGunluk.olay(w, h); // açılıştaki ilk yerleşim boyutlama sayılmaz (bağlantı da henüz yok)
 }
 let resizingUntil = 0;
 let lastResizeAt = 0;
-let lastDrawnAt = 0;
-let wasIdle = false;
-let frameGapAvg = 100; // kareler arası ortalama süre (ms): kısaysa boyutlanırken de çizilir
 
 let resizeTimer = 0;
 let bufferSized = false;
@@ -457,7 +454,7 @@ function applyBufferSize() {
   if (bufferSized && cur.x === viewport.w && cur.y === viewport.h && renderer.getPixelRatio() === oran) return;
   renderer.setPixelRatio(oran);
   renderer.setSize(viewport.w, viewport.h, false);
-  boyutGunluk.not('tampon', { w: viewport.w, h: viewport.h, oran: Math.round(oran * 100) / 100 });
+  if (bufferSized) boyutGunluk.not('tampon', { w: viewport.w, h: viewport.h, oran: Math.round(oran * 100) / 100 });
   bufferSized = true;
   bufferResizes++;
 }
@@ -1705,6 +1702,13 @@ const POPS = {
         serit.style.right = sutunSolu(); serit.style.top = `${q.top + q.height / 2 - serit.offsetHeight / 2}px`;
       };
       popShows.push(seritShow);
+      // Pencere boyutlanınca şerit ve fare menüsü çarkın yanında kalır (Testçi 03.12).
+      window.addEventListener('resize', () => {
+        if (serit.classList.contains('hidden')) return;
+        const q = g.getBoundingClientRect();
+        serit.style.right = sutunSolu(); serit.style.top = `${q.top + q.height / 2 - serit.offsetHeight / 2}px`;
+        if (!pop.classList.contains('hidden')) show(true);
+      });
       g.addEventListener('click', () => seritShow(serit.classList.contains('hidden')));
       g.addEventListener('mouseenter', () => { if (serit.classList.contains('hidden')) showTip(g); });
       g.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
@@ -2012,11 +2016,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   ekranOlc(now);
   const t0 = performance.now();
-  // Pencere boyutlanırken: kareler seyrekse (ağır sahne, yavaş yol) 3B çizim kısa süre bekler
-  // (0.4.23, tarayıcı eski görüntüyü gerdiriyordu). Kareler sıksa (hızlı çizim, ~200 fps) görüntü
-  // donmasın diye çizime devam edilir: kamera oranı yeni, tampon eski boyutta, CSS gerdirir;
-  // oranlar doğru kalır, keskinlik boyutlandırma bitince gelir (Özcan: boyutlarken takılma).
-  // Boyutlanırken hiç çizilmez: tampon/çizim yükü pencere sürüklemesini kilitlemesin (03.12).
+  // Boyutlanırken hiç çizilmez; CSS eski kareyi gerdirir, bırakınca tampon bir kez yeniden kurulur: tampon/çizim yükü pencere sürüklemesini kilitlemesin (03.12).
   if (now < resizingUntil) { fpsAt = now; frames = 0; lastFrame = now; hitch.prev = 0; return; }
   if (perf.on) perf.tick(now);
   if (perf.mode === 'bos') { frames++; hitch.prev = 0; return; }
@@ -2068,9 +2068,6 @@ function frame(now) {
   if (!batch.waiting) effects.render(scene, camera); // ilk hızlı çizim kurulumu sürüyor: görüntü bekler
   const r1 = performance.now();
   // Boşta seyrek çizilen kareler ortalamaya girmez (boyutlanma başlayınca yanlış "ağır" sanılmasın).
-  if (!idle && !wasIdle && lastDrawnAt) frameGapAvg += (Math.min(500, now - lastDrawnAt) - frameGapAvg) * 0.1;
-  lastDrawnAt = now;
-  wasIdle = idle;
   if (perf.on) scene.matrixWorldAutoUpdate = true;
   if (timing) gpuTimer.end(gl);
   // Her 10 karede bir: ekran kartı sürecinin işi bitirmesini bekleme süresi.
