@@ -281,7 +281,7 @@ const { chromium } = require('playwright');
   await page.click('#hava-pop .pi[data-v="acik"] > button');
   r.hava.secimsiz = await page.evaluate(() => { const s = window.lens.env.settings; return s.hava === '' && s.cloud === 0 && s.rain === 0 && s.sunPower === 1 && !document.querySelector('#hava-pop .pi.on:not([data-v="poz"]):not([data-v="nem"]):not([data-v="ruzgar"])'); });
   await page.click('#hava-pop .pi[data-v="acik"] > button');
-  r.hava.secimsiz = r.hava.secimsiz && await page.evaluate(() => window.lens.env.settings.hava === 'acik' && window.lens.env.uniforms.uCloud.value >= 0.4 && window.lens.env.envUniforms.uCloud.value < 0.2); // Güneş: gökte hafif bulut, ışıkta yok
+  r.hava.secimsiz = r.hava.secimsiz && await page.evaluate(() => window.lens.env.settings.hava === 'acik' && window.lens.env.uniforms.uCloud.value >= 0.52 && window.lens.env.envUniforms.uCloud.value < 0.2); // Güneş: gökte hafif bulut, ışıkta yok
   await page.click('#hava-pop .pi[data-v="yagmur"] > button');
   // Nem: hava seçimini değiştirmeden kendi kaydırıcısı açılır; 50 çizgisine yakın tık 50'ye oturur.
   await page.click('#hava-pop .pi[data-v="nem"] > button');

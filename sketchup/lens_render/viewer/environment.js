@@ -1146,7 +1146,7 @@ export class Environment {
     u.uMoonDisc.value = night;
     // Güneş seçiliyken gökyüzünde hafif bulut: yalnız kubbede görünür; ışık, gölge ve güneş hesabı yukarıdaki `cloud` ile aynı kalır (Özcan 03.12 14:29).
     this.envUniforms.uCloud.value = cloud; // ortam ışığı haritası görsel bulutu almaz
-    u.uCloud.value = s.hava === 'acik' ? Math.max(cloud, 0.4) : cloud;
+    u.uCloud.value = s.hava === 'acik' ? Math.max(cloud, 0.52) : cloud;
     u.uStars.value = night * (1 - cloud);
     u.uGain.value = s.skyPower;
     u.uWind.value.set(0.6, 0.25).multiplyScalar(0.25 + s.wind);
