@@ -1,9 +1,13 @@
-<!-- Lens logosu (A · Diyafram). Özgün çizim, 2026. -->
+<!-- Lens logosu (H · Oyuk, göbek dolu). Özgün çizim, 2026. Kanat aralıkları saydam. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
-<defs><linearGradient id="ga" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFC857"/><stop offset="1" stop-color="#FF5E3A"/></linearGradient></defs>
-<rect x="2" y="2" width="96" height="96" rx="22" fill="#141A2B"/>
-<circle cx="50" cy="50" r="44" fill="url(#ga)"/>
-<g stroke="#141A2B" stroke-width="3.2" stroke-linecap="round"><line x1="50.00" y1="33.00" x2="21.45" y2="16.52"/><line x1="64.72" y1="41.50" x2="64.72" y2="8.54"/><line x1="64.72" y1="58.50" x2="93.27" y2="42.02"/><line x1="50.00" y1="67.00" x2="78.55" y2="83.48"/><line x1="35.28" y1="58.50" x2="35.28" y2="91.46"/><line x1="35.28" y1="41.50" x2="6.73" y2="57.98"/></g>
-<polygon points="50.00,33.00 64.72,41.50 64.72,58.50 50.00,67.00 35.28,58.50 35.28,41.50" fill="#141A2B"/>
+<defs>
+<linearGradient id="ga" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFC857"/><stop offset="1" stop-color="#FF5E3A"/></linearGradient>
+<mask id="oyuk" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100">
+<rect width="100" height="100" fill="#fff"/>
+<g stroke="#000" stroke-width="3.6" stroke-linecap="round"><line x1="14.17" y1="12.31" x2="64.72" y2="41.50"/><line x1="64.72" y1="0.13" x2="64.72" y2="58.50"/><line x1="100.55" y1="37.81" x2="50.00" y2="67.00"/><line x1="85.83" y1="87.69" x2="35.28" y2="58.50"/><line x1="35.28" y1="99.87" x2="35.28" y2="41.50"/><line x1="-0.55" y1="62.19" x2="50.00" y2="33.00"/></g>
+</mask>
+</defs>
+<circle cx="50" cy="50" r="46" fill="url(#ga)" mask="url(#oyuk)"/>
+<polygon points="50,33 64.72,41.5 64.72,58.5 50,67 35.28,58.5 35.28,41.5" fill="#141A2B"/>
 <circle cx="45" cy="45" r="3.2" fill="#FFFFFF" opacity=".85"/>
 </svg>
