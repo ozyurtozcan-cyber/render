@@ -1962,9 +1962,19 @@ function ekranOlc(now) {
 }
 // Eşikte gidip gelmesin: 2 sn üst üste %85 üstü parlatır, 2 sn üst üste %80 altı söndürür.
 // Kare hızı sınırı (03.12, Windows kaydı: Intel iGPU sürücüsü TDR). Lens NVIDIA'da çiziyor, dizüstü ekranı Intel
-// üzerinden gösteriliyor; 240 Hz'de her kare Intel'e aktarılınca sürücü kilitlenip bütün pencereler kararıyordu.
-// Hız testinde sınır yok. 0 = sınırsız.
-const KARE_SINIR = 0; // Özcan 03.12 15:14 "fps sorununa bakalım sonra": şimdilik kapalı (60 önerildi)
+// üzerinden gösteriliyor; 240 Hz'de her kare Intel'e aktarılınca sürücü kilitlenip bütün pencereler kararabiliyor.
+// 4 kademe, alttaki FPS yazısına basınca değişir: 30 → 60 → 120 → 240 (Özcan 03.12 22:04). Varsayılan 60.
+// Tercih localStorage lens.kareSinir. Hız testinde sınır yok.
+const KARE_KADEME = [30, 60, 120, 240];
+let KARE_SINIR = 60;
+try { const v = Number(localStorage.getItem('lens.kareSinir')); if (KARE_KADEME.includes(v)) KARE_SINIR = v; } catch (e) { /* yok say */ }
+$('s-fps').title = `Kare sınırı ${KARE_SINIR} (basınca değişir)`;
+$('s-fps').addEventListener('click', () => {
+  KARE_SINIR = KARE_KADEME[(KARE_KADEME.indexOf(KARE_SINIR) + 1) % KARE_KADEME.length];
+  try { localStorage.setItem('lens.kareSinir', String(KARE_SINIR)); } catch (e) { /* yok say */ }
+  $('s-fps').title = `Kare sınırı ${KARE_SINIR} (basınca değişir)`;
+  ekran.ust = 0; ekran.alt = 0; showFps(); flash(`Kare sınırı ${KARE_SINIR} fps`);
+});
 let sonCizim = 0;
 const hedefHz = () => (KARE_SINIR > 0 ? Math.min(ekran.hz, KARE_SINIR) : ekran.hz);
 function parlaGuncelle(fps) {
@@ -2121,7 +2131,7 @@ function frame(now) {
 // FPS alt ortada.
 let lastFps = null;
 function showFps() {
-  $('s-fps').innerHTML = `<span class="n">${lastFps == null ? '-' : Math.round(lastFps)}</span> fps`;
+  $('s-fps').innerHTML = `<span class="n">${lastFps == null ? '-' : Math.round(lastFps)}</span><small>/${KARE_SINIR}</small> fps`;
   // FPS dairesi: 60 fps ve üstü tam boy yeşil; düştükçe küçülür, sarıdan kırmızıya döner (Özcan 02.12).
   const f = lastFps == null ? 0 : Math.min(1, lastFps / 60);
   $('status').style.setProperty('--f', String(f));

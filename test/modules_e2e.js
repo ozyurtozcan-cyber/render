@@ -49,7 +49,10 @@ const { chromium } = require('playwright');
   await page.click('#goruntu-pop .pi[data-v="dengeli"] > button');
   await page.click('#rail .rb.goruntu');
   r.goruntu = r.goruntu && await page.evaluate(() => Math.abs(window.lens.pixelRatio - Math.min(window.devicePixelRatio || 1, 2)) < 1e-6 && !document.getElementById('s-res') && !document.getElementById('coz-pop'));
-  await page.click('#s-fps');
+  // FPS yazısına basınca kare sınırı 30/60/120/240 döner, varsayılan 60 (Özcan 03.12 22:04).
+  r.kareSinir = [];
+  for (let i = 0; i < 4; i++) { await page.click('#s-fps'); r.kareSinir.push(await page.evaluate(() => (document.getElementById('s-fps').textContent.match(/\/(\d+)/) || [])[1] + ':' + localStorage.getItem('lens.kareSinir'))); }
+  r.kareSinirOk = r.kareSinir.join() === '120:120,240:240,30:30,60:60';
   r.fpsTiklamaKartAcmaz = await page.evaluate(() => document.getElementById('test-card').classList.contains('hidden'));
   await page.click('#b-test');
   r.fpsKarti = await page.evaluate(() => { const t = document.getElementById('test-card'); return !t.classList.contains('hidden') && !t.querySelector('#c-res-auto') && !!t.querySelector('#perf-run'); });
@@ -341,7 +344,7 @@ const { chromium } = require('playwright');
   r.temaHatirlandi = await page.evaluate(() => document.documentElement.dataset.t);
   await page.evaluate(() => { localStorage.removeItem('lens.tema'); localStorage.removeItem('lens.kenar'); });
   const p = r.paneller;
-  const ok = errs.length === 0 && r.ayarSerit && r.kenarlik && r.tekTus === 'kaydir,yok,dondur,sahne' && r.boyutOk && r.fare && r.ipucuKaybolur && r.cubuk[1] === 16 && r.acikBaslangic.length === 0 && r.ikonlar.every((i) => i.yazi === '' && i.ipucu) &&
+  const ok = errs.length === 0 && r.kareSinirOk && r.ayarSerit && r.kenarlik && r.tekTus === 'kaydir,yok,dondur,sahne' && r.boyutOk && r.fare && r.ipucuKaybolur && r.cubuk[1] === 16 && r.acikBaslangic.length === 0 && r.ikonlar.every((i) => i.yazi === '' && i.ipucu) &&
     r.ortamYok && r.ipucuGorunur === '"Malzeme (yakında)"' && r.temaVarsayilan === 'koyu' && r.temaAcik.t === 'acik' && /251, 249, 246/.test(r.temaAcik.bg) && r.temaHatirlandi === 'acik' && r.temaSirasiOk && r.temaKagitHatirlandi && r.temaBasaDoner &&
     Object.entries(p).every(([m, v]) => v.sagAlt && v.acik.length === 1 && v.acik[0] === `mod-${m}`) && r.ikinciBasinKapanir && Object.values(r.sagKenar).every(Boolean) &&
     Object.values(r.solAlt).every(Boolean) && r.sahnePaneliYok && r.duzlem &&

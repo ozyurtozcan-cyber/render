@@ -481,7 +481,8 @@
     #ayar-pop > button svg.i { width: var(--i3); height: var(--i3); }
     #ayar-pop > button:hover:not(.on) { background: var(--hov); }
     #ayar-pop > button.on { background: rgba(255,106,61,.16); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
-    #s-fps { cursor: default; }
+    #s-fps { cursor: pointer; } /* basınca kare sınırı 30/60/120/240 (Özcan 03.12 22:04) */
+    #s-fps small { font-size: .78em; opacity: .6; margin-left: 1px; font-weight: inherit; }
     /* FPS göstergesi (Özcan 02.12): bağlıyken daire; FPS yüksekken büyük ve yeşil, düşünce küçülüp kırmızı (viewer.js --f ve --fc). */
     #status.ok i { width: calc(18px * var(--o)); height: calc(18px * var(--o)); background: none; box-shadow: none; display: grid; place-items: center; position: relative; animation: lens-kalp 1.1s ease-out infinite; }
     /* Kalp atışı gibi iki vuruş: daire büyüyüp parlar, sonra söner (Özcan 02.12). Yalnız transform/opacity, çizimi yormaz. */
