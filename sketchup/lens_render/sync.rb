@@ -383,7 +383,6 @@ module LensRender
     # klasör yolu ve kullanıcı varsayılanı Lens kütüphanesinde (her projede aynı, .skp'ye yazılmaz).
     # ------------------------------------------------------------------
     GENEL_FILE = File.join(LIB_DIR, 'genel.json')
-    VARSAYILAN_FILE = File.join(LIB_DIR, 'varsayilan_ayar.json')
 
     def genel_ayar
       File.exist?(GENEL_FILE) ? JSON.parse(File.read(GENEL_FILE, encoding: 'UTF-8')) : {}
@@ -405,8 +404,7 @@ module LensRender
 
     def send_onayar(client)
       folder = onayar_folder
-      user = File.exist?(VARSAYILAN_FILE) ? (JSON.parse(File.read(VARSAYILAN_FILE, encoding: 'UTF-8')) rescue nil) : nil
-      send_to(client, t: 'oa_durum', klasor: folder, liste: onayar_names(folder), varsayilan: user, boyut: genel_ayar['boyut'])
+      send_to(client, t: 'oa_durum', klasor: folder, liste: onayar_names(folder), boyut: genel_ayar['boyut'])
     end
 
     # Arayüz boyu (Özcan 03.12): 60 / 50 / 40 (30 kalktı), Lens genel ayarı; açılışta oa_durum ile geri gelir.
@@ -443,16 +441,6 @@ module LensRender
       log("ön ayar kaydedilemedi: #{e.message}")
     end
 
-    def load_onayar(client, name)
-      folder = onayar_folder
-      return unless folder
-      path = File.join(folder, "#{onayar_file_name(name)}.json")
-      return unless File.exist?(path)
-      send_to(client, t: 'oa_ayar', ad: File.basename(path, '.json'), ayar: JSON.parse(File.read(path, encoding: 'UTF-8')))
-    rescue StandardError => e
-      log("ön ayar okunamadı: #{e.message}")
-    end
-
     # Yükle (Özcan 02.12, Lens içinde liste yok): Windows dosya penceresi ayar klasöründe açılır.
     def pick_onayar_file(client)
       folder = onayar_folder
@@ -464,15 +452,6 @@ module LensRender
       send_to(client, t: 'oa_ayar', ad: File.basename(path, '.json'), ayar: ayar)
     rescue StandardError => e
       log("ön ayar okunamadı: #{e.message}")
-    end
-
-    def save_user_default(client, ayar)
-      return unless ayar.is_a?(Hash)
-      FileUtils.mkdir_p(LIB_DIR)
-      File.write(VARSAYILAN_FILE, JSON.pretty_generate(ayar))
-      send_onayar(client)
-    rescue StandardError => e
-      log("varsayılan ayar kaydedilemedi: #{e.message}")
     end
 
     # Hız testi sonucu eklenti klasörüne yazılır (lens_render/hiz_testi.json).
@@ -499,10 +478,8 @@ module LensRender
       when 'cizgi' then set_all_edges(client, msg['on'] == true)
       when 'oa_klasor' then UI.start_timer(0, false) { pick_onayar_folder(client) }
       when 'oa_kaydet' then save_onayar(client, msg['ad'], msg['ayar'])
-      when 'oa_yukle' then load_onayar(client, msg['ad'])
       when 'oa_sec' then UI.start_timer(0, false) { pick_onayar_file(client) }
       when 'boyut' then save_boyut(msg['v'])
-      when 'oa_varsayilan' then save_user_default(client, msg['ayar'])
       end
     rescue JSON::ParserError
       nil
