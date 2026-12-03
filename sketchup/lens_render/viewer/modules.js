@@ -1,7 +1,5 @@
-// Lens - üst çubuktaki "Sahne" ve "Gruplar" modülleri.
+// Lens - sahneler (sol alttaki sahne paneli scene_stage.js'te çizer) ve Lens grupları kaydı (sağ sütun düğmeleri).
 
-const $ = (id) => document.getElementById(id);
-const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 /**
  * Sahne modülü (0.4.72, Özcan 02.12): iki tür sahne tek listede.
@@ -16,26 +14,12 @@ export function initScenes({ send, isFollowing, setFollow, currentView, flash })
   let lens = [];        // Lens sahneleri [{ name, cam }]
   let suSel = null;     // SketchUp'ta seçili sahne
   let lensSel = null;   // Lens'te seçili Lens sahnesi (varsa o öne çıkar)
-  const box = $('sc-list');
   const listeners = [];
-  const changed = () => { render(); listeners.forEach((cb) => cb()); };
+  const changed = () => listeners.forEach((cb) => cb());
   // Lens sahneleri varsa üstte (Özcan 02.12 "bunlar üstte"), SketchUp sahneleri altta.
   // SketchUp sahneleri üstte, Lens sahneleri altta (Özcan 02.12 "lenste açılanlar en alta açılsın").
   const all = () => [...su.map((s) => ({ ...s, kind: 'su' })), ...lens.map((s) => ({ ...s, kind: 'lens' }))];
   const selected = () => lensSel ?? suSel;
-
-  function render() {
-    if (!box) return;
-    const items = all();
-    box.innerHTML = items.length
-      ? items.map((s, i) => `<button class="scene${s.name === selected() ? ' on' : ''}" data-i="${i}">${esc(s.name)}</button>`).join('')
-      : '<div class="note">Bu modelde henüz sahne yok.</div>';
-  }
-  box?.addEventListener('click', (e) => {
-    const b = e.target.closest('button.scene');
-    const s = b && all()[Number(b.dataset.i)];
-    if (s) go(s.name);
-  });
 
   const saveLens = () => send({ t: 'lscenes', list: lens });
   const uniqueName = (base) => {
@@ -64,12 +48,10 @@ export function initScenes({ send, isFollowing, setFollow, currentView, flash })
 
   // Yeşil +: Lens sahnesi ekler (SketchUp'a sahne eklemez).
   function add(given) {
-    const input = $('sc-name');
-    const typed = typeof given === 'string' ? given : (input?.value || '').trim();
+    const typed = typeof given === 'string' ? given.trim() : '';
     const name = uniqueName(typed.slice(0, 64));
     lens.push({ name, cam: currentView() });
     lensSel = name;
-    if (input) input.value = '';
     saveLens();
     flash('Lens sahnesi eklendi.');
     changed();
@@ -101,10 +83,6 @@ export function initScenes({ send, isFollowing, setFollow, currentView, flash })
     changed();
   }
 
-  $('sc-add')?.addEventListener('click', () => add());
-  $('sc-name')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') add(); });
-
-  render();
   return {
     update(msg) {
       su = Array.isArray(msg.list) ? msg.list : [];
@@ -139,34 +117,13 @@ export function initScenes({ send, isFollowing, setFollow, currentView, flash })
 }
 
 /**
- * Lens grupları: Lens'in sahneye kattığı nesneler türüne göre gruplanır ve
- * buradan gösterilip gizlenir. Aydınlatma ve kütüphane modülleri geldikçe
+ * Lens grupları: Lens'in sahneye kattığı nesneler türüne göre gruplanır; sağ sütundaki
+ * düğmeler buradan gösterip gizler. Aydınlatma ve kütüphane modülleri geldikçe
  * kendi öğelerini register() ile ekler.
  */
 export function initGroups() {
   const groups = [];
-  const box = $('gr-list');
-
-  function render() {
-    box.innerHTML = groups.map((g, gi) => {
-      const items = g.items;
-      const on = items.filter((it) => it.get()).length;
-      const head = `<label class="grp-head"><input type="checkbox" data-g="${gi}" ${items.length && on === items.length ? 'checked' : ''} ${items.length ? '' : 'disabled'}> <b>${esc(g.label)}</b> <span class="cnt">${items.length ? `${on}/${items.length}` : ''}</span></label>`;
-      const body = items.length
-        ? items.map((it, ii) => `<label class="chk grp-item"><input type="checkbox" data-g="${gi}" data-i="${ii}" ${it.get() ? 'checked' : ''}> ${esc(it.label)}</label>`).join('')
-        : `<div class="note grp-item">${esc(g.empty || 'Henüz öğe yok.')}</div>`;
-      return `<div class="grp">${head}${body}</div>`;
-    }).join('');
-  }
-
-  box.addEventListener('change', (e) => {
-    const el = e.target;
-    const g = groups[Number(el.dataset.g)];
-    if (!g) return;
-    if (el.dataset.i === undefined) for (const it of g.items) { if (it.get() !== el.checked) it.set(el.checked); }
-    else g.items[Number(el.dataset.i)].set(el.checked);
-    render();
-  });
+  const render = () => {}; // sağ sütun düğmeleri railRefresh ile güncellenir (viewer.js)
 
   return {
     group(key, label, empty) {

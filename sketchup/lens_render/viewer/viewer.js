@@ -120,7 +120,6 @@ scene.add(world);
 // Hızlı çizim (deneme): aynı malzemeli parçalar tek çizimde (batcher.js).
 const batch = createBatcher({ scene, world });
 // v2 (0.4.29): varsayılan açık. Özcan'ın modelinde 2 fps -> 15 fps (uzaktan hız testi, 30.11).
-const FAST_KEY = 'lens.hizli.v2';
 
 // ---------------------------------------------------------------------------
 // Durum
@@ -588,7 +587,6 @@ function updateStats() {
   let instances = 0;
   for (const s of instNodes.values()) instances += s.size;
   $('s-model').textContent = modelName;
-  $('s-model-bar').textContent = modelName && modelName !== '-' ? modelName : '';
   $('s-objects').textContent = `${fmt(defs.size)} / ${fmt(instances)}`;
   $('s-tris').textContent = fmt(tris);
 }
@@ -615,17 +613,8 @@ $('c-shadows').addEventListener('change', (e) => {
 $('c-ground').addEventListener('change', (e) => { ground.visible = e.target.checked; });
 $('b-fit').addEventListener('click', () => { setFollow(false); fitView(); });
 $('b-resync').addEventListener('click', () => send({ t: 'resync' }));
-// Ayarlar > Görüntü kalitesi > Hızlı çizim; varsayılan açık.
-{
-  // Hızlı çizim hep açık (Özcan 02.12: Görüntü üç kipe indi, düğmesi kalktı).
-  const on = true;
-  $('c-fast').checked = on;
-  batch.setEnabled(on);
-  $('c-fast').addEventListener('change', (e) => {
-    batch.setEnabled(e.target.checked);
-    try { localStorage.setItem(FAST_KEY, e.target.checked ? '1' : '0'); } catch (err) { /* yok say */ }
-  });
-}
+// Hızlı çizim hep açık (Özcan 02.12: Görüntü üç kipe indi, düğmesi kalktı).
+batch.setEnabled(true);
 
 // Live: çubuktaki Lens logosu SketchUp kamerasını izlemeyi açar/kapatır.
 function showLive(v) {
@@ -656,26 +645,22 @@ var nextLiveAnim;
   if ($('b-live').classList.contains('is-on')) nextLiveAnim();
 }
 
-// Ayarlar > Görüntü kalitesi > Renkler: SketchUp gibi (Neutral) ya da Sinematik (ACES).
-{
-  const TONE_KEY = 'lens.renk';
-  const seg = $('tone');
-  const setTone = (v) => {
+// Renkler (Görüntü şeridi): SketchUp gibi (Neutral) ya da Sinematik (ACES).
+const renkler = {
+  v: 'sketchup',
+  set(v) {
+    v = v === 'sinema' ? 'sinema' : 'sketchup';
+    this.v = v;
     // SketchUp gibi (0.4.35): SketchUp'ın gölgelendirme formülü, ton eşleme yok (environment.js
     // applySketchUpShading). Sinematik: fiziksel ışık + ACES.
     renderer.toneMapping = v === 'sinema' ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
     env.suShade = v !== 'sinema';
     env.apply();
     env.envDirty = true; // ortam ışığı şiddeti yeniden kurulumda uygulanır
-    for (const b of seg.children) b.classList.toggle('on', b.dataset.v === v);
-    try { localStorage.setItem(TONE_KEY, v); } catch (e) { /* yok say */ }
-  };
-  let v = 'sketchup';
-  try { v = localStorage.getItem(TONE_KEY) || v; } catch (e) { /* yok say */ }
-  if (v !== 'sinema') v = 'sketchup';
-  for (const b of seg.children) b.addEventListener('click', () => setTone(b.dataset.v));
-  setTone(v);
-}
+    try { localStorage.setItem('lens.renk', v); } catch (e) { /* yok say */ }
+  },
+};
+{ let v = 'sketchup'; try { v = localStorage.getItem('lens.renk') || v; } catch (e) { /* yok say */ } renkler.set(v); }
 
 // Koyu / açık tema (varsayılan koyu); tercih tarayıcıda saklanır.
 // Tek tuş (Özcan 01.12): pencerenin sağ üst köşesinde; her basışta sıradaki tema.
@@ -718,12 +703,12 @@ const onAyar = {
     for (const [k, v] of Object.entries(env.settings)) if (!OA_SKIP.has(k)) ortam[k] = v;
     const grup = {};
     for (const l of Object.keys(OA_GRUP)) { const it = this.grupOgesi(l); if (it) grup[l] = !!it.get(); }
-    return { lens: 'onayar', surum: 1, kip, renk: $('tone').querySelector('.on')?.dataset.v || 'sketchup', ortam, grup };
+    return { lens: 'onayar', surum: 1, kip, renk: renkler.v, ortam, grup };
   },
   uygula(a, ad) {
     if (!a || typeof a !== 'object') return;
     if (a.kip in KIPS) setKip(a.kip);
-    if (a.renk) $('tone').querySelector(`[data-v="${a.renk}"]:not(.on)`)?.click();
+    if (a.renk && a.renk !== renkler.v) renkler.set(a.renk);
     if (a.ortam && typeof a.ortam === 'object') {
       const o = {};
       for (const [k, v] of Object.entries(a.ortam)) if (!OA_SKIP.has(k)) o[k] = v;
@@ -762,7 +747,7 @@ function setKip(k) {
   kip = k;
   try { localStorage.setItem(KIP_KEY, k); } catch (e) { /* yok say */ }
   setResolution(KIPS[k].pct, KIPS[k].auto);
-  $('c-res').value = KIPS[k].pct; $('c-res-auto').checked = KIPS[k].auto;
+  $('c-res-auto').checked = KIPS[k].auto;
   cozRender?.();
 }
 const popShows = []; // açılır menüler (kol saati, hava, konum): biri açılınca öbürleri kapanır
@@ -871,20 +856,9 @@ const nav = initNavigation({ canvas, controls, getCamera: () => camera, pickable
     scenes.go(l[(i < 0 ? (dir > 0 ? 0 : l.length - 1) : (i + dir + l.length) % l.length)].name);
   } });
 
-// Ayarlar > Fare: her tuşa Döndür / Kaydır / Yok atanır, tarayıcıda hatırlanır.
-let fareRender = null; // sağ sütundaki Fare menüsü
-function renderMouse() {
-  fareRender?.();
-  const m = nav.mouse;
-  for (const seg of document.querySelectorAll('#mouse-sec .seg[data-btn]')) {
-    for (const b of seg.children) b.classList.toggle('on', b.dataset.v === m[seg.dataset.btn]);
-  }
-}
-for (const seg of document.querySelectorAll('#mouse-sec .seg[data-btn]')) {
-  for (const b of seg.children) b.addEventListener('click', () => { nav.setMouse({ ...nav.mouse, [seg.dataset.btn]: b.dataset.v }); renderMouse(); });
-}
-$('mouse-reset').addEventListener('click', () => { nav.setMouse(MOUSE_DEFAULTS); renderMouse(); flash('Fare ayarı varsayılana döndü: orta tuş döndürür, sağ tuş kaydırır.'); });
-renderMouse();
+// Fare tuş atamaları sağ sütundaki Fare menüsünde (Ayarlar çarkı); tarayıcıda hatırlanır.
+let fareRender = null;
+function renderMouse() { fareRender?.(); }
 
 controls.addEventListener('start', () => { camera.up.set(0, 0, 1); if (follow) { setFollow(false); flash('Kamera serbest. SketchUp\'ta görünüm değişince Lens yeniden izler; hemen dönmek için göz düğmesine basın.'); } });
 
@@ -1304,7 +1278,7 @@ popShows.push((on) => { if (!on) showKonum(false); });
       if (popDef.key === 'sky') {
         const ek = (k, el) => { const gw = pop.querySelector(`.pi[data-v="${k}"] > .gw`); if (!gw || !el) return; const d = document.createElement('label'); d.className = 'gk-ek'; d.appendChild(el); gw.appendChild(d); };
         // HDRI'nin üstünde "Dosya aç" (klasör) düğmesi (Özcan 02.12); seçilen dosya Lens kütüphanesine kopyalanır.
-        const hp = pop.querySelector('.pi[data-v="hdri"]'), f = document.querySelector('#hdri-box label.file');
+        const hp = pop.querySelector('.pi[data-v="hdri"]'), f = $('e-hdri-l');
         if (hp && f) {
           f.classList.remove('file'); f.className = 'pi ust hdri-ac'; f.title = 'Dosya aç'; f.setAttribute('aria-label', 'Dosya aç');
           f.insertAdjacentHTML('afterbegin', '<svg class="i"><use href="#i-klasor"/></svg>');
@@ -1359,7 +1333,7 @@ popShows.push((on) => { if (!on) showKonum(false); });
       for (const [k, v] of Object.entries(KIPS)) item2(k, v.label, `i-k-${k}`, () => { setKip(k); goruntuMark(); });
       const sp = document.createElement('div'); sp.className = 'psep'; pop.appendChild(sp);
       for (const [k, label, icon] of [['sketchup', 'Renkler: SketchUp gibi', 'i-h-sketchup'], ['sinema', 'Renkler: Sinematik', 'i-klaket']]) {
-        item2(`r-${k}`, label, icon, () => { $('tone').querySelector(`[data-v="${k}"]`)?.click(); goruntuMark(); });
+        item2(`r-${k}`, label, icon, () => { renkler.set(k); goruntuMark(); });
       }
       // Ön ayarlar (Özcan 02.12): Sinematik'ten sonra ayraç, Varsayılan; üstünde Yükle, altında Kaydet.
       pop.appendChild(Object.assign(document.createElement('div'), { className: 'psep' }));
@@ -1377,7 +1351,7 @@ popShows.push((on) => { if (!on) showKonum(false); });
       onAyar.btnKaydet = sub('alt oa-kaydet', 'Kaydet', 'i-oa-kaydet', () => onAyar.kaydet());
       onAyar.yenile();
       goruntuMark = () => {
-        const tone = $('tone').querySelector('.on')?.dataset.v || 'sketchup';
+        const tone = renkler.v;
         for (const c of pop.children) {
           if (!c.dataset.v) continue;
           const on = c.dataset.v.startsWith('r-') ? c.dataset.v === `r-${tone}` : c.dataset.v === kip;
@@ -1562,7 +1536,6 @@ env.onChange((settings, meta) => {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     send({ t: 'env', env: settings });
-    $('e-saved').textContent = 'model kaydedilince saklanır'; $('e-saved').title = 'Ortam ayarı .skp dosyası kaydedilirken içine yazılır';
   }, 800);
 });
 
@@ -1675,7 +1648,6 @@ function handle(msg) {
       panel.refresh();
       // Modeldeki HDRI adı Lens kütüphanesinde varsa kendiliğinden yüklenir.
       if (env.settings.hdriName && !env.hdri) hdriFromLibrary(env.settings.hdriName, null, true);
-      $('e-saved').textContent = 'modelden yüklendi'; $('e-saved').title = 'Ortam ayarı modelden yüklendi';
       break;
     case 'ready':
       $('progress').firstElementChild.style.width = '100%';
@@ -1930,27 +1902,11 @@ function setResolution(pct, auto) {
   renderer.setSize(viewport.w, viewport.h, false);
   showFps();
 }
-{
-  const r = $('c-res'), v = $('c-res-v'), a = $('c-res-auto');
-  const paint = () => { v.textContent = `%${r.value}`; r.style.setProperty('--v', `${((r.value - 50) / 150) * 100}%`); };
-  r.value = resPref.pct; a.checked = resPref.auto; paint();
-  r.addEventListener('input', paint);
-  r.addEventListener('change', () => setResolution(Number(r.value), a.checked));
-  a.addEventListener('change', () => setResolution(Number(r.value), a.checked));
-}
+{ const a = $('c-res-auto'); a.checked = resPref.auto; a.addEventListener('change', () => setResolution(resPref.pct, a.checked)); }
 showFps();
 // FPS ve çözünürlük alt ortada, ayrı (Özcan 02.12 "ayırıp tıklayınca kendi işleri ile alakalı şeyleri açsınlar"):
 // FPS'e tıklayınca test kartı (bulgular, "FPS düşünce otomatik azalt", Hız testi); çözünürlüğe tıklayınca
 // üstünde çözünürlük göstergesi (%50-200) açılır.
-{
-  // Test kartında: solda "Çözünürlük", sağda "FPS'ye göre" ve aç/kapa (açıkken yeşil; Özcan 02.12).
-  const cb = $('c-res-auto'), lb = cb.closest('label');
-  lb.textContent = ''; lb.title = 'FPS düşünce çözünürlüğü otomatik azalt';
-  const ad = document.createElement('span'); ad.className = 'ad'; ad.textContent = 'Çözünürlük';
-  const sg = document.createElement('span'); sg.className = 'sg'; sg.append('FPS\'ye Göre', cb);
-  lb.append(ad, sg);
-  $('test-card').insertBefore(lb, $('perf-run'));
-}
 var cozRender = null;
 {
   const pop = $('coz-pop'), resEl = $('s-res');
@@ -1963,7 +1919,7 @@ var cozRender = null;
     fmt: (n) => `%${Math.round(n * 100)}`, parse: (t) => Number(String(t).replace('%', '').replace(',', '.')) / 100,
     get: () => resPref.pct / 100,
     // 50 / 100 / 150 / 200'e oturur (Özcan 02.12 "50 100 150 200 ayarlı olsun").
-    set: (n) => { const v = Math.min(200, Math.max(50, Math.round(n * 2) * 50)); pct.textContent = `%${v}`; clearTimeout(tm); tm = setTimeout(() => { setResolution(v, resPref.auto); $('c-res').value = v; }, 120); } });
+    set: (n) => { const v = Math.min(200, Math.max(50, Math.round(n * 2) * 50)); pct.textContent = `%${v}`; clearTimeout(tm); tm = setTimeout(() => { setResolution(v, resPref.auto); }, 120); } });
   for (const t of [100, 150]) { const m = document.createElement('i'); m.className = 'tick'; m.style.bottom = `${((t - 50) / 150) * 100}%`; m.textContent = `%${t}`; g.appendChild(m); }
   cozRender = () => { f.render(); pct.textContent = `%${resPref.pct}`; g.style.setProperty('--k', String((resPref.pct - 50) / 150)); $('c-res-auto').checked = !!resPref.auto; };
   const show = (on) => {

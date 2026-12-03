@@ -838,30 +838,6 @@
   <div id="konum-pop" class="hidden" role="group" aria-label="Konum"></div>
   <div id="rail-tip"></div>
 
-  <!-- Ayarlar dağıldı (Özcan 01.12 23:37): Görüntü kalitesi ve Fare sağ kenardaki kendi düğmelerinden açılır. -->
-  <section id="mod-goruntu" class="mod hidden">
-    <div class="ph"><span class="pic"><svg class="i"><use href="#i-ekran"/></svg></span><b>Görüntü</b><button class="x" data-close title="Kapat"><svg class="i"><use href="#i-x"/></svg></button></div>
-    <div class="pb">
-      <div class="sec">
-        <div class="ctl"><span>Çözünürlük</span><input type="range" id="c-res" min="50" max="200" step="10" value="100"><b id="c-res-v">%100</b></div>
-        <label class="chk"><input type="checkbox" id="c-res-auto"> FPS düşünce otomatik azalt</label>
-        <label class="chk"><input type="checkbox" id="c-fast" checked> Hızlı çizim</label>
-        <div class="hint">%100 ekranın kendi çözünürlüğü. Üstü daha keskin görüntü verir ama FPS düşer; altı FPS'i artırır.</div>
-        <div class="mrow" style="grid-template-columns: 90px 1fr"><span>Renkler</span><div class="seg two" id="tone"><button data-v="sketchup" title="Renkler SketchUp'taki gibi canlı kalır">SketchUp gibi</button><button data-v="sinema" title="Film görünümü: parlak yerler yumuşar, renkler biraz solar">Sinematik</button></div></div>
-      </div>
-    </div>
-  </section>
-  <section id="mod-fare" class="mod hidden">
-    <div class="ph"><span class="pic"><svg class="i"><use href="#i-fare"/></svg></span><b>Fare</b><button id="mouse-reset" class="lnk" title="Orta tuş döndürür, Shift + orta ve sağ tuş kaydırır">Varsayılan</button><button class="x" data-close title="Kapat"><svg class="i"><use href="#i-x"/></svg></button></div>
-    <div class="pb">
-      <div class="sec" id="mouse-sec">
-        <div class="mrow"><span>Sol tuş</span><div class="seg" data-btn="sol"><button data-v="dondur">Döndür</button><button data-v="kaydir">Kaydır</button><button data-v="yok">Yok</button></div></div>
-        <div class="mrow"><span>Orta tuş</span><div class="seg" data-btn="orta"><button data-v="dondur">Döndür</button><button data-v="kaydir">Kaydır</button><button data-v="yok">Yok</button></div></div>
-        <div class="mrow"><span>Sağ tuş</span><div class="seg" data-btn="sag"><button data-v="dondur">Döndür</button><button data-v="kaydir">Kaydır</button><button data-v="yok">Yok</button></div></div>
-        <div class="hint">Döndür atanan tuşta Shift basılıysa kaydırır. Tekerlek imlece yakınlaştırır, çift orta tık ortalar, Shift + Z tümünü gösterir.</div>
-      </div>
-    </div>
-  </section>
   <!-- Kamera ve görünüm bölümü kalktı (Özcan 01.12): izleme Live logosunda, gölge ve zemin sağ kenarda,
            kadraj hep SketchUp ile aynı, Tümünü göster Shift + Z, Sahneyi yeniden al Bilgi kartında. Kutular kod için gizli durur. -->
       <div id="controls" style="display:none">
@@ -879,6 +855,7 @@
     <div class="row">Üçgen <b id="t-tris">-</b></div>
     <div class="row">Bellek <b id="t-mem">-</b></div>
     <div class="row">Takılma <b id="t-hitch">-</b></div>
+    <label class="chk" title="FPS düşünce çözünürlüğü otomatik azalt"><span class="ad">Çözünürlük</span><span class="sg">FPS'ye Göre<input type="checkbox" id="c-res-auto"></span></label>
     <button id="perf-run" class="btn">Hız testi</button>
     <div id="perf-out"></div>
   </section>
@@ -894,90 +871,14 @@
     <div class="row">Güneş <b id="s-sun">-</b></div>
   </section>
 
-  <section id="mod-sahne" class="mod hidden">
-    <div class="ph"><span class="pic"><svg class="i"><use href="#i-sahne"/></svg></span><b>Sahne</b><button class="x" data-close title="Kapat"><svg class="i"><use href="#i-x"/></svg></button></div>
-    <div class="pb">
-      <div class="lbl">Sahneler</div>
-      <div id="sc-list" class="scene-list"></div>
-      <div class="sc-add"><input type="text" id="sc-name" maxlength="64" placeholder="Yeni sahne adı"><button id="sc-add" class="btn">Sahne ekle</button></div>
-    </div>
-    <div class="pf"><span>Sahneler SketchUp ile ortaktır, .skp ile kaydedilir</span></div>
-  </section>
 
-  <section id="mod-gruplar" class="mod hidden">
-    <div class="ph"><span class="pic"><svg class="i"><use href="#i-grup"/></svg></span><b>Lens grupları</b><button class="x" data-close title="Kapat"><svg class="i"><use href="#i-x"/></svg></button></div>
-    <div class="pb"><div id="gr-list"></div></div>
-  </section>
 
-  <section id="mod-ortam" class="mod hidden">
-    <div class="ph"><span class="pic"><svg class="i"><use href="#i-ortam"/></svg></span><b>Ortam</b><button id="env-reset" class="btn" title="Tüm ortam ayarlarını, görünümü ve kart sırasını ilk hâline getirir.">Varsayılan</button><button class="x" data-close title="Kapat"><svg class="i"><use href="#i-x"/></svg></button></div>
-    <div id="env-body" class="pb">
-      <!-- Zaman Ortam'dan kalktı; sağ kenardaki kol saatinde (Özcan 01.12 23:50). Kartlar kod için gizli durur. -->
-      <div class="pcs z" id="p-zaman" style="display:none"></div>
-      <!-- Hava Ortam'dan kalktı; sağ kenarda kol saatinin altında (Özcan 01.12 21:59). Kartlar kod için gizli durur. -->
-      <div class="lbl" style="display:none">Hava</div>
-      <div class="pcs h" id="p-hava" style="display:none"></div>
-      <div class="tabs" id="env-tabs" role="tablist">
-        <button data-tab="gunes" class="on"><svg class="i"><use href="#i-gunes"/></svg>Güneş</button>
-        <button data-tab="gok" style="display:none"><svg class="i"><use href="#i-gok"/></svg>Gökyüzü</button>
-        <button data-tab="hava" style="display:none"><svg class="i"><use href="#i-hava"/></svg>Hava</button>
-        <button data-tab="poz" style="display:none"><svg class="i"><use href="#i-poz"/></svg>Pozlama</button>
-      </div>
-      <div class="panes">
-        <div class="pane" data-pane="gunes" id="pane-gunes">
-          <div class="card" data-id="gun">
-            <label class="chk"><input type="checkbox" id="e-follow"> SketchUp gölgesini izle <small id="e-su"></small></label>
-            <div id="e-strip"></div>
-            <div class="dt"><input type="number" id="e-day" min="1" max="31" aria-label="Gün"><select id="e-month" aria-label="Ay"></select><select id="e-city" aria-label="Şehir"></select></div>
-            <div class="dt2 hidden" id="e-custom"><input type="number" id="e-lat" step="0.01" min="-90" max="90" title="Enlem" placeholder="Enlem"><input type="number" id="e-lon" step="0.01" min="-180" max="180" title="Boylam" placeholder="Boylam"></div>
-          </div>
-          <!-- Yön (kuzey kadranı, Zeminde işaretle, Rozet/Pusula) Güneş sekmesinden kalktı: kuzey Pusula harflerinden döner (Özcan 01.12 23:21). Geri getirmek için style kaldır. -->
-          <div class="card" data-id="kuzey" style="display:none">
-            <div class="north">
-              <div id="e-dial"></div>
-              <div class="nb">
-                <div class="t"><b>Kuzey</b> · döndür ya da sayıya tıkla</div>
-                <div><button id="e-place-north" class="pill" title="Zeminde iki nokta tıklayın: önce bir nokta, sonra kuzeyin olduğu yön"><svg class="i s"><use href="#i-hedef"/></svg><span>Zeminde işaretle</span></button></div>
-                <div class="pills"><button id="e-northBadge" class="pill" title="Modelin köşesinde, zeminde kalıcı kuzey işareti; .skp ile kaydedilir."><svg class="i s"><use href="#i-rozet"/></svg>Rozet</button><button id="e-compass" class="pill" title="Zeminde modelin çevresinde pusula"><svg class="i s"><use href="#i-pusula"/></svg>Pusula</button></div>
-              </div>
-            </div>
-          </div>
-          <div class="card slim" data-id="gucu" style="display:none"><!-- Güneş gücü hava menüsünde Güneş'in altında (Özcan 01.12 23:23) --><div class="fill" data-key="sunPower" data-min="0" data-max="3" data-step="0.05"></div></div>
-        </div>
-        <div class="pane hidden" data-pane="gok" id="pane-gok">
-          <div class="card" data-id="tur">
-            <div class="seg four" id="e-sky"><button data-v="sketchup" title="SketchUp stilindeki gökyüzü ve zemin renkleri">SketchUp</button><button data-v="fiziksel">Fiziksel</button><button data-v="hdri">HDRI</button><button data-v="renk">Düz renk</button></div>
-            <div id="hdri-box">
-              <label class="file"><input type="file" id="e-hdri" accept=".hdr"><span id="v-hdri">HDRI dosyası seç (.hdr)…</span></label>
-              <div class="fill" data-key="hdriRot" data-min="0" data-max="360" data-step="1"></div>
-              <div class="fill" data-key="hdriPower" data-min="0" data-max="3" data-step="0.05"></div>
-              <label class="chk"><input type="checkbox" id="e-hdriSun"> Güneşi HDRI'den bul</label>
-            </div>
-            <div class="clr" id="color-box"><span>Renk</span><input type="color" id="e-color"></div>
-          </div>
-          <div class="card slim" data-id="isik"><div class="fill" data-key="skyPower" data-min="0" data-max="3" data-step="0.05"></div></div>
-        </div>
-        <div class="pane hidden" data-pane="hava" id="pane-hava">
-          <div class="card slim" data-id="bulut"><div class="fill" data-key="cloud" data-min="0" data-max="1" data-step="0.01"></div></div>
-          <div class="card slim" data-id="sis"><div class="fill" data-key="fog" data-min="0" data-max="1" data-step="0.01"></div></div>
-          <div class="card slim" data-id="yagmur"><div class="fill" data-key="rain" data-min="0" data-max="1" data-step="0.01"></div></div>
-          <div class="card slim" data-id="kar"><div class="fill" data-key="snow" data-min="0" data-max="1" data-step="0.01"></div><label class="chk"><input type="checkbox" id="e-snowCover"> Yüzeylerde kar birikmesi</label></div>
-          <div class="card slim" data-id="islak"><div class="fill" data-key="wet" data-min="0" data-max="1" data-step="0.01"></div></div>
-          <div class="card slim" data-id="ruzgar"><div class="fill" data-key="wind" data-min="0" data-max="1" data-step="0.01"></div></div>
-        </div>
-        <div class="pane hidden" data-pane="poz" id="pane-poz">
-          <div class="card" data-id="oto"><label class="chk"><input type="checkbox" id="e-autoExp"> Otomatik pozlama (gece açılır)</label></div>
-          <div class="card slim" data-id="ev"><div class="fill" data-key="exposure" data-min="-3" data-max="3" data-step="0.1"></div></div>
-        </div>
-      </div>
-    </div>
-    <div class="pf"><span id="e-suninfo"></span><span><span id="s-model-bar"></span><span id="e-saved"></span></span></div>
-  </section>
-
-  <!-- Modül düğmesine sağ tık: mini ayar -->
-  <div id="mini" class="mini-pop hidden">
-    <div class="pcs z" id="m-zaman" style="display:none"></div>
-    <div id="m-strip"></div>
+  <!-- Ortam paneli kalktı (temizlik 03.12): yalnız menülere taşınan alanlar burada doğar; viewer.js yerlerine taşır. -->
+  <div id="env-alanlar" hidden>
+    <input type="number" id="e-day" min="1" max="31" aria-label="Gün"><select id="e-month" aria-label="Ay"></select><select id="e-city" aria-label="Şehir"></select>
+    <div class="dt2 hidden" id="e-custom"><input type="number" id="e-lat" step="0.01" min="-90" max="90" title="Enlem" placeholder="Enlem"><input type="number" id="e-lon" step="0.01" min="-180" max="180" title="Boylam" placeholder="Boylam"></div>
+    <label class="file" id="e-hdri-l"><input type="file" id="e-hdri" accept=".hdr"><span id="v-hdri">HDRI dosyası seç (.hdr)…</span></label>
+    <input type="color" id="e-color">
   </div>
 
   <!-- Sahne yelpazesi: sol altta sahne yığını -->

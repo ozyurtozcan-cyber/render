@@ -37,7 +37,7 @@ const { chromium } = require('playwright');
   r.sagKenar = await page.evaluate(() => {
     const rail = document.getElementById('rail').getBoundingClientRect(), k = document.getElementById('corner').getBoundingClientRect();
     const bs = [...document.querySelectorAll('#rail .rb:not(.pm):not(.saat):not(.hava)')], pm = [...document.querySelectorAll('#rail .rb.pm')].map((b) => b.dataset.mod);
-    return { grupDugmesiYok: !document.querySelector('[data-mod="gruplar"]'), ayarDisliYok: !document.querySelector('[data-mod="ayarlar"]'), panelDugmeleri: pm.join() === '', oniki: bs.length === 4, temaSagUstte: (() => { const t = document.getElementById('b-tema').getBoundingClientRect(); return Math.round(t.right) === 1264 && Math.round(t.top) === 16 && ['Koyu', 'Açık'].includes(document.getElementById('b-tema').getAttribute('aria-label')); })(), kameraBolumuYok: !document.querySelector('#mod-ayarlar #b-fit:not([tabindex])') && getComputedStyle(document.getElementById('controls')).display === 'none', yaziYok: bs.every((b) => b.textContent.trim() === ''),
+    return { grupDugmesiYok: !document.querySelector('[data-mod="gruplar"]'), ayarDisliYok: !document.querySelector('[data-mod="ayarlar"]'), panelDugmeleri: pm.join() === '', oniki: bs.length === 4, temaSagUstte: (() => { const t = document.getElementById('b-tema').getBoundingClientRect(); return Math.round(t.right) === 1264 && Math.round(t.top) === 16 && ['Koyu', 'Açık'].includes(document.getElementById('b-tema').getAttribute('aria-label')); })(), kameraBolumuYok: getComputedStyle(document.getElementById('controls')).display === 'none', yaziYok: bs.every((b) => b.textContent.trim() === ''),
       sagda: Math.round(rail.right) === 1264, hapOrtada: Math.abs((k.left + k.right) / 2 - 640) <= 1 && Math.round(rail.bottom) === 704, adlar: bs.every((b) => b.getAttribute('aria-label')) };
   });
   r.ikinciBasinKapanir = (await visible()).length === 0;
@@ -197,7 +197,7 @@ const { chromium } = require('playwright');
   await page.mouse.move(600, 400); await page.hover(rb('Pusula'));
   r.ipucuKaybolur = await page.evaluate(() => getComputedStyle(document.getElementById('rail-tip')).display === 'none');
   { const k = '#konum-pop .kt[aria-label="Kuzey rozeti"]'; if (!(await page.evaluate((s) => document.querySelector(s).classList.contains('on'), k))) await page.click(k); }
-  r.yardimcilarAcik = await page.evaluate(() => window.lens.ground.visible && window.lens.env.settings.northBadge && document.getElementById('e-compass').classList.contains('on') && window.lens.north.pinned
+  r.yardimcilarAcik = await page.evaluate(() => window.lens.ground.visible && window.lens.env.settings.northBadge && window.lens.north.pinned
     && document.querySelector('#rail .rb[aria-label="Pusula"]').classList.contains('on'));
   await page.click(rb('Pusula'));
   r.yardimcilarAcik = r.yardimcilarAcik && await page.evaluate(() => !window.lens.north.pinned && document.getElementById('konum-pop').classList.contains('hidden'));
@@ -225,7 +225,7 @@ const { chromium } = require('playwright');
   r.hava = await page.evaluate(() => { const p = document.getElementById('hava-pop'), q = p.getBoundingClientRect(), k = document.getElementById('rail').getBoundingClientRect(), rb = [...document.querySelectorAll('#rail .rb')];
     return { saatAltinda: rb[1].classList.contains('hava'), bes: [...p.querySelectorAll('.pi > button')].map((b) => b.getAttribute('aria-label')).join() === 'Pozlama,Gölge,Keskin gölgeler,Mesafe tonu,Güneş,SketchUp gölgelerini izle,Güneş tonları,Bulutlu,Yağmur,Kar,Kar birikmesi,Sis,Islak,Rüzgar' && p.querySelector('.pi > button').offsetWidth === 44 && new Set([...p.querySelectorAll('.pi > button')].map((b) => b.offsetWidth).filter(Boolean)).size === 1, solda: q.right <= k.left,
       saatKapandi: document.getElementById('saat-pop').classList.contains('hidden'), yagmur: window.lens.env.settings.hava === 'yagmur' && p.querySelector('.pi.on[data-v]')?.dataset.v === 'yagmur',
-      ortamdaYok: getComputedStyle(document.getElementById('p-hava')).display === 'none' }; });
+      ortamdaYok: !document.getElementById('mod-ortam') }; }); // eski Ortam paneli kalktı (temizlik 03.12)
   { const g = await page.evaluate(() => { const q = document.querySelector('#hava-pop .pi.on .gauge').getBoundingClientRect(); return [q.left + q.width / 2, q.top + q.height * 0.2]; });
     await page.mouse.click(g[0], g[1]); }
   r.hava.gosterge = await page.evaluate(() => { const g = [...document.querySelectorAll('#hava-pop .gw')].filter((x) => getComputedStyle(x).display !== 'none');
@@ -237,7 +237,7 @@ const { chromium } = require('playwright');
   { const g = await page.evaluate(() => { const q = document.querySelector('#hava-pop .pi[data-v="acik"] .gauge').getBoundingClientRect(); return [q.left + q.width / 2, q.top + q.height * 0.27]; });
     await page.mouse.click(g[0], g[1]); }
   r.hava.gunes = await page.evaluate(() => window.lens.env.settings.sunPower === 1.5 && window.lens.env.settings.hava === 'acik'
-    && document.querySelector('#hava-pop .pi[data-v="acik"] .pct').textContent === '%150' && getComputedStyle(document.querySelector('#pane-gunes .card[data-id="gucu"]')).display === 'none');
+    && document.querySelector('#hava-pop .pi[data-v="acik"] .pct').textContent === '%150');
   await page.evaluate(() => window.lens.env.set({ sunPower: 1 }));
   await page.click('#hava-pop .pi[data-v="yagmur"] > button');
   // Nem: hava seçimini değiştirmeden kendi kaydırıcısı açılır; 50 çizgisine yakın tık 50'ye oturur.
@@ -261,13 +261,13 @@ const { chromium } = require('playwright');
   r.pusulaIci = await page.evaluate(() => [...document.querySelectorAll('#konum-pop .kt')].map((b) => b.getAttribute('aria-label')).join() === 'Eksenler,Kuzey rozeti'
     && window.lens.north.pinned && !document.querySelector('#rail .rb[aria-label="Eksenler"]') && !document.querySelector('#rail .rb[aria-label="Kuzey rozeti"]'));
   r.konum = await page.evaluate(() => { const p = document.getElementById('konum-pop'), q = p.getBoundingClientRect(), k = document.getElementById('rail').getBoundingClientRect();
-    return !p.classList.contains('hidden') && q.right <= k.left && !!p.querySelector('#e-city') && !!p.querySelector('#e-lat') && getComputedStyle(document.getElementById('e-lat')).display !== 'none'
-      && getComputedStyle(document.querySelector('#env-tabs button[data-tab="hava"]')).display === 'none'; });
+    return !p.classList.contains('hidden') && q.right <= k.left && !!p.querySelector('#e-city') && !!p.querySelector('#e-lat') && getComputedStyle(document.getElementById('e-lat')).display !== 'none'; });
   await page.click('#rail .rb[aria-label="Pusula"]');
   r.konum = r.konum && await page.evaluate(() => document.getElementById('konum-pop').classList.contains('hidden') && !window.lens.north.pinned);
   await page.click('#b-info');
-  r.bilgiKarti = await page.evaluate(() => { const c = document.getElementById('info-card'), a = document.getElementById('mod-ortam');
-    return { acik: !c.classList.contains('hidden'), varsayilan: !c.querySelector('#env-reset'), yenidenAlYok: getComputedStyle(document.getElementById('b-resync')).display === 'none' && document.querySelector('#stage .vp-logo-b')?.title === 'Yenile', panelBilgiYok: !a.textContent.includes('Tanım / örnek'), gunesYonu: /^(K|KD|D|GD|G|GB|B|KB) \d+° · \d/.test(document.getElementById('s-sun').textContent) }; });
+  r.bilgiKarti = await page.evaluate(() => { const c = document.getElementById('info-card');
+    return { acik: !c.classList.contains('hidden'), varsayilan: !c.querySelector('#env-reset'), yenidenAlYok: getComputedStyle(document.getElementById('b-resync')).display === 'none' && document.querySelector('#stage .vp-logo-b')?.title === 'Yenile', panelBilgiYok: !document.querySelector('section.mod'), // eski gizli paneller kalktı
+       gunesYonu: /^(K|KD|D|GD|G|GB|B|KB) \d+° · \d/.test(document.getElementById('s-sun').textContent) }; });
   r.bilgiDugmesi = await page.evaluate(() => { const i = document.getElementById('b-info'), d = document.querySelector('#status i');
     return !!i.closest('#corner') && i.getBoundingClientRect().right <= d.getBoundingClientRect().left; });
   r.bilgiSagda = await page.evaluate(() => { const q = document.getElementById('info-card').getBoundingClientRect(), h = document.getElementById('corner').getBoundingClientRect();
