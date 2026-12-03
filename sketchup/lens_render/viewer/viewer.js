@@ -662,7 +662,7 @@ const renkler = {
 
 // Koyu / açık tema (varsayılan koyu); tercih tarayıcıda saklanır.
 // Tek tuş (Özcan 01.12): pencerenin sağ üst köşesinde; her basışta sıradaki tema.
-const THEMES = [['koyu', 'Koyu', 'i-tema'], ['acik', 'Açık', 'i-gunes']];
+const THEMES = [['koyu', 'Koyu', 'i-tema'], ['acik', 'Açık', 'i-gunes'], ['cam', 'Cam', 'i-t-cam'], ['pafta', 'Pafta', 'i-t-pafta'], ['kagit', 'Kâğıt', 'i-t-kagit']]; // Özcan 03.12: bastıkça sıradaki
 let themeBtn = null;
 function setTheme(t) {
   document.documentElement.dataset.t = t;
@@ -674,7 +674,7 @@ function setTheme(t) {
   }
 }
 const nextTheme = () => { const i = THEMES.findIndex((x) => x[0] === document.documentElement.dataset.t); return THEMES[(i + 1) % THEMES.length][0]; };
-setTheme(document.documentElement.dataset.t === 'acik' ? 'acik' : 'koyu');
+setTheme(THEMES.some((x) => x[0] === document.documentElement.dataset.t) ? document.documentElement.dataset.t : 'koyu');
 
 // Görüntü kipleri: çözünürlük Hızlı %75, Dengeli %100, Keskin %150; sabit (otomatik azaltma yok, Özcan 03.12).
 const KIPS = { hizli: { label: 'Hızlı', pct: KIP_PCT.hizli }, dengeli: { label: 'Dengeli', pct: KIP_PCT.dengeli }, keskin: { label: 'Keskin', pct: KIP_PCT.keskin } };

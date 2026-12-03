@@ -6,8 +6,8 @@
   <title>Lens · Canlı Render</title>
   <link rel="icon" type="image/svg+xml" href="lens.svg">
   <script>
-    // Tema: koyu (varsayılan) ya da açık; tercih tarayıcıda saklanır.
-    try { const t = localStorage.getItem('lens.tema'); if (t === 'acik' || t === 'koyu') document.documentElement.dataset.t = t; } catch (e) { /* yok say */ }
+    // Tema: koyu (varsayılan), açık, cam, pafta, kâğıt; son seçilen saklanır, açılışta gelir.
+    try { const t = localStorage.getItem('lens.tema'); if (['koyu', 'acik', 'cam', 'pafta', 'kagit'].includes(t)) document.documentElement.dataset.t = t; } catch (e) { /* yok say */ }
   </script>
   <style>
     /* Ada tasarımı: ortada yüzen hap çubuk, sağ altta yuvarlak panel. */
@@ -35,6 +35,29 @@
     [data-t=acik] { --tx: #22201D; --mut: #7A746B; --bg: rgba(251,249,246,.62); --line: rgba(34,32,29,.08); --chip: rgba(34,32,29,.05);
       --hov: rgba(34,32,29,.06); --trk: rgba(34,32,29,.12); --fld: rgba(34,32,29,.05); --segon: #22201D; --segtx: #fff;
       --sh: 0 18px 50px rgba(40,30,20,.22); --tipbg: #22201D; --tiptx: #fff; color-scheme: light; }
+    /* Üç yeni tema (Özcan 03.12, tema_secenekleri): tema tuşuna bastıkça Koyu → Açık → Cam → Pafta → Kâğıt. */
+    /* Cam: yarı saydam beyaz degrade + parlak kenar; bulanıklık öbür temalarla aynı (ek yük yok). */
+    [data-t=cam] { --tx: #fff; --mut: rgba(255,255,255,.78); --bg: linear-gradient(160deg, rgba(255,255,255,.30), rgba(255,255,255,.10) 45%, rgba(255,255,255,.16));
+      --line: rgba(255,255,255,.45); --chip: rgba(255,255,255,.14); --hov: rgba(255,255,255,.24); --trk: rgba(255,255,255,.32); --fld: rgba(255,255,255,.16);
+      --segon: rgba(255,255,255,.92); --segtx: #1C1B1E; --sh: 0 12px 40px rgba(20,30,50,.22), inset 0 1px 0 rgba(255,255,255,.75), inset 0 -1px 0 rgba(255,255,255,.18);
+      --tipbg: rgba(255,255,255,.92); --tiptx: #1C1B1E; --koyu2: rgba(255,255,255,.22); color-scheme: dark; text-shadow: 0 1px 2px rgba(0,0,0,.28); }
+    /* Pafta: lacivert teknik çizim kâğıdı. */
+    [data-t=pafta] { --tx: #E9EEF9; --mut: #8D9AB7; --bg: rgba(20,26,43,.88); --line: rgba(140,170,255,.20); --chip: rgba(140,170,255,.07);
+      --hov: rgba(140,170,255,.14); --trk: rgba(140,170,255,.22); --fld: rgba(140,170,255,.08); --segon: #E9EEF9; --segtx: #141A2B;
+      --sh: 0 18px 50px rgba(5,8,20,.5); --tipbg: #E9EEF9; --tiptx: #141A2B; --koyu2: rgba(20,26,43,.92); color-scheme: dark; }
+    /* Kâğıt: sıcak kâğıt, opak; bulanıklık hiç yok (en hafif tema). */
+    [data-t=kagit] { --tx: #2A2520; --mut: #857B6E; --bg: #F4EFE6; --line: rgba(42,37,32,.18); --chip: #EBE4D8;
+      --hov: #E3DACB; --trk: #D8CEBE; --fld: #EAE3D6; --segon: #2A2520; --segtx: #F4EFE6;
+      --sh: 0 1px 0 rgba(42,37,32,.06), 0 10px 26px rgba(60,40,20,.16); --tipbg: #2A2520; --tiptx: #F4EFE6; --koyu2: #F4EFE6; color-scheme: light; }
+    [data-t=kagit] * { backdrop-filter: none !important; }
+    :is([data-t=cam], [data-t=pafta], [data-t=kagit]) :is(#hava-pop, #gok-pop, #goruntu-pop) :is(.gauge, .pct, .pi.ust > button, .pi.alt > button) { background-color: var(--koyu2); }
+    :is([data-t=cam], [data-t=pafta], [data-t=kagit]) :is(#hava-pop, #gok-pop, #goruntu-pop) :is(.pi.ust, .pi.alt) > button { background-color: var(--koyu2) !important; }
+    :is([data-t=cam], [data-t=pafta], [data-t=kagit]) #fare-pop :is(.fi > .fb, .fl) { background: var(--koyu2); }
+    :is([data-t=cam], [data-t=pafta], [data-t=kagit]) #gok-pop .pi.ust.hdri-ac { background: var(--koyu2); }
+    :is([data-t=cam], [data-t=pafta], [data-t=kagit]) #fare-pop .fi > .fb.on { background: linear-gradient(rgba(255,106,61,.16), rgba(255,106,61,.16)), var(--koyu2); }
+    :is([data-t=cam], [data-t=pafta], [data-t=kagit]) #gok-pop .gk-ek { background: var(--koyu2); }
+    [data-t=kagit] #bar .lens:hover:not(.is-on) { color: #B8431B; }
+    [data-t=kagit] #vpad .vp-b:hover:not(.on) { background: rgba(42,37,32,.12); }
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; overflow: hidden; background: #0d0f12; color: var(--tx);
       font: 13px/1.4 "Segoe UI", Inter, system-ui, -apple-system, sans-serif; }
@@ -667,6 +690,9 @@
     <symbol id="i-gok" viewBox="0 0 24 24"><path d="M3 15c3-4 6-6 9-6s6 2 9 6" vector-effect="non-scaling-stroke"/><path d="M3 19h18" vector-effect="non-scaling-stroke"/></symbol>
     <symbol id="i-hava" viewBox="0 0 24 24"><path d="M7 16h10a4 4 0 0 0 .4-8A5.5 5.5 0 0 0 7 9.6 3.2 3.2 0 0 0 7 16z" vector-effect="non-scaling-stroke"/><path d="M8 19l-1 2M12 19l-1 2M16 19l-1 2" vector-effect="non-scaling-stroke"/></symbol>
     <symbol id="i-poz" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" vector-effect="non-scaling-stroke"/><path d="M12 3.5v17" vector-effect="non-scaling-stroke"/><path d="M12 7.5a4.5 4.5 0 0 1 0 9" fill="currentColor" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-t-cam" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4" vector-effect="non-scaling-stroke"/><path d="M8 13l5-5M8 17l9-9" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-t-pafta" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2" vector-effect="non-scaling-stroke"/><path d="M4 9.3h16M4 14.7h16M9.3 4v16M14.7 4v16" vector-effect="non-scaling-stroke" style="opacity:.55"/></symbol>
+    <symbol id="i-t-kagit" viewBox="0 0 24 24"><path d="M6 3h8.5L19 7.5V21H6z" vector-effect="non-scaling-stroke"/><path d="M14.5 3v4.5H19M9 12h7M9 15.5h7" vector-effect="non-scaling-stroke"/></symbol>
     <symbol id="i-tema" viewBox="0 0 24 24"><path d="M19.5 14.6A8 8 0 0 1 9.4 4.5a8 8 0 1 0 10.1 10.1z" vector-effect="non-scaling-stroke"/></symbol>
     <symbol id="i-hedef" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5" vector-effect="non-scaling-stroke"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4" vector-effect="non-scaling-stroke"/><circle cx="12" cy="12" r="1.2" vector-effect="non-scaling-stroke"/></symbol>
     <symbol id="i-rozet" viewBox="0 0 24 24"><path d="M12 3c3 3.5 5 6.4 5 9.5a5 5 0 0 1-10 0C7 9.4 9 6.5 12 3z" vector-effect="non-scaling-stroke"/></symbol>
