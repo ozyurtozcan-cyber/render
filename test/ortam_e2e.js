@@ -17,11 +17,10 @@ const { chromium } = require('playwright');
   await page.fill('#e-day', '12'); await page.press('#e-day', 'Enter');
   await page.selectOption('#e-month', '3');
   r.tarih = await page.evaluate(() => [window.lens.env.settings.day, window.lens.env.settings.month]);
-  // Şehir seçilince enlem/boylam gelir; özel konumda kutular görünür.
+  // Konum yalnız şehirden (şehir merkezi); elle enlem/boylam ve "Özel konum" yok (Özcan 03.12 12:56).
   await page.selectOption('#e-city', { label: 'Ankara' });
-  r.sehir = await page.evaluate(() => { const s = window.lens.env.settings; return [s.city, Math.round(s.lat), document.getElementById('e-custom').classList.contains('hidden')]; });
-  await page.selectOption('#e-city', '');
-  r.ozel = await page.evaluate(() => [window.lens.env.settings.city, !document.getElementById('e-custom').classList.contains('hidden')]);
+  r.sehir = await page.evaluate(() => { const s = window.lens.env.settings; return [s.city, Math.round(s.lat), !document.getElementById('e-lat') && !document.getElementById('e-custom')]; });
+  r.ozel = await page.evaluate(() => [[...document.querySelectorAll('#e-city option')].filter((o) => !o.hidden).every((o) => o.value), 'Özel konum']);
   // SU izle açıkken şerit soluk ve dokunulmaz; izleme kapanınca Lens'in kendi değerleri (Ankara/özel, 12 Mart) korunur.
   await page.evaluate(() => window.lens.env.set({ follow: true })); await page.waitForTimeout(100);
   const once = await page.evaluate(() => { const s = window.lens.env.settings; return [s.day, s.month, s.lat]; });
@@ -69,7 +68,7 @@ const { chromium } = require('playwright');
   });
   r.eskiKayit = await page.evaluate(async () => (await import('./environment.js')).cleanSettings({ v: 1, sky: 'fiziksel' }).sky);
   const ok = r.panelYok && r.tarihSaatte && r.tarih.join() === '12,3' && r.sehir[0] === 'Ankara' && r.sehir[1] === 40 && r.sehir[2]
-    && r.ozel[0] === 'Özel konum' && r.ozel[1] && r.suIzle && r.renk === '#123456' && r.secici.join() === '#336699,0|234x305,4,1,51/102/153/#336699,rgb(51, 102, 153)' && r.rgbYaz === '#33c899' && r.ton.join() === '8,true,true,true,true' && r.pipet.join() === 'true,true,false' && r.oklar.join() === 'true,true,true' && r.okBirak.join() === 'true,true' && r.seciciKapandi && r.gunesYazisi && r.stil === '120,130,90' && errs.length === 0;
+    && r.ozel[0] === true && r.suIzle && r.renk === '#123456' && r.secici.join() === '#336699,0|234x305,4,1,51/102/153/#336699,rgb(51, 102, 153)' && r.rgbYaz === '#33c899' && r.ton.join() === '8,true,true,true,true' && r.pipet.join() === 'true,true,false' && r.oklar.join() === 'true,true,true' && r.okBirak.join() === 'true,true' && r.seciciKapandi && r.gunesYazisi && r.stil === '120,130,90' && errs.length === 0;
   console.log(JSON.stringify({ ...r, errs, ok }));
   await browser.close();
   process.exit(ok ? 0 : 1);

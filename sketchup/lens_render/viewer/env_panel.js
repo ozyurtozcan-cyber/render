@@ -1,5 +1,5 @@
 // Lens - ortam alanları (temizlik 03.12): eski "Ortam" paneli kalktı. Burada yalnız sağ sütun
-// menülerine taşınan alanlar yönetilir: tarih (kol saati), şehir/enlem/boylam (Pusula menüsü),
+// menülerine taşınan alanlar yönetilir: tarih ve şehir (Güneş şeridi),
 // HDRI dosyası ve düz renk (Arka Plan menüsü), Pusula açma/kapama ve Bilgi kartındaki güneş yazısı.
 
 import { CITIES, daysInMonth, fmtHour } from './environment.js';
@@ -18,7 +18,9 @@ export function initEnvPanel(env, north) {
 
   // --- Tarih ve konum ---
   $('e-month').innerHTML = MONTHS.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('');
-  $('e-city').innerHTML = CITIES.map(([n]) => `<option>${n}</option>`).join('') + '<option value="">Özel konum</option>';
+  // Konum yalnız şehirden (şehir merkezi); elle enlem/boylam yok (Özcan 03.12 12:56). Son seçenek yalnız
+  // SketchUp'tan gelen konumu göstermek için (SU izle), listede görünmez.
+  $('e-city').innerHTML = CITIES.map(([n]) => `<option>${n}</option>`).join('') + '<option value="" hidden disabled></option>';
   $('e-month').addEventListener('change', (e) => {
     const month = Number(e.target.value);
     env.set({ month, day: Math.min(env.currentSolar().day, daysInMonth(month)) });
@@ -27,16 +29,12 @@ export function initEnvPanel(env, north) {
   $('e-city').addEventListener('change', (e) => {
     const c = CITIES.find(([n]) => n === e.target.value);
     if (c) env.set({ city: c[0], lat: c[1], lon: c[2], tz: c[3] });
-    else env.set({ city: 'Özel konum' });
   });
-  for (const k of ['lat', 'lon']) {
-    $(`e-${k}`).addEventListener('change', (e) => {
-      const v = Number(e.target.value);
-      if (!Number.isFinite(v)) return;
-      const patch = { [k]: v, city: 'Özel konum' };
-      if (k === 'lon') patch.tz = Math.round(v / 15);
-      env.set(patch);
-    });
+  // Eski kayıtta "Özel konum" kaldıysa en yakın şehre otur.
+  if (!env.settings.follow && !CITIES.some(([n]) => n === env.settings.city)) {
+    const { lat, lon } = env.settings;
+    const c = CITIES.reduce((a, b) => ((b[1] - lat) ** 2 + (b[2] - lon) ** 2 < (a[1] - lat) ** 2 + (a[2] - lon) ** 2 ? b : a));
+    env.set({ city: c[0], lat: c[1], lon: c[2], tz: c[3] });
   }
 
   // --- HDRI dosyası ve düz renk ---
@@ -61,10 +59,8 @@ export function initEnvPanel(env, north) {
     if (document.activeElement !== $('e-month')) $('e-month').value = String(c.month);
     if (document.activeElement !== $('e-day')) $('e-day').value = String(c.day);
     const known = CITIES.some(([n]) => n === c.city);
+    if (!known) $('e-city').lastElementChild.textContent = c.city || 'SketchUp konumu';
     $('e-city').value = known ? c.city : '';
-    $('e-custom').classList.toggle('hidden', known);
-    if (document.activeElement !== $('e-lat')) $('e-lat').value = c.lat.toFixed(2);
-    if (document.activeElement !== $('e-lon')) $('e-lon').value = c.lon.toFixed(2);
     $('e-color').value = s.color;
     if (env.hdri && s.hdriName) $('v-hdri').textContent = `${s.hdriName} (değiştir…)`;
     else if (s.hdriName) $('v-hdri').textContent = `${s.hdriName}: dosyayı yeniden seçin…`;

@@ -105,7 +105,7 @@ export function initSceneStage(root, { scenes, getThumb, requestThumbs, reserve 
   let kProbe = null;
   const rowK = () => {
     if (!kProbe) { kProbe = document.createElement('div'); kProbe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;height:var(--k3);width:0'; document.body.appendChild(kProbe); }
-    return kProbe.offsetHeight || 42;
+    return Math.round((kProbe.offsetHeight || 42) / 2); // satırlar yarı yükseklik (Özcan 03.12 13:13)
   };
   function fit() {
     // Üst çubuk sütunun üstüne binmiyorsa (geniş pencere) yukarıda az boşluk yeter.

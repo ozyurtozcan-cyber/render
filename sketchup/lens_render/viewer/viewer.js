@@ -391,6 +391,26 @@ function applyFov() {
   perspCamera.updateProjectionMatrix();
 }
 
+// Boyutlandırma günlüğü (03.12, "pencere boyutu düzelmedi"): sorun tarayıcıda çıkmıyor, Özcan'ın SketchUp'ında
+// ne olduğunu görmek için boyutlanırken kısa özet satırları lens_render/veri/boyut.log'a yazılır (en çok 64 KB).
+// Ana iş parçacığı takılırsa (100 ms'lik nabız gecikirse) o da yazılır. Yalnız boyutlanırken ve sonraki 3 sn'de çalışır.
+const boyutGunluk = {
+  n: 0, ilk: 0, son: 0, min: [1e9, 1e9], max: [0, 0], takilma: 0, nabiz: 0, zaman: 0,
+  not(tur, veri) { try { send({ t: 'boyut_log', satir: { tur, t: Math.round(performance.now()), dpr: window.devicePixelRatio, ...veri } }); } catch (e) { /* yok say */ } },
+  olay(w, h) {
+    const now = performance.now();
+    if (!this.n) { this.ilk = now; this.min = [w, h]; this.max = [w, h]; this.takilma = 0; this.not('basla', { w, h, oran: renderer.getPixelRatio() }); }
+    this.n++; this.son = now;
+    this.min = [Math.min(this.min[0], w), Math.min(this.min[1], h)]; this.max = [Math.max(this.max[0], w), Math.max(this.max[1], h)];
+    if (!this.nabiz) { let at = performance.now(); this.nabiz = setInterval(() => { const t = performance.now(); const g = t - at - 100; at = t; if (g > this.takilma) this.takilma = g; if (g > 400) this.not('takilma', { ms: Math.round(g) }); if (t - this.son > 3000) this.bitir(); }, 100); }
+  },
+  bitir() {
+    clearInterval(this.nabiz); this.nabiz = 0;
+    const gl = renderer.getContext();
+    this.not('bitti', { olay: this.n, sure: Math.round(this.son - this.ilk), min: this.min, max: this.max, enUzunTakilma: Math.round(this.takilma), tampon: [renderer.domElement.width, renderer.domElement.height], kayip: gl.isContextLost() });
+    this.n = 0;
+  },
+};
 function layoutView() {
   // Pencere kenarından çok küçültülünce ya da simge durumuna inince boy 0 olabiliyor: o an yerleşim
   // ve tampon değişmez (0'a bölünen kamera oranı görüntüyü siyah bırakıyordu, Özcan 03.12).
@@ -414,8 +434,9 @@ function layoutView() {
   resizeTimer = setTimeout(applyBufferSize, bufferSized ? 180 : 0);
   // Pencere boyutlanırken 3B çizim kısa süre bekler: ağır modelde her kare uzun sürünce tarayıcı eski
   // görüntüyü gerdirip gösteriyor, üst çubuk ve panel zıplıyormuş gibi görünüyordu (Özcan).
-  if (bufferSized) resizingUntil = performance.now() + 160;
+  if (bufferSized) resizingUntil = performance.now() + 220;
   lastResizeAt = performance.now();
+  boyutGunluk.olay(w, h);
 }
 let resizingUntil = 0;
 let lastResizeAt = 0;
@@ -426,10 +447,17 @@ let frameGapAvg = 100; // kareler arası ortalama süre (ms): kısaysa boyutlan�
 let resizeTimer = 0;
 let bufferSized = false;
 let bufferResizes = 0; // test için
+// Tampon en çok ~8,3 milyon piksel (4K): büyük pencere + yüksek ölçek + Keskin kipte dev tampon ekran kartını
+// boğup görüntüyü karartabiliyor (pencere boyutu sorunu, 03.12). Sınırı aşınca oran o pencere için düşer.
+const TAMPON_SINIR = 3840 * 2160;
+function tamponOrani() { return Math.min(pixelRatio, Math.sqrt(TAMPON_SINIR / Math.max(1, viewport.w * viewport.h))); }
 function applyBufferSize() {
   const cur = renderer.getSize(new THREE.Vector2());
-  if (bufferSized && cur.x === viewport.w && cur.y === viewport.h) return;
+  const oran = tamponOrani();
+  if (bufferSized && cur.x === viewport.w && cur.y === viewport.h && renderer.getPixelRatio() === oran) return;
+  renderer.setPixelRatio(oran);
   renderer.setSize(viewport.w, viewport.h, false);
+  boyutGunluk.not('tampon', { w: viewport.w, h: viewport.h, oran: Math.round(oran * 100) / 100 });
   bufferSized = true;
   bufferResizes++;
 }
@@ -969,6 +997,7 @@ layoutView();
   const yeniden = () => { clearTimeout(yenile); location.reload(); };
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
+    boyutGunluk.not('baglamKaybi', { w: viewport.w, h: viewport.h, tampon: [canvas.width, canvas.height] });
     try { flash('Görüntü yeniden kuruluyor…', 3000); } catch (er) { /* yok say */ }
     clearTimeout(yenile); yenile = setTimeout(yeniden, 3000);
   });
@@ -1188,7 +1217,7 @@ const RAIL = [['Güneş', 'r-gunes', 'saat'], ['Hava', 'r-hava', 'hava'], ['Arka
   /* ['Zemin', 'zemin'], null, ['Fare', 'fare', 'fare'], null, ['Çizgiler', 'cizgi'], Ayarlar çarkının şeridine taşındı (Özcan 03.12) */
   ['Ayarlar', 'ayar', 'ayarlar']]; // en altta tek çark: Çizgi, Zemin, Fare buradan açılır (Özcan 03.12)
 const railBtns = [];
-// Arayüz boyu (Özcan 03.12): Ayarlar şeridindeki düğme 60 → 50 → 40 → 60 döner; index.html :root[data-boy] yalnız
+// Arayüz boyu (Özcan 03.12): Ayarlar şeridindeki düğme 40 → 50 → 60 → 40 döner; index.html :root[data-boy] yalnız
 // k/r/i kademelerini değiştirir. Seçim genel.json'da (Lens kütüphanesi) saklanır; açılışta önce tarayıcı kopyası, sonra Ruby'deki değer.
 const BOYUTLAR = ['40', '50', '60']; // 30 kalktı (Özcan 03.12 "30 seçeneğine gerek yok")
 const arayuzBoyu = {
@@ -1245,14 +1274,21 @@ const POPS = {
     };
     // Açılır liste: düğme + altında dik kap. Aynı anda tek liste açık.
     const listeler = [];
-    const liste = (cls, ad, icerik) => {
+    const liste = (cls, ad, icerik, tikla = null) => {
       const g = document.createElement('div'); g.className = `gs ${cls}`;
       const x = document.createElement('button'); x.className = 'ld'; x.title = ad; x.setAttribute('aria-label', ad); x.innerHTML = icerik;
       const l = document.createElement('div'); l.className = 'gl'; l.setAttribute('role', 'menu');
       g.append(x, l);
-      const ac = (on) => { for (const o of listeler) if (o !== g) { o.classList.remove('acik'); o.firstChild.classList.remove('on'); } g.classList.toggle('acik', on); x.classList.toggle('on', on); };
-      x.addEventListener('click', () => ac(!g.classList.contains('acik')));
-      g.ac = ac; listeler.push(g);
+      // tikla verilen düğmede 'on' listenin değil kendi işinin durumudur (Gölge: gölge açık).
+      const ac = (on) => { for (const o of listeler) if (o !== g) { o.classList.remove('acik'); if (!o.ozel) o.firstChild.classList.remove('on'); } g.classList.toggle('acik', on); if (!tikla) x.classList.toggle('on', on);
+        // Liste yukarı açılır (Özcan 03.12 13:16 "keskinlik üste açılsın"); üstte yer yoksa aşağı, ikisine de sığmazsa
+        // yeri çok olan tarafa (Testçi 03.12: Gölge listesi pencereden taşıyordu).
+        if (on) {
+          l.classList.add('yukari'); const u = l.getBoundingClientRect();
+          if (u.top < 8) { const ust = u.bottom - 8; l.classList.remove('yukari'); const a = l.getBoundingClientRect(); if (a.bottom > innerHeight - 8 && ust > innerHeight - 8 - a.top) l.classList.add('yukari'); }
+        } };
+      x.addEventListener('click', () => (tikla ? tikla() : ac(!g.classList.contains('acik'))));
+      g.ac = ac; g.ozel = !!tikla; listeler.push(g);
       return [g, l];
     };
     const ogeEkle = (l, ad, icon, get, set, cls = '') => {
@@ -1263,17 +1299,25 @@ const POPS = {
       return y;
     };
     const ogeler = [];
-    // 1-3: gün, ay, şehir (+ özel konumda enlem/boylam)
+    // 1-3: gün, ay, şehir (konum şehir merkezinden)
     sk($('e-day'));
     sk($('e-month'));
-    sk($('e-city'), $('e-custom'));
+    sk($('e-city'));
     // 4: Gölge listesi: SU izle, Gölge, Keskin gölge, Güneş tonları, Mesafe tonu (Hava şeridinden geldi)
-    const [gG, gL] = liste('golge', 'Gölge', '<svg class="i"><use href="#i-r-golge"/></svg><i class="nokta"></i>');
+    const [gG, gL] = liste('golge', 'Gölge', '<svg class="i"><use href="#i-r-golge"/></svg><i class="nokta"></i>', () => {
+      if (!golgeIt.get()) { golgeIt.set(true); gG.ac(true); }
+      else if (gG.classList.contains('acik')) { golgeIt.set(false); gG.ac(false); }
+      else gG.ac(true);
+      groups.refresh(); isaretle();
+    });
     pop.appendChild(gG);
     ogeEkle(gL, 'SketchUp gölgesini izle', 'i-h-sugolge', () => !!env.settings.follow, (v) => env.set({ follow: v }), 'su');
     const it = (l) => item(l) || { get: () => false, set: () => {} };
     const golgeIt = it('Gölgeler');
-    ogeEkle(gL, 'Gölge', 'i-r-golge', golgeIt.get, golgeIt.set);
+    // Listede ikinci Gölge yok (Özcan 03.12 12:52): şeritteki Gölge düğmesi gölgeyi açıp kapatır.
+    // Kapalıyken basınca gölge açılır ve liste gelir; açık ve liste görünürken basınca gölge kapanır;
+    // gölge açık ama liste kapalıysa (başka liste açıldıysa) yalnız liste açılır.
+    ogeler.push([gG.firstChild, golgeIt.get]);
     const keskin = ogeEkle(gL, 'Keskin gölge', 'i-r-keskin', it('Keskin gölgeler').get, it('Keskin gölgeler').set);
     ogeEkle(gL, 'Güneş tonları', 'i-r-gton', it('Güneş tonları').get, it('Güneş tonları').set);
     ogeEkle(gL, 'Mesafe tonu', 'i-r-mesafe', it('Mesafe tonu').get, it('Mesafe tonu').set);
@@ -1284,6 +1328,8 @@ const POPS = {
     ogeEkle(kL, 'Pusula', 'i-r-pusula2', pusulaIt.get, pusulaIt.set);
     ogeEkle(kL, 'Rozet', 'i-r-kuzey', it('Kuzey rozeti').get, it('Kuzey rozeti').set);
     ogeEkle(kL, 'Eksen', 'i-r-eksen', it('Eksenler').get, it('Eksenler').set);
+    // Seçince liste kapanır, kart gibi açık kalmaz (Özcan 03.12 13:18); seçim düğmede ve ekranda görünür.
+    for (const y of kL.children) y.addEventListener('click', () => kG.ac(false));
     // 6: saat: seçili zamanın ikonu; listesi Sabah / Öğle / Akşam, seçince kapanır (varsayılan Öğle)
     const ZAMAN = [['sabah', 'Sabah'], ['ogle', 'Öğle'], ['aksam', 'Akşam']];
     const [sG, sL] = liste('saat', 'Saat', '<svg class="i"><use href="#i-h-ogle"/></svg>');
@@ -1468,11 +1514,22 @@ const POPS = {
         pop.classList.toggle('hidden', !on); b.classList.toggle('on', on);
         if (!on) { renkSecici?.kapat(); return; }
         mark(); tip.style.display = 'none';
-        // Seçenek satırı düğmeyle aynı hizada; gösterge altına uzar.
+        yer();
+      };
+      // Seçenek satırı düğmeyle aynı hizada; gösterge altına uzar. Gösterge pencereden taşarsa şerit taşan kadar
+      // yukarı kayar (Testçi 03.12: Arka Plan gök ışığı göstergesi 32-51 px taşıyordu).
+      const yer = () => {
         const q = b.getBoundingClientRect(), row = pop.querySelector('button').getBoundingClientRect(), p0 = pop.getBoundingClientRect();
         pop.style.right = sutunSolu();
-        pop.style.top = `${q.top + q.height / 2 - (row.top - p0.top) - row.height / 2}px`;
+        let top = q.top + q.height / 2 - (row.top - p0.top) - row.height / 2;
+        pop.style.top = `${top}px`;
+        const p1 = pop.getBoundingClientRect();
+        const alt = Math.max(p1.bottom, ...[...pop.querySelectorAll('.gw')].filter((x) => getComputedStyle(x).display !== 'none').map((x) => x.getBoundingClientRect().bottom));
+        const tas = alt - (innerHeight - 8);
+        if (tas > 0) { top = Math.max(8, top - tas); pop.style.top = `${top}px`; }
       };
+      window.addEventListener('resize', () => { if (!pop.classList.contains('hidden')) yer(); }); // menü düğmesinden kopmasın (Testçi 03.12)
+      pop.addEventListener('click', () => requestAnimationFrame(() => { if (!pop.classList.contains('hidden')) yer(); })); // gösterge açılınca yeniden sığdır
       popShows.push(show);
       b.addEventListener('click', () => show(pop.classList.contains('hidden')));
       b.addEventListener('mouseenter', () => { if (pop.classList.contains('hidden')) showTip(b); });
@@ -1526,9 +1583,11 @@ const POPS = {
         pop.classList.toggle('hidden', !on); b.classList.toggle('on', on);
         if (!on) return;
         tip.style.display = 'none';
-        const q = b.getBoundingClientRect(), p0 = pop.getBoundingClientRect();
-        pop.style.right = sutunSolu(); pop.style.top = `${q.top + q.height / 2 - p0.height / 2}px`;
+        yer();
       };
+      const yer = () => { const q = b.getBoundingClientRect(), p0 = pop.getBoundingClientRect();
+        pop.style.right = sutunSolu(); pop.style.top = `${q.top + q.height / 2 - p0.height / 2}px`; };
+      window.addEventListener('resize', () => { if (!pop.classList.contains('hidden')) yer(); }); // menü düğmesinden kopmasın (Testçi 03.12)
       popShows.push(show);
       b.addEventListener('click', () => show(pop.classList.contains('hidden')));
       b.addEventListener('mouseenter', () => { if (pop.classList.contains('hidden')) showTip(b); });
@@ -1542,6 +1601,17 @@ const POPS = {
       g.className = 'rb ayar'; g.setAttribute('aria-label', r[0]);
       g.innerHTML = `<svg class="i"><use href="#i-${r[1]}"/></svg>`;
       const serit = $('ayar-pop');
+      // Kenarlık (Özcan 03.12 12:58): kapların kenar çizgisi var/yok; bastıkça değişir, tercih saklanır. Varsayılan: var.
+      { const x = document.createElement('button'); x.className = 'kenar'; x.title = 'Kenarlık'; x.setAttribute('aria-label', 'Kenarlık');
+        x.innerHTML = '<svg class="i"><use href="#i-r-kenar"/></svg>';
+        const isaret = () => { const on = document.documentElement.dataset.kenar !== 'yok'; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); };
+        x.addEventListener('click', () => {
+          const yok = document.documentElement.dataset.kenar !== 'yok';
+          if (yok) document.documentElement.dataset.kenar = 'yok'; else delete document.documentElement.dataset.kenar;
+          try { localStorage.setItem('lens.kenar', yok ? 'yok' : 'var'); } catch (e) { /* yok say */ }
+          isaret();
+        });
+        isaret(); serit.appendChild(x); }
       for (const [l, ic] of [['Çizgiler', 'cizgi'], ['Zemin', 'zemin']]) {
         const it = item(l); if (!it) continue;
         const x = document.createElement('button'); x.title = l; x.setAttribute('aria-label', l);
@@ -1587,7 +1657,19 @@ const POPS = {
       for (const [v, l] of ISLEV) {
         const it = document.createElement('button'); it.dataset.v = v; it.setAttribute('role', 'menuitem');
         it.innerHTML = `<svg class="i"><use href="#i-f-${v}"/></svg>`; it.title = l; it.setAttribute('aria-label', l);
-        it.addEventListener('click', () => { if (!secili) return; nav.setMouse({ ...nav.mouse, [secili]: nav.mouse[secili] === v ? 'yok' : v }); listeyiKapat(); renderMouse(); });
+        // Bir işlev tek tuşta (Özcan 03.12 13:02): başka tuşa verilince eski tuş boşalır.
+        it.addEventListener('click', () => {
+          if (!secili) return;
+          const m = { ...nav.mouse };
+          if (m[secili] === v) m[secili] = 'yok';
+          else {
+            const eski = Object.keys(m).filter((k) => k !== secili && m[k] === v);
+            for (const k of eski) m[k] = 'yok';
+            m[secili] = v;
+            if (eski.length) flash(`${l} → ${TUS.find((x) => x[0] === secili)[1]}. ${eski.map((k) => TUS.find((x) => x[0] === k)[1]).join(', ')} boşaldı.`);
+          }
+          nav.setMouse(m); listeyiKapat(); renderMouse();
+        });
         list.appendChild(it);
       }
       pop.appendChild(list);
@@ -1598,7 +1680,8 @@ const POPS = {
           const bt = c.querySelector('button'); bt.title = `${l}: ${ADI[v]}`; bt.dataset.v = v;
           const fb = c.querySelector('.fb'); fb.title = ADI[v]; fb.classList.toggle('bos', v === 'yok'); fb.classList.toggle('on', v !== 'yok'); fb.querySelector('use').setAttribute('href', v === 'yok' ? '' : `#i-f-${v}`);
         }
-        for (const it of list.children) it.classList.toggle('on', !!secili && m[secili] === it.dataset.v);
+        // Liste yalnız öbür işlevleri gösterir, düğmenin kendi sütununda yukarı açılır (Özcan 03.12 13:03).
+        for (const it of list.children) { const ayni = !!secili && m[secili] === it.dataset.v; it.classList.toggle('on', ayni); it.hidden = ayni; }
       };
       fareRender();
       // Fare menüsü şeridin üstünde, bir arayla, sağ kenarları hizalı; şerit açık kalır (Özcan 03.12).
@@ -1845,7 +1928,12 @@ function ekranOlc(now) {
   ekran.say = 0; ekran.at = now;
   if (document.hidden || r > 500 || r < 45) return; // 45'in altı ekran hızı değil, ağır çizim
   const yakin = [60, 75, 90, 100, 120, 144, 165, 180, 200, 240, 360].find((h) => r <= h * 1.04) || Math.round(r);
-  if (r > ekran.hz * 0.96 && yakin > ekran.hz) ekran.hz = yakin;
+  if (r > ekran.hz * 0.96 && yakin > ekran.hz) { ekran.hz = yakin; ekran.dus = 0; return; }
+  // Ekran hızı düşebilir (pencere başka ekrana geçti, güç tasarrufu; Testçi 03.12): ölçülen hız 5 sn üst üste aynı
+  // standart değere ±%3 yakın ve ondan düşükse yeni hız odur. Ağır çizimde hız rastgele dalgalandığı için tutmaz.
+  const std = [60, 75, 90, 100, 120, 144, 165, 180, 200, 240].find((h) => Math.abs(r - h) <= h * 0.03);
+  if (std && std < ekran.hz) { ekran.dus = ekran.dusHz === std ? (ekran.dus || 0) + 1 : 1; ekran.dusHz = std; if (ekran.dus >= 5) { ekran.hz = std; ekran.dus = 0; } }
+  else ekran.dus = 0;
 }
 // Eşikte gidip gelmesin: 2 sn üst üste %85 üstü parlatır, 2 sn üst üste %80 altı söndürür.
 function parlaGuncelle(fps) {
@@ -1928,7 +2016,8 @@ function frame(now) {
   // (0.4.23, tarayıcı eski görüntüyü gerdiriyordu). Kareler sıksa (hızlı çizim, ~200 fps) görüntü
   // donmasın diye çizime devam edilir: kamera oranı yeni, tampon eski boyutta, CSS gerdirir;
   // oranlar doğru kalır, keskinlik boyutlandırma bitince gelir (Özcan: boyutlarken takılma).
-  if (now < resizingUntil && frameGapAvg > 12) { fpsAt = now; frames = 0; lastFrame = now; hitch.prev = 0; return; }
+  // Boyutlanırken hiç çizilmez: tampon/çizim yükü pencere sürüklemesini kilitlemesin (03.12).
+  if (now < resizingUntil) { fpsAt = now; frames = 0; lastFrame = now; hitch.prev = 0; return; }
   if (perf.on) perf.tick(now);
   if (perf.mode === 'bos') { frames++; hitch.prev = 0; return; }
   controls.update();
@@ -2017,7 +2106,7 @@ function showFps() {
 function setResolution(pct) {
   resPct = pct;
   pixelRatio = Math.min(3, BASE_PIXEL_RATIO * pct / 100);
-  renderer.setPixelRatio(pixelRatio);
+  renderer.setPixelRatio(tamponOrani());
   renderer.setSize(viewport.w, viewport.h, false);
   showFps();
 }

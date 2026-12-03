@@ -49,7 +49,7 @@ export function initViewPad(root, { setView, onAdd, onLayout, onClose, headHost,
   root.innerHTML = '<div class="vp-head"><button class="vp-add" type="button" aria-label="Lens sahnesi ekle">'
     + '<svg viewBox="0 0 24 24" class="vp-i"><path d="M12 5.5v13M5.5 12h13" stroke="currentColor" stroke-width="2" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg></button>'
     // Lens logosu "Yenile": sahneyi SketchUp'tan yeniden alır (Özcan 02.12; Bilgi kartındaki düğme kalktı).
-    + '<span class="vp-t"><button class="vp-logo-b" type="button" title="Yenile" aria-label="Yenile"><img class="vp-logo" src="lens.svg" alt=""></button></span>'
+    + '<span class="vp-t"><button class="vp-logo-b" type="button" title="Yenile" aria-label="Yenile"><svg class="vp-logo" viewBox="0 0 100 100" aria-hidden="true"></svg></button></span>'
     + '<button class="vp-x" type="button" aria-label="Kapat">'
     + '<svg viewBox="0 0 24 24" class="vp-i"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" stroke="currentColor" stroke-width="2" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg></button></div>'
     + `<div class="vp-grid">${PAD.map((p) => `<button type="button" class="vp-b" data-id="${p.id}" aria-label="${esc(p.tip)}">${p.icon}</button>`).join('')}</div>`;
@@ -68,6 +68,10 @@ export function initViewPad(root, { setView, onAdd, onLayout, onClose, headHost,
 
   head.querySelector('.vp-add').addEventListener('click', () => onAdd?.());
   head.querySelector('.vp-logo-b').addEventListener('click', () => onRefresh?.());
+  // Yenile logosu üstteki Live logosunun aynısı, durağan (Özcan 03.12 13:10 "üstteki sadece parıldasın");
+  // üstüne gelince kanatlarda ışık sırayla döner (Live hareketi B "Kanat", Özcan 13:10).
+  { const src = document.querySelector('#b-live .k.on svg'), dst = head.querySelector('.vp-logo');
+    if (src && dst) { dst.innerHTML = src.innerHTML; dst.querySelectorAll('defs').forEach((e) => e.remove()); /* degradeler üstteki logodan gelir */ } }
   // × bütün sol alt bölümü kapatır (onClose); verilmemişse yalnız bu paneli.
   head.querySelector('.vp-x').addEventListener('click', () => (onClose ? onClose() : set('kapali')));
   root.querySelector('.vp-grid').addEventListener('click', (e) => {

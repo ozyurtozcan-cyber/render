@@ -462,6 +462,17 @@ module LensRender
       log("hız testi kaydedilemedi: #{e.message}")
     end
 
+    # Pencere boyutlandırma günlüğü (03.12): görüntüleyicinin özet satırları veri/boyut.log'a eklenir, 64 KB'ı geçince baştan.
+    BOYUT_LOG = File.join(__dir__, 'veri', 'boyut.log')
+    def boyut_log(satir)
+      return unless satir.is_a?(Hash)
+      FileUtils.mkdir_p(File.dirname(BOYUT_LOG))
+      File.delete(BOYUT_LOG) if File.exist?(BOYUT_LOG) && File.size(BOYUT_LOG) > 64 * 1024
+      File.open(BOYUT_LOG, 'a') { |f| f.puts("#{Time.now.strftime('%Y-%m-%d %H:%M:%S.%L')} #{JSON.generate(satir)}") }
+    rescue StandardError => e
+      log("boyut günlüğü yazılamadı: #{e.message}")
+    end
+
     def handle_client_message(client, text)
       msg = JSON.parse(text)
       case msg['t']
@@ -480,6 +491,7 @@ module LensRender
       when 'oa_kaydet' then save_onayar(client, msg['ad'], msg['ayar'])
       when 'oa_sec' then UI.start_timer(0, false) { pick_onayar_file(client) }
       when 'boyut' then save_boyut(msg['v'])
+      when 'boyut_log' then boyut_log(msg['satir'])
       end
     rescue JSON::ParserError
       nil
