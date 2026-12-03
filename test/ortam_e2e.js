@@ -26,15 +26,14 @@ const { chromium } = require('playwright');
   await page.click('#rail .rb[aria-label="Pusula"]');
   // Düz renk: Arka Plan menüsündeki renk kutusu ortamı değiştirir.
   r.renk = await page.evaluate(() => { const c = document.getElementById('e-color'); c.value = '#123456'; c.dispatchEvent(new Event('input')); return window.lens.env.settings.color; });
-  // Renk paleti: Gökyüzü > Renk düğmesi (içi seçili renkle dolu) paleti açar; sağ kenarı renk düğmesiyle hizalı, şeritten 4 yukarıda.
+  // Renk paleti: Gökyüzü > Renk düğmesi (içi seçili renkle dolu) paleti açar; sağ kenarı şeridin sağ kenarıyla hizalı, şeritten bir ara (4) yukarıda, 50'de 234 × 305.
   // Kod yazılınca, açık/koyu ton kutusuna basınca ve pipetle (EyeDropper yoksa Lens görüntüsünden) ortam rengi değişir.
   await page.click('#rail .rb.gok');
   if (await page.evaluate(() => document.querySelector('#gok-pop .pi[data-v="renk"]').classList.contains('on'))) await page.click('#gok-pop .pi[data-v="hdri"] > button');
   await page.click('#gok-pop .pi[data-v="renk"] > button'); await page.waitForTimeout(100);
   await page.fill('#renk-pop .alan.hex input', '#336699');
   r.secici = await page.evaluate(() => { const p = document.getElementById('renk-pop').getBoundingClientRect(), e = document.querySelector('#gok-pop .pi[data-v="renk"] > button'), b0 = e.getBoundingClientRect(), s = document.getElementById('gok-pop').getBoundingClientRect();
-    const right = (b0.left + b0.right) / 2 + e.offsetWidth / 2; // üzerine gelince büyümeden bağımsız
-    return [window.lens.env.settings.color, Math.round(p.right - right), Math.round(s.top - p.bottom), document.querySelectorAll('#renk-pop .pal-k use[href="#i-palet"]').length,
+    return [window.lens.env.settings.color, Math.round(p.right - s.right) + '|' + Math.round(p.width) + 'x' + Math.round(p.height), Math.round(s.top - p.bottom), document.querySelectorAll('#renk-pop .pal-k use[href="#i-palet"]').length,
       [...document.querySelectorAll('#renk-pop .alan input')].map((i) => i.value).join('/'), getComputedStyle(e).backgroundColor]; });
   await page.fill('#renk-pop .alan.g input', '200');
   r.rgbYaz = await page.evaluate(() => window.lens.env.settings.color);
@@ -65,7 +64,7 @@ const { chromium } = require('playwright');
   });
   r.eskiKayit = await page.evaluate(async () => (await import('./environment.js')).cleanSettings({ v: 1, sky: 'fiziksel' }).sky);
   const ok = r.panelYok && r.tarihSaatte && r.tarih.join() === '12,3' && r.sehir[0] === 'Ankara' && r.sehir[1] === 40 && r.sehir[2]
-    && r.ozel[0] === 'Özel konum' && r.ozel[1] && r.renk === '#123456' && r.secici.join() === '#336699,0,4,1,51/102/153/#336699,rgb(51, 102, 153)' && r.rgbYaz === '#33c899' && r.ton.join() === '7,true,true,true,true' && r.pipet.join() === 'true,true,false' && r.oklar.join() === 'true,true,true' && r.okBirak.join() === 'true,true' && r.seciciKapandi && r.gunesYazisi && r.stil === '120,130,90' && errs.length === 0;
+    && r.ozel[0] === 'Özel konum' && r.ozel[1] && r.renk === '#123456' && r.secici.join() === '#336699,0|234x305,4,1,51/102/153/#336699,rgb(51, 102, 153)' && r.rgbYaz === '#33c899' && r.ton.join() === '8,true,true,true,true' && r.pipet.join() === 'true,true,false' && r.oklar.join() === 'true,true,true' && r.okBirak.join() === 'true,true' && r.seciciKapandi && r.gunesYazisi && r.stil === '120,130,90' && errs.length === 0;
   console.log(JSON.stringify({ ...r, errs, ok }));
   await browser.close();
   process.exit(ok ? 0 : 1);

@@ -29,9 +29,20 @@ const { chromium } = require('playwright');
   const r3 = await count();
   await page.waitForTimeout(500);
   const r4 = await count();
+  // 3) Kenarından neredeyse sıfıra küçültme (Özcan 03.12 siyah ekran): kamera oranı bozulmaz, geri büyüyünce düzelir.
+  await page.setViewportSize({ width: 1280, height: 1 }); await page.waitForTimeout(300);
+  const kucuk = await page.evaluate(() => Number.isFinite(window.lens.camera.aspect) && window.lens.camera.aspect < 10);
+  await page.setViewportSize({ width: 1280, height: 720 }); await page.waitForTimeout(500);
+  const geri = await page.evaluate(() => Math.abs(window.lens.camera.aspect - 1280 / 720) < 0.01);
+  // 4) Ekran kartı bağlamı kaybolunca pencere kendini yeniler ve model yeniden gelir.
+  const nav = page.waitForNavigation({ timeout: 8000 }).then(() => true, () => false);
+  await page.evaluate(() => window.lens.renderer.getContext().getExtension('WEBGL_lose_context').loseContext());
+  const yenilendi = await nav;
+  const modelGeldi = yenilendi && await page.waitForFunction(() => window.lens && window.lens.defs.size >= 5, null, { timeout: 20000 }).then(() => true, () => false);
   const out = {
     renderPenceresi: { olayda: r1 - r0, bitince: r2 - r1, boyut: size },
     sketchupPenceresi: { olayda: r3 - r2, bitince: r4 - r3 },
+    kucultme: { kucuk, geri }, baglamKaybi: { yenilendi, modelGeldi },
     errs,
   };
   console.log(JSON.stringify(out));
@@ -40,7 +51,7 @@ const { chromium } = require('playwright');
   // ortamında olaylar arasında 180 ms'den uzun boşluk olabildiği için birkaç kez sayılabilir.
   const b = size.buf; const c = size.css;
   const tamponDogru = Math.abs(b[0] - Math.floor(c[0] * size.oran)) <= 1 && Math.abs(b[1] - Math.floor(c[1] * size.oran)) <= 1;
-  const ok = out.renderPenceresi.olayda + out.renderPenceresi.bitince <= 3 && out.sketchupPenceresi.olayda === 0 && out.sketchupPenceresi.bitince <= 1 && tamponDogru && errs.length === 0;
+  const ok = out.renderPenceresi.olayda + out.renderPenceresi.bitince <= 3 && out.sketchupPenceresi.olayda === 0 && out.sketchupPenceresi.bitince <= 1 && tamponDogru && kucuk && geri && yenilendi && modelGeldi && errs.length === 0;
   console.log(JSON.stringify({ tamponDogru }));
   process.exit(ok ? 0 : 1);
 })();

@@ -41,29 +41,26 @@ const { chromium } = require('playwright');
       sagda: Math.round(rail.right) === 1264, hapOrtada: Math.abs((k.left + k.right) / 2 - 640) <= 1 && Math.round(rail.bottom) === 704, adlar: bs.every((b) => b.getAttribute('aria-label')) };
   });
   r.ikinciBasinKapanir = (await visible()).length === 0;
-  // Görüntü: Hızlı/Dengeli/Keskin + Renkler; çözünürlük alt ortada kendi düğmesinde (Özcan 02.12).
+  // Görüntü: Hızlı/Dengeli/Keskin + Renkler; çözünürlük yalnız kipten gelir (Hızlı %75), ayrı çözünürlük ayarı yok (Özcan 03.12).
   await page.click('#rail .rb.goruntu');
   r.goruntu = await page.evaluate(() => [...document.querySelectorAll('#goruntu-pop button')].map((b) => b.getAttribute('aria-label')).join() === 'Hızlı,Dengeli,Keskin,Renkler: SketchUp gibi,Renkler: Sinematik,Varsayılan,Yükle,Kaydet');
   await page.click('#goruntu-pop .pi[data-v="hizli"] > button');
-  r.goruntu = r.goruntu && await page.evaluate(() => /%75/.test(document.getElementById('s-res').textContent));
+  r.goruntu = r.goruntu && await page.evaluate(() => Math.abs(window.lens.pixelRatio - Math.min(window.devicePixelRatio || 1, 2) * 0.75) < 1e-6);
   await page.click('#goruntu-pop .pi[data-v="dengeli"] > button');
   await page.click('#rail .rb.goruntu');
-  // FPS ve çözünürlük ayrı (Özcan 02.12): çözünürlük → gösterge; FPS → test kartı (otomatik azalt + Hız testi).
-  await page.click('#s-res');
-  r.goruntu = r.goruntu && await page.evaluate(() => !document.getElementById('coz-pop').classList.contains('hidden') && document.getElementById('test-card').classList.contains('hidden'));
-  await page.click('#s-res');
+  r.goruntu = r.goruntu && await page.evaluate(() => Math.abs(window.lens.pixelRatio - Math.min(window.devicePixelRatio || 1, 2)) < 1e-6 && !document.getElementById('s-res') && !document.getElementById('coz-pop'));
   await page.click('#s-fps');
   r.fpsTiklamaKartAcmaz = await page.evaluate(() => document.getElementById('test-card').classList.contains('hidden'));
   await page.click('#b-test');
-  r.fpsKarti = await page.evaluate(() => { const t = document.getElementById('test-card'); return !t.classList.contains('hidden') && !!t.querySelector('#c-res-auto') && !!t.querySelector('#perf-run') && document.getElementById('coz-pop').classList.contains('hidden'); });
+  r.fpsKarti = await page.evaluate(() => { const t = document.getElementById('test-card'); return !t.classList.contains('hidden') && !t.querySelector('#c-res-auto') && !!t.querySelector('#perf-run'); });
   await page.click('#b-test');
   // Fare (tasarım A, yalnız ikon): dört fare, altında işlev ikonu; tıklayınca işlev listesi, sağ tık varsayılan.
-  // Ayarlar çarkı (Özcan 03.12): solunda 8 px arayla şerit, sağdan sola Fare, Zemin, Çizgi; Fare menüsü şeridin üstünde.
+  // Ayarlar çarkı (Özcan 03.12): solunda bir arayla şerit, sağdan sola Fare, Zemin, Çizgi; Fare menüsü şeridin üstünde.
   await page.click('#rail .rb.ayar');
   r.ayarSerit = await page.evaluate(() => {
     const g = document.querySelector('#rail .rb.ayar'), s = document.getElementById('ayar-pop'), q = s.getBoundingClientRect(), k = document.getElementById('rail').getBoundingClientRect();
     return !s.classList.contains('hidden') && g.classList.contains('on') && g === [...document.querySelectorAll('#rail .rb')].pop()
-      && [...s.children].map((b) => b.getAttribute('aria-label')).join() === 'Çizgiler,Zemin,Fare,Arayüz boyu' && Math.round(q.height) === 42 && Math.round(k.left - q.right) === 4
+      && [...s.children].map((b) => b.getAttribute('aria-label')).join() === 'Çizgiler,Zemin,Fare,Arayüz boyu' && Math.round(q.height) === 50 && Math.round(k.left - q.right) === 4
       && !document.querySelector('#rail .rb[aria-label="Zemin"], #rail .rb[aria-label="Çizgiler"], #rail .rb.fare');
   });
   // Boyut düğmesi (Özcan 03.12): 50 temel, 50 → 40 → 60 → 50; tüm kademeler birlikte değişir, şerit çarkın yanında kalır.
@@ -73,12 +70,12 @@ const { chromium } = require('playwright');
     r.boyut.push(await page.evaluate(() => { const k = document.getElementById('rail').getBoundingClientRect(), s = document.getElementById('ayar-pop').getBoundingClientRect(), g = document.querySelector('#rail .rb.ayar').getBoundingClientRect();
       return [document.querySelector('#ayar-pop .boyut').textContent, Math.round(k.width), Math.round(g.height), Math.round(s.height), Math.round(k.left - s.right), Math.round((s.top + s.bottom) / 2 - (g.top + g.bottom) / 2), document.documentElement.dataset.boy || '-'].join('/'); }));
   }
-  r.boyutOk = r.boyut.join() === '40/40/32/32/4/0/40,60/60/52/52/4/0/60,50/50/42/42/4/0/-'; // 50 temel, 30 kalktı (Özcan 03.12)
+  r.boyutOk = r.boyut.join() === '60/60/50/60/5/0/60,40/40/34/40/3/0/40,50/50/42/50/4/0/-'; // 40 → 50 → 60, 50 varsayılan (Özcan 03.12 10:26)
   await page.click('#ayar-pop .fare');
   r.ayarSerit = r.ayarSerit && await page.evaluate(() => {
     const s = document.getElementById('ayar-pop').getBoundingClientRect(), p = document.getElementById('fare-pop'), q = p.getBoundingClientRect();
     const alt = Math.max(...[...p.querySelectorAll('.fb')].map((x) => x.getBoundingClientRect().bottom));
-    return !p.classList.contains('hidden') && !document.getElementById('ayar-pop').classList.contains('hidden') && Math.round(s.top - alt) === 8 && Math.round(q.right) === Math.round(s.right)
+    return !p.classList.contains('hidden') && !document.getElementById('ayar-pop').classList.contains('hidden') && Math.round(s.top - alt) === 4 && Math.round(q.right) === Math.round(s.right)
       && document.querySelector('#ayar-pop .fare').classList.contains('on');
   });
   r.fare = await page.evaluate(() => { const p = document.getElementById('fare-pop'); return !p.classList.contains('hidden') && [...p.querySelectorAll('.fi > button:not(.fb)')].map((x) => x.dataset.v).join() === 'sahne,yok,dondur,kaydir' && [...p.querySelectorAll('.fi > .fb')].map((x) => x.title).join() === 'Sahne,Boş,Orbit,Pan' && !p.querySelector('.fi span'); });
@@ -222,7 +219,7 @@ const { chromium } = require('playwright');
   await page.click('#hava-pop .pi[data-v="yagmur"] > button');
   await page.mouse.move(5, 5); await page.waitForTimeout(400); // üstüne gelme büyütmesi ve açılış hareketi bitsin
   r.hava = await page.evaluate(() => { const p = document.getElementById('hava-pop'), q = p.getBoundingClientRect(), k = document.getElementById('rail').getBoundingClientRect(), rb = [...document.querySelectorAll('#rail .rb')];
-    return { saatAltinda: rb[1].classList.contains('hava'), bes: [...p.querySelectorAll('.pi > button')].map((b) => b.getAttribute('aria-label')).join() === 'Pozlama,Gölge,Keskin gölgeler,Mesafe tonu,Güneş,SketchUp gölgelerini izle,Güneş tonları,Bulutlu,Yağmur,Kar,Kar birikmesi,Sis,Islak,Rüzgar' && p.querySelector('.pi > button').offsetWidth === 34 && new Set([...p.querySelectorAll(':scope > .pi > button')].map((b) => b.offsetWidth).filter(Boolean)).size === 1 && [...p.querySelectorAll('.pi:is(.ust, .alt) > button')].every((b) => !b.offsetWidth || b.offsetWidth === 34), solda: q.right <= k.left,
+    return { saatAltinda: rb[1].classList.contains('hava'), bes: [...p.querySelectorAll('.pi > button')].map((b) => b.getAttribute('aria-label')).join() === 'Pozlama,Gölge,Keskin gölgeler,Mesafe tonu,Güneş,SketchUp gölgelerini izle,Güneş tonları,Bulutlu,Yağmur,Kar,Kar birikmesi,Sis,Islak,Rüzgar' && p.querySelector('.pi > button').offsetWidth === 42 && new Set([...p.querySelectorAll(':scope > .pi > button')].map((b) => b.offsetWidth).filter(Boolean)).size === 1 && [...p.querySelectorAll('.pi:is(.ust, .alt) > button')].every((b) => !b.offsetWidth || b.offsetWidth === 50), solda: q.right <= k.left,
       saatKapandi: document.getElementById('saat-pop').classList.contains('hidden'), yagmur: window.lens.env.settings.hava === 'yagmur' && p.querySelector('.pi.on[data-v]')?.dataset.v === 'yagmur',
       ortamdaYok: !document.getElementById('mod-ortam') }; }); // eski Ortam paneli kalktı (temizlik 03.12)
   { const g = await page.evaluate(() => { const q = document.querySelector('#hava-pop .pi.on .gauge').getBoundingClientRect(); return [q.left + q.width / 2, q.top + q.height * 0.2]; });

@@ -73,6 +73,9 @@ module LensRender
         resizable: true,
         width: 1100,
         height: 720,
+        # Kenarından sıfıra kadar küçültülünce görüntü siyah kalıyordu (Özcan 03.12): en küçük boy.
+        min_width: 480,
+        min_height: 320,
         style: UI::HtmlDialog::STYLE_WINDOW
       )
       @dialog.set_url(url)

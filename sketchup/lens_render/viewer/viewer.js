@@ -25,20 +25,15 @@ THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 
 const canvas = document.getElementById('view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-// Çözünürlük çarpanı: ekranın piksel oranı (en çok 2) = %100. Ayarlardan
-// %50-%200 seçilebilir (%100 üstü: büyük çizip küçültür, daha keskin). Otomatik
-// açıksa kare hızı düşünce aşağıdaki uyarlamalı çözünürlük bunu geçici azaltır.
+// Çözünürlük çarpanı: ekranın piksel oranı (en çok 2) = %100. Yalnız Görüntü kipinden gelir ve sabit kalır:
+// Hızlı %75, Dengeli %100, Keskin %150. Ayrı çözünürlük göstergesi ve FPS'ye göre otomatik azaltma
+// kararsızdı, kaldırıldı (Özcan 03.12 "stabil çalışmıyor ... kaldıralım").
 const BASE_PIXEL_RATIO = Math.min(window.devicePixelRatio || 1, 2);
-// v2 (0.4.28): otomatik azaltma varsayılan kapalı. Ağır modelde %50'ye inip
-// görüntüyü bulanıklaştırıyordu (Özcan: "paçavra gibi"). Eski kayıt okunmaz.
-const RES_KEY = 'lens.cozunurluk.v2';
-const resPref = { pct: 100, auto: false };
-try { Object.assign(resPref, JSON.parse(localStorage.getItem(RES_KEY) || '{}')); } catch (e) { /* yok say */ }
-resPref.pct = Math.min(200, Math.max(50, Math.round(Number(resPref.pct) / 10) * 10 || 100));
-resPref.auto = resPref.auto === true;
+const KIP_PCT = { hizli: 75, dengeli: 100, keskin: 150 };
+let resPct = 100;
+try { resPct = KIP_PCT[localStorage.getItem('lens.kip')] || 100; localStorage.removeItem('lens.cozunurluk.v2'); } catch (e) { /* yok say */ }
 // En çok 3 kat: dev tampon ekran kartını boğmasın.
-let MAX_PIXEL_RATIO = Math.min(3, BASE_PIXEL_RATIO * resPref.pct / 100);
-let pixelRatio = MAX_PIXEL_RATIO;
+let pixelRatio = Math.min(3, BASE_PIXEL_RATIO * resPct / 100);
 renderer.setPixelRatio(pixelRatio);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -397,8 +392,11 @@ function applyFov() {
 }
 
 function layoutView() {
+  // Pencere kenarından çok küçültülünce ya da simge durumuna inince boy 0 olabiliyor: o an yerleşim
+  // ve tampon değişmez (0'a bölünen kamera oranı görüntüyü siyah bırakıyordu, Özcan 03.12).
   const w = window.innerWidth;
   const h = window.innerHeight;
+  if (w < 2 || h < 2) return;
   viewport.w = w;
   viewport.h = h;
   // Yerleşim ve kamera oranı hemen güncellenir (ucuz). Çizim tamponunun asıl
@@ -678,9 +676,8 @@ function setTheme(t) {
 const nextTheme = () => { const i = THEMES.findIndex((x) => x[0] === document.documentElement.dataset.t); return THEMES[(i + 1) % THEMES.length][0]; };
 setTheme(document.documentElement.dataset.t === 'acik' ? 'acik' : 'koyu');
 
-// Görüntü kipleri: Hızlı %75 + otomatik azalt, Dengeli %100 + otomatik azalt, Keskin %150 (otomatik kapalı).
-// Alt ortadaki çözünürlükle ince ayar yapılınca kip seçili kalır (Özcan 02.12).
-const KIPS = { hizli: { label: 'Hızlı', pct: 75, auto: true }, dengeli: { label: 'Dengeli', pct: 100, auto: true }, keskin: { label: 'Keskin', pct: 150, auto: false } };
+// Görüntü kipleri: çözünürlük Hızlı %75, Dengeli %100, Keskin %150; sabit (otomatik azaltma yok, Özcan 03.12).
+const KIPS = { hizli: { label: 'Hızlı', pct: KIP_PCT.hizli }, dengeli: { label: 'Dengeli', pct: KIP_PCT.dengeli }, keskin: { label: 'Keskin', pct: KIP_PCT.keskin } };
 const KIP_KEY = 'lens.kip';
 var goruntuMark = () => {};
 // Görüntü ön ayarları (Özcan 02.12; davranış tasarımcının önerisi). Kaydedilen: Görüntü kipi, Renkler,
@@ -744,25 +741,23 @@ if (!(kip in KIPS)) kip = 'dengeli';
 function setKip(k) {
   kip = k;
   try { localStorage.setItem(KIP_KEY, k); } catch (e) { /* yok say */ }
-  setResolution(KIPS[k].pct, KIPS[k].auto);
-  $('c-res-auto').checked = KIPS[k].auto;
-  cozRender?.();
+  setResolution(KIPS[k].pct);
 }
 // Sağ sütundan açılan menüler sütunun 8 px soluna oturur (her arayüz boyunda).
 // Düz renk seçici: Lens temasında kendi paneli (Özcan 03.12). Renk düğmesi (alt şeritte, içi seçili renkle dolu) paleti
 // yukarı açar: palet alt şeridin iç genişliğinde, sol kenarı şeridin ilk düğmesiyle, sağ kenarı renk düğmesiyle hizalı, şeritten 4.
 // 4 sütun: ton şeridi; ton/koyuluk alanı (siyah üstte) + 3 koyu ton; 3 açık ton + seçili renk; R/G/B + pipet; HEX + palet.
 // Tutamağa tıklanınca ok tuşları onu oynatır. Değer gizli #e-color'a yazılır; sistem renk penceresi hiç açılmaz.
-const TON_KOYU = [0.72, 0.5, 0.28], TON_ACIK = [0.7, 0.45, 0.22]; // siyah / beyaz karışım oranları
+const TON_KOYU = [0.72, 0.5, 0.28], TON_ACIK = [0.78, 0.6, 0.42, 0.22]; // siyah / beyaz karışım oranları
 const renkPop = (btn, ci, serit) => {
   const el = document.createElement('div'); el.id = 'renk-pop'; el.className = 'hidden';
-  const alan = (k, ml) => `<label class="alan ${k}"><em>${k.toUpperCase()}</em><input maxlength="${ml}" spellcheck="false" autocomplete="off" aria-label="${k.toUpperCase()}"></label>`;
+  const alan = (k, ml) => `<label class="alan ${k}"><input maxlength="${ml}" spellcheck="false" autocomplete="off" aria-label="${k.toUpperCase()}"></label>`;
   const kutu = (n, cls = '') => '<button class="tk"></button>'.repeat(n).replace(/tk"/g, `tk${cls}"`);
   el.innerHTML = '<div class="hue"><i></i></div>'
     + `<div class="ust"><div class="sv"><i></i></div><div class="koyu">${kutu(3)}</div></div>`
-    + `<div class="acik">${kutu(3)}<button class="tk secili on" title="Seçili renk"></button></div>`
-    + `<div class="sat rgb">${alan('r', 3)}${alan('g', 3)}${alan('b', 3)}<button class="pipet" title="Pipet: ekrandan renk al" aria-label="Pipet"><svg class="i"><use href="#i-pipet"/></svg></button></div>`
-    + `<div class="sat hexs">${alan('hex', 7)}<button class="pal-k" title="Paleti kapat" aria-label="Paleti kapat"><svg class="i"><use href="#i-palet"/></svg></button></div>`;
+    + `<div class="acik">${kutu(4)}<button class="tk secili on" title="Seçili renk"></button></div>`
+    + `<div class="sat rgb"><span class="et">RGB</span>${alan('r', 3)}${alan('g', 3)}${alan('b', 3)}<button class="pipet" title="Pipet: ekrandan renk al" aria-label="Pipet"><svg class="i"><use href="#i-pipet"/></svg></button></div>`
+    + `<div class="sat hexs"><span class="et">HEX</span>${alan('hex', 7)}<button class="pal-k" title="Paleti kapat" aria-label="Paleti kapat"><svg class="i"><use href="#i-palet"/></svg></button></div>`;
   document.body.appendChild(el);
   const q = (x) => el.querySelector(x);
   const sv = q('.sv'), svI = sv.firstChild, hue = q('.hue'), hueI = hue.firstChild, pipet = q('.pipet'), koyular = [...el.querySelectorAll('.koyu > .tk')], aciklar = [...el.querySelectorAll('.acik > .tk:not(.secili)')], secili = q('.tk.secili');
@@ -843,9 +838,9 @@ const renkPop = (btn, ci, serit) => {
   const kapat = () => { el.classList.add('hidden'); btn.classList.remove('acik'); tuvalBitir(); etkinYap(null); };
   const ac = () => { fromHex(ci.value || '#ffffff'); ciz();
     el.classList.remove('hidden'); btn.classList.add('acik');
-    // Sağ kenar renk düğmesiyle hizalı (üzerine gelince büyüme ölçüyü bozmasın: merkez + gerçek boy), alt kenar şeritten 4.
-    const p = btn.getBoundingClientRect(), s0 = serit.getBoundingClientRect();
-    el.style.right = `${innerWidth - (p.left + p.right) / 2 - btn.offsetWidth / 2}px`; el.style.bottom = `${innerHeight - s0.top + 4}px`; };
+    // Sağ kenarı alt şeridin sağ kenarıyla hizalı, alt kenarı şeridin bir ara üstünde (Özcan 03.12 10:26).
+    const s0 = serit.getBoundingClientRect();
+    el.style.right = `${innerWidth - s0.right}px`; el.style.bottom = `${innerHeight - s0.top + ara()}px`; };
   // Renk düğmesi: ilk basış Renk'i seçer ve paleti açar, seçiliyken basış paleti açıp kapar.
   const pi = btn.closest('.pi'); let seciliydi = false;
   btn.addEventListener('pointerdown', () => { seciliydi = pi.classList.contains('on'); }, true);
@@ -865,7 +860,9 @@ const renkPop = (btn, ci, serit) => {
   const izle = () => { if (!pi.classList.contains('on')) kapat(); btn.style.setProperty('--renk', ci.value || '#ffffff'); };
   return { kapat, izle };
 };
-const sutunSolu = () => `${innerWidth - $('rail').getBoundingClientRect().left + 4}px`; // alt şerit sütundan 4 (Özcan 03.12)
+// Ara = kenarlık (40/50/60 kiplerinde 3/4/5); sütunun düğme arası okunur (Özcan 03.12 10:26).
+const ara = () => parseFloat(getComputedStyle($('rail')).rowGap) || 4;
+const sutunSolu = () => `${innerWidth - $('rail').getBoundingClientRect().left + ara()}px`; // alt şerit sütundan bir ara
 const popShows = []; // açılır menüler (kol saati, hava, konum): biri açılınca öbürleri kapanır
 // Bilgi kartı: alt ortadaki hapta, durum ışığının solundaki "i". Kart hapın soluna, alt kenarı
 // hapla aynı hizada açılır (Özcan 01.12 21:50 "butonun sol tarafına").
@@ -962,6 +959,19 @@ controls.addEventListener('start', () => { camera.up.set(0, 0, 1); if (follow) {
 
 window.addEventListener('resize', layoutView);
 layoutView();
+// Ekran kartı bağlamı kaybolursa (boyutlarken sürücü sıfırlanması) görüntü siyah kalıyor, düğmeler bir şey
+// çizemiyordu; SketchUp'ı yeniden başlatmak gerekiyordu (Özcan 03.12). Bağlam geri gelince ya da 3 sn içinde
+// gelmezse pencere kendini yeniler: model ve ayarlar SketchUp'tan yeniden gelir.
+{
+  let yenile = 0;
+  const yeniden = () => { clearTimeout(yenile); location.reload(); };
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    try { flash('Görüntü yeniden kuruluyor…', 3000); } catch (er) { /* yok say */ }
+    clearTimeout(yenile); yenile = setTimeout(yeniden, 3000);
+  });
+  canvas.addEventListener('webglcontextrestored', yeniden);
+}
 
 // Ortam paneli. Kullanıcının değiştirdiği ayar 0,8 sn sonra eklentiye gider,
 // eklenti onu .skp dosyasına yazar.
@@ -1176,7 +1186,7 @@ const RAIL = [['Zaman', 'r-saat', 'saat'], ['Hava', 'r-hava', 'hava'], ['Arka Pl
 const railBtns = [];
 // Arayüz boyu (Özcan 03.12): Ayarlar şeridindeki düğme 60 → 50 → 40 → 60 döner; index.html :root[data-boy] yalnız
 // k/r/i kademelerini değiştirir. Seçim genel.json'da (Lens kütüphanesi) saklanır; açılışta önce tarayıcı kopyası, sonra Ruby'deki değer.
-const BOYUTLAR = ['60', '50', '40']; // 30 kalktı (Özcan 03.12 "30 seçeneğine gerek yok")
+const BOYUTLAR = ['40', '50', '60']; // 30 kalktı (Özcan 03.12 "30 seçeneğine gerek yok")
 const arayuzBoyu = {
   v: '50', degisti: null,
   ayarla(v, kaydet) {
@@ -1528,7 +1538,7 @@ popShows.push((on) => { if (!on) showKonum(false); });
         for (const it of list.children) it.classList.toggle('on', !!secili && m[secili] === it.dataset.v);
       };
       fareRender();
-      // Fare menüsü şeridin üstünde, 8 px arayla, sağ kenarları hizalı; şerit açık kalır (Özcan 03.12).
+      // Fare menüsü şeridin üstünde, bir arayla, sağ kenarları hizalı; şerit açık kalır (Özcan 03.12).
       const show = (on) => {
         pop.classList.toggle('hidden', !on); b.classList.toggle('on', on);
         if (!on) { listeyiKapat(); return; }
@@ -1536,7 +1546,7 @@ popShows.push((on) => { if (!on) showKonum(false); });
         pop.style.right = `${innerWidth - s.right}px`;
         pop.style.top = '0px';
         const p = pop.getBoundingClientRect(), alt = Math.max(p.bottom, ...[...pop.querySelectorAll('.fb')].map((x) => x.getBoundingClientRect().bottom));
-        pop.style.top = `${s.top - 8 - (alt - p.bottom) - p.height / 2}px`; // pop translateY(-50%) ile ortalanır
+        pop.style.top = `${s.top - ara() - (alt - p.bottom) - p.height / 2}px`; // pop translateY(-50%) ile ortalanır
       };
       b.addEventListener('click', () => show(pop.classList.contains('hidden')));
       // Şerit açıkken çark seçili; dışarı tıklayınca ya da çarka yeniden basınca şerit ve fare menüsü birlikte kapanır.
@@ -1924,7 +1934,6 @@ function frame(now) {
   frames++;
   if (now - fpsAt > 1000) {
     const fps = (frames * 1000) / (now - fpsAt);
-    adaptResolution(fps);
     lastFps = fps;
     showFps();
     frames = 0;
@@ -1933,90 +1942,25 @@ function frame(now) {
   }
 }
 
-// Uyarlamalı çözünürlük (Ayarlar'dan açılırsa): kare hızı 24'ün altına inerse piksel
-// oranı adım adım düşer (en az %50, 1 CSS pikselinin altına değil), 50'nin üstüne çıkınca geri yükselir. Varsayılan kapalı.
-let slowSeconds = 0;
-let fastSeconds = 0;
-function adaptResolution(fps) {
-  if (document.hidden || !resPref.auto || perf.on) return;
-  slowSeconds = fps < 24 ? slowSeconds + 1 : 0;
-  fastSeconds = fps > 50 ? fastSeconds + 1 : 0;
-  let next = pixelRatio;
-  // Açıksa bile ekranın 1 CSS pikselinin altına inmez (yüksek DPI ekranda %50 çok bulanıktı).
-  const floor = Math.max(MAX_PIXEL_RATIO * 0.5, Math.min(1, MAX_PIXEL_RATIO));
-  if (slowSeconds >= 2) next = Math.max(floor, pixelRatio * 0.8);
-  else if (fastSeconds >= 3) next = Math.min(MAX_PIXEL_RATIO, pixelRatio * 1.15);
-  if (Math.abs(next - pixelRatio) < 0.01) return;
-  pixelRatio = next;
-  slowSeconds = 0;
-  fastSeconds = 0;
-  renderer.setPixelRatio(pixelRatio);
-  renderer.setSize(viewport.w, viewport.h, false);
-}
-
-// FPS ve o anki çözünürlük alt ortada yan yana, ayrı düğmeler (ör. "95 fps" | "%100").
+// FPS alt ortada.
 let lastFps = null;
 function showFps() {
-  const pct = Math.round((pixelRatio / BASE_PIXEL_RATIO) * 100);
   $('s-fps').innerHTML = `<span class="n">${lastFps == null ? '-' : Math.round(lastFps)}</span> fps`;
-  $('s-res').querySelector('.v').textContent = `%${pct}`;
-  // 50 / 100 / 150 / 200 → 1-4 çubuk (Özcan 02.12).
-  $('s-res').querySelector('.kd').dataset.k = String(pct >= 200 ? 4 : pct >= 150 ? 3 : pct >= 100 ? 2 : 1);
   // FPS dairesi: 60 fps ve üstü tam boy yeşil; düştükçe küçülür, sarıdan kırmızıya döner (Özcan 02.12).
   const f = lastFps == null ? 0 : Math.min(1, lastFps / 60);
   $('status').style.setProperty('--f', String(f));
   $('status').style.setProperty('--fc', `hsl(${Math.round(f * 135)} 72% 52%)`);
 }
 
-// Ayarlar > Görüntü kalitesi: çözünürlük kaydırıcısı ve otomatik düşürme.
-function setResolution(pct, auto) {
-  resPref.pct = pct;
-  resPref.auto = auto;
-  try { localStorage.setItem(RES_KEY, JSON.stringify(resPref)); } catch (e) { /* yok say */ }
-  MAX_PIXEL_RATIO = Math.min(3, BASE_PIXEL_RATIO * pct / 100);
-  pixelRatio = MAX_PIXEL_RATIO;
-  slowSeconds = 0;
-  fastSeconds = 0;
+// Görüntü kipi değişince çözünürlük (tampon) bir kez yeniden kurulur.
+function setResolution(pct) {
+  resPct = pct;
+  pixelRatio = Math.min(3, BASE_PIXEL_RATIO * pct / 100);
   renderer.setPixelRatio(pixelRatio);
   renderer.setSize(viewport.w, viewport.h, false);
   showFps();
 }
-{ const a = $('c-res-auto'); a.checked = resPref.auto; a.addEventListener('change', () => setResolution(resPref.pct, a.checked)); }
 showFps();
-// FPS ve çözünürlük alt ortada, ayrı (Özcan 02.12 "ayırıp tıklayınca kendi işleri ile alakalı şeyleri açsınlar"):
-// FPS'e tıklayınca test kartı (bulgular, "FPS düşünce otomatik azalt", Hız testi); çözünürlüğe tıklayınca
-// üstünde çözünürlük göstergesi (%50-200) açılır.
-var cozRender = null;
-{
-  const pop = $('coz-pop'), resEl = $('s-res');
-  const gw = document.createElement('div'); gw.className = 'gw';
-  const g = document.createElement('div'); g.className = 'fill gauge v k-res'; g.dataset.min = '0.5'; g.dataset.max = '2'; g.dataset.step = '0.5';
-  gw.append(g); pop.appendChild(gw); // alttaki % kutusu yok (Özcan 02.12 "buna gerek yok"): değer alttaki yazıda
-  const pct = { textContent: '' };
-  let tm = 0;
-  const f = makeFill(g, { label: 'Çözünürlük', vertical: true, def: () => KIPS[kip].pct / 100,
-    fmt: (n) => `%${Math.round(n * 100)}`, parse: (t) => Number(String(t).replace('%', '').replace(',', '.')) / 100,
-    get: () => resPref.pct / 100,
-    // 50 / 100 / 150 / 200'e oturur (Özcan 02.12 "50 100 150 200 ayarlı olsun").
-    set: (n) => { const v = Math.min(200, Math.max(50, Math.round(n * 2) * 50)); pct.textContent = `%${v}`; clearTimeout(tm); tm = setTimeout(() => { setResolution(v, resPref.auto); }, 120); } });
-  for (const t of [100, 150]) { const m = document.createElement('i'); m.className = 'tick'; m.style.bottom = `${((t - 50) / 150) * 100}%`; m.textContent = `%${t}`; g.appendChild(m); }
-  cozRender = () => { f.render(); pct.textContent = `%${resPref.pct}`; g.style.setProperty('--k', String((resPref.pct - 50) / 150)); $('c-res-auto').checked = !!resPref.auto; };
-  const show = (on) => {
-    if (on) { for (const fn of popShows) if (fn !== show) fn(false); showTest(false); }
-    pop.classList.toggle('hidden', !on);
-    resEl.setAttribute('aria-pressed', String(on));
-    if (!on) return;
-    cozRender();
-    const q = resEl.getBoundingClientRect(), p0 = pop.getBoundingClientRect();
-    pop.style.left = `${q.left + q.width / 2}px`; pop.style.top = `${q.top - p0.height - 10}px`;
-  };
-  popShows.push(show);
-  resEl.title = 'Çözünürlük';
-  resEl.addEventListener('click', (e) => { e.stopPropagation(); show(pop.classList.contains('hidden')); });
-  resEl.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); resEl.click(); } });
-  $('status').addEventListener('click', () => show(false));
-  canvas.addEventListener('pointerdown', () => show(false));
-}
 
 // Hız testi (Ayarlar > Görüntü kalitesi): görüntüyü değiştirmeden darboğazı ölçer.
 // Her aşama 3 sn; ilk 0,7 sn ısınma sayılmaz. Sonuç ekranda ve SketchUp'a gider
