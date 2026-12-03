@@ -1100,8 +1100,8 @@ const RAIL = [['Zaman', 'r-saat', 'saat'], ['Hava', 'r-hava', 'hava'], ['Arka Pl
   /* ['Gölgeler', 'golge'], ['Keskin gölgeler', 'keskin'], ['Güneş tonları', 'gton'], ['Mesafe tonu', 'mesafe'], null,
      hava menüsüne taşındılar: Gölge Güneş'in solunda, üstünde Keskin, altında Mesafe tonu; Güneş tonları SU'nun üstünde (Özcan 02.12) */
   /* ['Yağmur damlaları', 'yagmur'], ['Kar taneleri', 'kar'], null, kalktı: yağış yalnız hava menüsünden (Özcan 01.12 22:16) */
-  ['Zemin', 'zemin'], null, ['Fare', 'fare', 'fare'], null,
-  ['Çizgiler', 'cizgi']]; // Çizgiler en altta (Özcan 02.12 "çizgi en alta gitsin")
+  /* ['Zemin', 'zemin'], null, ['Fare', 'fare', 'fare'], null, ['Çizgiler', 'cizgi'], Ayarlar çarkının şeridine taşındı (Özcan 03.12) */
+  ['Ayarlar', 'ayar', 'ayarlar']]; // en altta tek çark: Çizgi, Zemin, Fare buradan açılır (Özcan 03.12)
 const railBtns = [];
 // Gökyüzü Hava'nın altında (Özcan 02.12): SketchUp, Fiziksel, HDRI, Renk; seçilinin altında gökyüzü ışığı.
 const SKY_PRESETS = { sketchup: { label: 'SketchUp stili', skyPower: 1 }, fiziksel: { label: 'Fiziksel gökyüzü', skyPower: 1 }, hdri: { label: 'HDRI', skyPower: 1 }, renk: { label: 'Düz renk', skyPower: 1 } };
@@ -1387,10 +1387,23 @@ popShows.push((on) => { if (!on) showKonum(false); });
       box.appendChild(b);
       continue;
     }
-    if (r[2] === 'fare') { // Fare: hava menüsü dilinde üç fare ikonu (Özcan 02.12 öneriyi onayladı); eski panel gizli durur.
+    if (r[2] === 'ayarlar') { // Ayarlar çarkı (Özcan 03.12 "Çizgi Zemin Fare burdan açılsın"): solunda şerit, sağdan sola Fare, Zemin, Çizgi.
+      const g = document.createElement('button');
+      g.className = 'rb ayar'; g.setAttribute('aria-label', r[0]);
+      g.innerHTML = `<svg class="i"><use href="#i-${r[1]}"/></svg>`;
+      const serit = $('ayar-pop');
+      for (const [l, ic] of [['Çizgiler', 'cizgi'], ['Zemin', 'zemin']]) {
+        const it = item(l); if (!it) continue;
+        const x = document.createElement('button'); x.title = l; x.setAttribute('aria-label', l);
+        x.innerHTML = `<svg class="i"><use href="#i-r-${ic}"/></svg>`;
+        x.addEventListener('click', () => { it.set(!it.get()); groups.refresh(); });
+        serit.appendChild(x); railBtns.push([x, it]);
+      }
+      // Fare: hava menüsü dilinde fare ikonları (Özcan 02.12 öneriyi onayladı); eski panel gizli durur.
       const b = document.createElement('button');
-      b.className = 'rb fare'; b.setAttribute('aria-label', r[0]);
-      b.innerHTML = `<svg class="i"><use href="#i-${r[1]}"/></svg>`;
+      b.className = 'fare'; b.title = 'Fare'; b.setAttribute('aria-label', 'Fare');
+      b.innerHTML = '<svg class="i"><use href="#i-fare"/></svg>';
+      serit.appendChild(b);
       const pop = $('fare-pop');
       // Özcan 02.12, tasarım A (yalnız ikon): dört fare (yan tuş, sol, tekerlek, sağ); atanan işlev ipucunda ve listede.
       // Fareye tıklayınca altında işlev listesi açılır; sağ tık varsayılana döner. Tekerleği çevirmek hep yakınlaştırır.
@@ -1434,20 +1447,32 @@ popShows.push((on) => { if (!on) showKonum(false); });
         for (const it of list.children) it.classList.toggle('on', !!secili && m[secili] === it.dataset.v);
       };
       fareRender();
+      // Fare menüsü şeridin üstünde, 8 px arayla, sağ kenarları hizalı; şerit açık kalır (Özcan 03.12).
       const show = (on) => {
-        if (on) { for (const f of popShows) if (f !== show) f(false); if (document.querySelector('section.mod:not(.hidden)')) openModule(''); }
         pop.classList.toggle('hidden', !on); b.classList.toggle('on', on);
         if (!on) { listeyiKapat(); return; }
-        tip.style.display = 'none';
-        const q = b.getBoundingClientRect();
-        pop.style.right = `${innerWidth - q.left + 12}px`; pop.style.top = `${q.top + q.height / 2}px`;
+        const s = serit.getBoundingClientRect();
+        pop.style.right = `${innerWidth - s.right}px`;
+        pop.style.top = '0px';
+        const p = pop.getBoundingClientRect(), alt = Math.max(p.bottom, ...[...pop.querySelectorAll('.fb')].map((x) => x.getBoundingClientRect().bottom));
+        pop.style.top = `${s.top - 8 - (alt - p.bottom) - p.height / 2}px`; // pop translateY(-50%) ile ortalanır
       };
-      popShows.push(show);
       b.addEventListener('click', () => show(pop.classList.contains('hidden')));
-      b.addEventListener('mouseenter', () => { if (pop.classList.contains('hidden')) showTip(b); });
-      b.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
-      canvas.addEventListener('pointerdown', () => show(false));
-      box.appendChild(b);
+      // Şerit açıkken çark seçili; dışarı tıklayınca ya da çarka yeniden basınca şerit ve fare menüsü birlikte kapanır.
+      const seritShow = (on) => {
+        if (on) { for (const f of popShows) if (f !== seritShow) f(false); if (document.querySelector('section.mod:not(.hidden)')) openModule(''); }
+        serit.classList.toggle('hidden', !on); g.classList.toggle('on', on);
+        if (!on) { show(false); return; }
+        tip.style.display = 'none';
+        const q = g.getBoundingClientRect();
+        serit.style.right = `${innerWidth - q.left + 12}px`; serit.style.top = `${q.top + q.height / 2 - serit.offsetHeight / 2}px`;
+      };
+      popShows.push(seritShow);
+      g.addEventListener('click', () => seritShow(serit.classList.contains('hidden')));
+      g.addEventListener('mouseenter', () => { if (serit.classList.contains('hidden')) showTip(g); });
+      g.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
+      canvas.addEventListener('pointerdown', () => seritShow(false));
+      box.appendChild(g);
       continue;
     }
     if (r[2]) { // panel açan düğme
@@ -1483,11 +1508,13 @@ popShows.push((on) => { if (!on) showKonum(false); });
       }
       railBtns.push([b, { get: () => !konumPop.classList.contains('hidden') }]);
     } else b.addEventListener('click', () => { it.set(!it.get()); groups.refresh(); });
-    b.addEventListener('mouseenter', () => { const q = b.getBoundingClientRect(); tip.textContent = r[0]; tip.style.left = `${q.left - 10}px`; tip.style.top = `${q.top + q.height / 2}px`; tip.style.display = 'block'; });
+    b.addEventListener('mouseenter', () => { if (r[0] === 'Pusula' && !konumPop.classList.contains('hidden')) return; const q = b.getBoundingClientRect(); tip.textContent = r[0]; tip.style.left = `${q.left - 10}px`; tip.style.top = `${q.top + q.height / 2}px`; tip.style.display = 'block'; });
     b.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
     box.appendChild(b);
     if (r[0] !== 'Pusula') railBtns.push([b, it]);
   }
+  // Basınca ipucu hemen kaybolur; menü açıkken o düğmede çıkmaz, fare çıkıp yeniden gelince normal (Özcan 03.12).
+  for (const x of box.querySelectorAll('.rb')) x.addEventListener('click', () => { tip.style.display = 'none'; });
 }
 // Kol saati şeridi: solda tarih (gün, ay) (Özcan 01.12 23:31). Güneşin yönü ve yüksekliği Bilgi kartında, saatin solunda.
 {

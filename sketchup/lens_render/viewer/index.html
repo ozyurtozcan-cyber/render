@@ -440,6 +440,13 @@
     #coz-pop .gauge .tick { text-align: center; padding: 1px 0 0 !important; text-indent: 0; } /* "%100" ortada (Özcan 02.12) */
     #coz-pop > button { width: 44px; height: 44px; padding: 0 !important; display: grid; place-items: center; border-radius: 10px; }
     #coz-pop > button.on { background: rgba(255,106,61,.16); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
+    /* Ayarlar şeridi (Özcan 03.12): çarkın solunda, 52 yükseklik, köşe 14, içte 44'lük düğmeler, ara 4. */
+    #ayar-pop { position: fixed; z-index: 11; display: flex; align-items: center; gap: 4px; padding: 3px; background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--sh); }
+    #ayar-pop.hidden { display: none; }
+    #ayar-pop > button { width: 44px; height: 44px; padding: 0 !important; display: grid; place-items: center; border: 0; border-radius: 10px; background: none; color: var(--tx); cursor: pointer; }
+    #ayar-pop > button svg.i { width: 30px; height: 30px; }
+    #ayar-pop > button:hover:not(.on) { background: var(--hov); }
+    #ayar-pop > button.on { background: rgba(255,106,61,.16); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
     #coz-pop .k-res { --c1: rgba(110,160,220,.9); --c2: rgba(170,200,235,.28); --ce: #9CC8F2; }
     #s-fps { cursor: default; }
     #s-res { cursor: pointer; color: var(--mut); font-size: 12px; font-variant-numeric: tabular-nums; border-radius: 10px; height: 44px; box-sizing: border-box; padding: 0 8px; } /* soldaki çizgi kalktı: köşede parantez gibi görünüyordu (Özcan 02.12) */
@@ -815,6 +822,7 @@
   <div id="saat-pop" class="seg hidden" role="group" aria-label="Zaman"></div>
   <div id="hava-pop" class="seg hidden" role="group" aria-label="Hava"></div>
   <div id="gok-pop" class="seg hidden" role="group" aria-label="Arka Plan"></div>
+  <div id="ayar-pop" class="hidden" role="group" aria-label="Ayarlar"></div>
   <div id="fare-pop" class="hidden" role="group" aria-label="Fare"></div>
   <div id="goruntu-pop" class="seg hidden" role="group" aria-label="Görüntü"></div>
   <div id="coz-pop" class="hidden" role="group" aria-label="Çözünürlük"></div>

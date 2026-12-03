@@ -37,7 +37,7 @@ const { chromium } = require('playwright');
   r.sagKenar = await page.evaluate(() => {
     const rail = document.getElementById('rail').getBoundingClientRect(), k = document.getElementById('corner').getBoundingClientRect();
     const bs = [...document.querySelectorAll('#rail .rb:not(.pm):not(.saat):not(.hava)')], pm = [...document.querySelectorAll('#rail .rb.pm')].map((b) => b.dataset.mod);
-    return { grupDugmesiYok: !document.querySelector('[data-mod="gruplar"]'), ayarDisliYok: !document.querySelector('[data-mod="ayarlar"]'), panelDugmeleri: pm.join() === '', oniki: bs.length === 6, temaSagUstte: (() => { const t = document.getElementById('b-tema').getBoundingClientRect(); return Math.round(t.right) === 1264 && Math.round(t.top) === 16 && ['Koyu', 'Açık'].includes(document.getElementById('b-tema').getAttribute('aria-label')); })(), kameraBolumuYok: !document.querySelector('#mod-ayarlar #b-fit:not([tabindex])') && getComputedStyle(document.getElementById('controls')).display === 'none', yaziYok: bs.every((b) => b.textContent.trim() === ''),
+    return { grupDugmesiYok: !document.querySelector('[data-mod="gruplar"]'), ayarDisliYok: !document.querySelector('[data-mod="ayarlar"]'), panelDugmeleri: pm.join() === '', oniki: bs.length === 4, temaSagUstte: (() => { const t = document.getElementById('b-tema').getBoundingClientRect(); return Math.round(t.right) === 1264 && Math.round(t.top) === 16 && ['Koyu', 'Açık'].includes(document.getElementById('b-tema').getAttribute('aria-label')); })(), kameraBolumuYok: !document.querySelector('#mod-ayarlar #b-fit:not([tabindex])') && getComputedStyle(document.getElementById('controls')).display === 'none', yaziYok: bs.every((b) => b.textContent.trim() === ''),
       sagda: Math.round(rail.right) === 1264, hapOrtada: Math.abs((k.left + k.right) / 2 - 640) <= 1 && Math.round(rail.bottom) === 704, adlar: bs.every((b) => b.getAttribute('aria-label')) };
   });
   r.ikinciBasinKapanir = (await visible()).length === 0;
@@ -58,7 +58,21 @@ const { chromium } = require('playwright');
   r.fpsKarti = await page.evaluate(() => { const t = document.getElementById('test-card'); return !t.classList.contains('hidden') && !!t.querySelector('#c-res-auto') && !!t.querySelector('#perf-run') && document.getElementById('coz-pop').classList.contains('hidden'); });
   await page.click('#b-test');
   // Fare (tasarım A, yalnız ikon): dört fare, altında işlev ikonu; tıklayınca işlev listesi, sağ tık varsayılan.
-  await page.click('#rail .rb.fare');
+  // Ayarlar çarkı (Özcan 03.12): solunda 8 px arayla şerit, sağdan sola Fare, Zemin, Çizgi; Fare menüsü şeridin üstünde.
+  await page.click('#rail .rb.ayar');
+  r.ayarSerit = await page.evaluate(() => {
+    const g = document.querySelector('#rail .rb.ayar'), s = document.getElementById('ayar-pop'), q = s.getBoundingClientRect(), k = document.getElementById('rail').getBoundingClientRect();
+    return !s.classList.contains('hidden') && g.classList.contains('on') && g === [...document.querySelectorAll('#rail .rb')].pop()
+      && [...s.children].map((b) => b.getAttribute('aria-label')).join() === 'Çizgiler,Zemin,Fare' && Math.round(q.height) === 52 && Math.round(k.left - q.right) === 8
+      && !document.querySelector('#rail .rb[aria-label="Zemin"], #rail .rb[aria-label="Çizgiler"], #rail .rb.fare');
+  });
+  await page.click('#ayar-pop .fare');
+  r.ayarSerit = r.ayarSerit && await page.evaluate(() => {
+    const s = document.getElementById('ayar-pop').getBoundingClientRect(), p = document.getElementById('fare-pop'), q = p.getBoundingClientRect();
+    const alt = Math.max(...[...p.querySelectorAll('.fb')].map((x) => x.getBoundingClientRect().bottom));
+    return !p.classList.contains('hidden') && !document.getElementById('ayar-pop').classList.contains('hidden') && Math.round(s.top - alt) === 8 && Math.round(q.right) === Math.round(s.right)
+      && document.querySelector('#ayar-pop .fare').classList.contains('on');
+  });
   r.fare = await page.evaluate(() => { const p = document.getElementById('fare-pop'); return !p.classList.contains('hidden') && [...p.querySelectorAll('.fi > button:not(.fb)')].map((x) => x.dataset.v).join() === 'sahne,yok,dondur,kaydir' && [...p.querySelectorAll('.fi > .fb')].map((x) => x.title).join() === 'Sahne,Boş,Orbit,Pan' && !p.querySelector('.fi span'); });
   // Liste fareye basınca üstte açılır; Boş öğesi yok, seçili işleve yeniden basınca tuş boşalır (Özcan 02.12).
   await page.evaluate(() => document.querySelector('#fare-pop .fi[data-btn="sol"] > button').click());
@@ -72,8 +86,8 @@ const { chromium } = require('playwright');
   await page.evaluate(() => document.querySelector('#fare-pop .fl button[data-v="zoom"]').click());
   await page.click('#fare-pop .fi[data-btn="sol"] > button', { button: 'right' });
   r.fare = r.fare && await page.evaluate(() => document.querySelector('#fare-pop .fi[data-btn="sol"] > button').dataset.v === 'yok');
-  await page.click('#rail .rb.fare');
-  r.fare = r.fare && await page.evaluate(() => document.getElementById('fare-pop').classList.contains('hidden'));
+  await page.click('#rail .rb.ayar');
+  r.fare = r.fare && await page.evaluate(() => document.getElementById('fare-pop').classList.contains('hidden') && document.getElementById('ayar-pop').classList.contains('hidden') && !document.querySelector('#rail .rb.ayar').classList.contains('on'));
   // Sol alt: Sahne düğmesi çubukta değil; sağda panel açılmaz. Üstten aşağı görünüm paneli,
   // etkin sahne kartı, ad listesi, Sahne düğmesi. Alttaki "Sahne ekle" yok; yerine panelde yeşil +.
   r.solAlt = await page.evaluate(() => {
@@ -164,10 +178,16 @@ const { chromium } = require('playwright');
   });
   // Sağ kenar düğmeleri: Zemin kapanır (soluk), Kuzey rozeti ve Pusula açılır (turuncu), yağmur gizlenir.
   const rb = (n) => `#rail .rb[aria-label="${n}"]`;
-  await page.click(rb('Zemin'));
-  r.zeminKapali = await page.evaluate(() => !window.lens.ground.visible && !document.getElementById('c-ground').checked && !document.querySelector('#rail .rb[aria-label="Zemin"]').classList.contains('on'));
-  await page.click(rb('Zemin'));
+  await page.click('#rail .rb.ayar');
+  await page.click('#ayar-pop button[aria-label="Zemin"]');
+  r.zeminKapali = await page.evaluate(() => !window.lens.ground.visible && !document.getElementById('c-ground').checked && !document.querySelector('#ayar-pop button[aria-label="Zemin"]').classList.contains('on'));
+  await page.click('#ayar-pop button[aria-label="Zemin"]');
+  r.zeminKapali = r.zeminKapali && await page.evaluate(() => window.lens.ground.visible && document.querySelector('#ayar-pop button[aria-label="Zemin"]').classList.contains('on'));
+  await page.click('#rail .rb.ayar');
   await page.click(rb('Pusula')); // menü açılınca büyük pusula görünür; Kuzey rozeti menüde
+  // Basınca ipucu kaybolur, menü açıkken üstüne gelince de çıkmaz (Özcan 03.12 "butona basınca kaybolmuyor").
+  await page.mouse.move(600, 400); await page.hover(rb('Pusula'));
+  r.ipucuKaybolur = await page.evaluate(() => getComputedStyle(document.getElementById('rail-tip')).display === 'none');
   { const k = '#konum-pop .kt[aria-label="Kuzey rozeti"]'; if (!(await page.evaluate((s) => document.querySelector(s).classList.contains('on'), k))) await page.click(k); }
   r.yardimcilarAcik = await page.evaluate(() => window.lens.ground.visible && window.lens.env.settings.northBadge && document.getElementById('e-compass').classList.contains('on') && window.lens.north.pinned
     && document.querySelector('#rail .rb[aria-label="Pusula"]').classList.contains('on'));
