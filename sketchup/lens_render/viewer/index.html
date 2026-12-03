@@ -88,8 +88,7 @@
       background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: var(--r2); box-shadow: var(--sh); color: var(--tx); }
     /* 99 ile 100 fps arasında gidip gelirken yazı oynamasın: sayıya 3 basamak yer. */
     #s-fps .n { display: inline-block; min-width: 3ch; text-align: right; }
-    body.perf-nocam #bar, body.perf-nocam #corner, body.perf-nocam .mod, body.perf-nocam #vpad, body.perf-nocam #b-sahne,
-    body.perf-nocam #stage .stage-list, body.perf-nocam #stage .stage-pv { backdrop-filter: none !important; }
+    body.perf-nocam #bar, body.perf-nocam #corner, body.perf-nocam #vpad, body.perf-nocam #b-sahne, body.perf-nocam #stage .stage-list, body.perf-nocam #stage .stage-pv { backdrop-filter: none !important; }
     #perf-run { width: 100%; margin: 6px 0 4px; }
     #perf-out .row { font-size: 11.5px; margin: 3px 0; white-space: nowrap; }
     #corner .tb[data-tip]:hover::after { top: auto; bottom: calc(100% + 10px); left: auto; right: 0; transform: none; }
@@ -271,28 +270,18 @@
     #rail-tip { position: fixed; z-index: 21; pointer-events: none; background: var(--tipbg); color: var(--tiptx); font-size: 12px; font-weight: 500;
       white-space: nowrap; height: 32px; line-height: 32px; box-sizing: border-box; padding: 0 12px; border-radius: 10px; box-shadow: 0 4px 14px rgba(0,0,0,.25); transform: translate(-100%, -50%); display: none; }
     body.perf-nocam #rail { backdrop-filter: none !important; }
-
-    /* Panel */
-    .mod { position: fixed; z-index: 9; right: 84px; bottom: 16px; width: 356px; max-height: calc(100% - 100px); display: flex; flex-direction: column;
-      background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--sh);
-      padding: 6px; color: var(--tx); }
-    .ph { display: flex; align-items: center; gap: 8px; padding: 10px 8px 8px 10px; flex: none; }
-    .ph .pic { width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; background: var(--grad); color: #2A1408; flex: none; }
-    .ph .pic svg.i { width: 18px; height: 18px; }
-    .ph b { font-size: 15px; font-weight: 650; flex: 1; }
-    .pb { overflow-y: auto; scrollbar-width: thin; padding: 4px 10px 10px; min-height: 0; }
-    .pf { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--mut); font-size: 11.5px; padding: 6px 12px 6px; flex: none; }
-    .pf span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .sec { background: var(--chip); border-radius: 14px; padding: 10px 12px 6px; margin-top: 8px; }
-    .sec:first-child { margin-top: 0; }
-    .sec h4 { margin: 0 0 6px; font-size: 12.5px; font-weight: 600; color: var(--tx); display: flex; align-items: center; gap: 6px; }
+    
+    
+    
+    
+    
+    
     .row { display: flex; justify-content: space-between; gap: 16px; color: var(--mut); margin: 4px 0; }
     .row b { color: var(--tx); font-weight: 500; font-variant-numeric: tabular-nums; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .note { color: var(--mut); font-size: 12px; margin: 2px 0 6px; }
 
     button { font: inherit; }
-    .btn, .mini { border: 0; background: var(--chip); color: var(--tx); border-radius: 10px; padding: 5px 10px; font-size: 12px; cursor: pointer; }
-    .btn:hover, .mini:hover { background: var(--hov); }
+    .btn { border: 0; background: var(--chip); color: var(--tx); border-radius: 10px; padding: 5px 10px; font-size: 12px; cursor: pointer; }
+    .btn:hover { background: var(--hov); }
     .btn.on { box-shadow: 0 0 0 2px var(--acc); }
     #corner .ib { display: grid; place-items: center; width: var(--k4); height: var(--k4); border-radius: var(--r4); border: 0; background: none; color: var(--mut); /* sürekli seçili görünmesin (Özcan 02.12): yalnız üstüne gelince ve kartı açıkken vurgulu */ cursor: pointer; padding: 0; flex: none; }
     #corner .ib svg.i { width: var(--i4); height: var(--i4); }
@@ -300,9 +289,7 @@
     #corner .ib[aria-pressed="true"] { background: rgba(255,106,61,.16); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
     #corner #b-test { margin-left: 0; } /* sağ uçta, i ile simetrik (Özcan 01.12, A · Hız göstergesi) */
     #info-card { position: fixed; z-index: 9; bottom: 16px; width: 250px; padding: 16px; background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: var(--r1); box-shadow: var(--sh); }
-    #info-card .ph { display: none; } /* başlık yok, üst/alt boşluk eşit (Özcan 01.12 21:51) */
-    #info-card .pic.ic { background: rgba(255,106,61,.12); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
-    #info-card #env-reset { width: 100%; margin-top: 10px; }
+    
     #info-card.hidden { display: none; }
     /* Test bulguları: hapın sağına açılır, Bilgi kartıyla simetrik (Özcan 01.12 21:51). */
     #test-card { position: fixed; z-index: 9; bottom: 16px; width: 250px; padding: 16px; background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: var(--r1); box-shadow: var(--sh); }
@@ -311,24 +298,15 @@
     :is(#test-card, #info-card) .btn { height: var(--k4); }
     #test-card #perf-out:not(:empty) { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); }
     #info-card .btn { margin-top: 10px; }
-    .x { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 10px; border: 0; background: none; color: var(--mut); cursor: pointer; padding: 0; }
-    .x:hover { background: var(--hov); color: var(--tx); }
-    .x svg.i { width: 18px; height: 18px; }
+    
 
     /* Hazır ayarlar */
     .presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; margin-bottom: 2px; }
-    .pr { border: 0; background: var(--chip); color: var(--tx); border-radius: 12px; padding: 4px 4px 6px; font-size: 11.5px; cursor: pointer;
-      display: flex; flex-direction: column; gap: 5px; align-items: stretch; text-align: center; }
-    .pr i { display: block; height: 34px; border-radius: 9px; }
-    .pr:hover { background: var(--hov); }
-    .pr.on { box-shadow: 0 0 0 2px var(--acc); }
-
-    /* Denetimler */
-    .ctl { display: grid; grid-template-columns: 90px 1fr 46px; align-items: center; gap: 8px; margin: 6px 0; color: var(--mut); }
-    .ctl b { color: var(--tx); font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; font-size: 12px; }
-    .ctl.wide { grid-template-columns: 90px 1fr; }
-    .ctl.two { grid-template-columns: 90px 1fr 1fr; }
-    .ctl.hour { grid-template-columns: 90px 1fr 42px 30px; }
+    
+    
+    
+    
+    
     input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 18px; margin: 0; background: transparent; --v: 50%; cursor: pointer; }
     input[type=range]::-webkit-slider-runnable-track { height: 3px; border-radius: 2px;
       background: linear-gradient(90deg, #FFC857, #FF5E3A) 0 0 / var(--v) 100% no-repeat, var(--trk); }
@@ -351,89 +329,52 @@
     input[type=checkbox]:disabled { opacity: .4; cursor: default; }
     label.chk, #controls label { display: flex; align-items: center; gap: 8px; color: var(--tx); font-size: 12.5px; margin: 6px 0; cursor: pointer; user-select: none; }
     .seg { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--fld); border-radius: 10px; padding: 2px; gap: 2px; margin-bottom: 6px; }
-    .seg.two { grid-template-columns: repeat(2, 1fr); }
-    .seg.four { grid-template-columns: repeat(4, 1fr); }
+    
     .seg button { border: 0; background: none; color: var(--mut); font-size: 12px; padding: 4px 0; border-radius: 8px; cursor: pointer; }
     .seg button.on { background: var(--segon); color: var(--segtx); font-weight: 600; }
     label.file { display: block; margin: 4px 0; cursor: pointer; color: var(--acc); }
     label.file input { display: none; }
-
-    /* Sahne ve gruplar */
-    .scene-list { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; max-height: min(46vh, 400px); overflow-y: auto; scrollbar-width: thin; padding: 2px; }
-    .scene-list button.scene { flex: 0 0 auto; min-height: 30px; line-height: 1.35; padding: 5px 10px; text-align: left; overflow: hidden;
-      text-overflow: ellipsis; white-space: nowrap; border: 0; border-radius: 10px; background: var(--chip); color: var(--tx); cursor: pointer; }
-    .scene-list button.scene:hover { background: var(--hov); }
-    .scene-list button.scene.on { box-shadow: 0 0 0 2px var(--acc); font-weight: 600; }
-    .views { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; background: var(--fld); border-radius: 12px; padding: 3px; margin-bottom: 6px; }
-    .views .vw { border: 0; background: none; color: var(--mut); font: inherit; font-size: 12px; padding: 6px 0; border-radius: 9px; cursor: pointer; }
-    .views .vw:hover { color: var(--tx); background: var(--hov); }
-    .views .vw.on { background: var(--segon); color: var(--segtx); font-weight: 650; }
-    .sc-add { display: grid; grid-template-columns: 1fr auto; gap: 6px; margin-bottom: 4px; }
-    .grp-head { display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; margin-bottom: 3px; }
-    .grp-head b { font-size: 12.5px; font-weight: 600; }
-    .grp-head .cnt { color: var(--mut); font-size: 12px; margin-left: auto; }
-    .grp-item { margin: 6px 0 6px 2px; }
-    #gr-list .grp { background: var(--chip); border-radius: 14px; padding: 10px 12px 6px; margin-top: 8px; }
-    #gr-list .grp:first-child { margin-top: 0; }
+    
+    
+    
+    
+    
+    
+    
+    
     #controls { display: flex; flex-direction: column; }
-    .north-row { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; margin: 4px 0 6px; }
-    .north-row label.chk { margin: 0; white-space: nowrap; }
-    .mrow { display: grid; grid-template-columns: 64px 1fr; align-items: center; gap: 8px; color: var(--mut); margin: 4px 0; }
-    .mrow .seg { margin: 0; }
-    .sec h4 .lnk { margin-left: auto; border: 0; background: none; color: var(--mut); font: inherit; font-size: 11.5px; font-weight: 500; cursor: pointer; padding: 0; }
-    .sec h4 .lnk:hover { color: var(--acc); }
-    .ph .lnk { border: 0; background: none; color: var(--mut); font: inherit; font-size: 11.5px; font-weight: 500; cursor: pointer; padding: 0 4px; }
-    .ph .lnk:hover { color: var(--acc); }
-    .sec .hint { font-size: 11px; color: var(--mut); margin: 6px 0 4px; line-height: 1.35; }
-    #controls .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0 4px; }
+    
+    
+    
+    
+    
 
-
-    /* ---- Ada v2: Ortam paneli ---- */
-    #mod-ortam { width: 360px; }
-    #mod-ortam .pb { overflow-y: auto; overflow-x: hidden; padding: 0 10px 4px; }
-    .lbl { font-size: 11px; color: var(--mut); margin: 2px 2px 4px; }
-    .pcs { display: grid; gap: 6px; }
-    .pcs.z { grid-template-columns: repeat(4, 1fr); }
-    .pcs.h { grid-template-columns: repeat(5, 1fr); }
-    .pc { border: 0; border-radius: 12px; background: var(--chip); padding: 4px 4px 5px; font: inherit; font-size: 11px; text-align: center;
-      color: var(--tx); cursor: pointer; touch-action: none; }
-    .pc i { display: block; height: 26px; border-radius: 9px; margin-bottom: 3px; pointer-events: none; }
-    .pcs.h .pc i { height: 20px; }
-    .pcs.h { margin-bottom: 2px; }
-    .pc:hover { background: var(--hov); }
-    .pc.on { box-shadow: 0 0 0 2px var(--acc); }
-    .tabs { display: flex; gap: 2px; background: var(--fld); border-radius: 12px; padding: 3px; margin: 8px 0 2px; }
-    .tabs button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 4px 0 3px; border: 0; border-radius: 9px;
-      background: none; font: inherit; font-size: 11px; color: var(--mut); cursor: pointer; }
-    .tabs button:hover { color: var(--tx); }
-    .tabs button.on { background: var(--segon); color: var(--segtx); font-weight: 650; }
-    .tabs svg.i { width: 16px; height: 16px; }
-    .panes { min-height: 300px; }
-    .card { background: var(--chip); border-radius: 14px; padding: 10px 12px; margin-top: 8px; touch-action: pan-y; }
-    .card.slim { padding: 6px; }
-    .card.slim > .chk { margin: 6px 6px 2px; }
-    #pane-hava .card.slim { padding: 4px; margin-top: 5px; }
-    #pane-hava .card.slim > .chk { margin: 5px 6px 2px; }
-    .card label.chk { margin: 0; }
-    .card .chk { white-space: nowrap; }
-    .card .chk small { color: var(--mut); font-size: 11px; margin-left: auto; white-space: nowrap; }
-    .strip { position: relative; height: 32px; border-radius: 10px; margin-top: 10px; cursor: ew-resize; touch-action: none; }
-    .strip .mk { position: absolute; top: -4px; bottom: -4px; width: 4px; margin-left: -2px; border-radius: 2px; background: #fff; box-shadow: 0 0 0 2px rgba(0,0,0,.35); pointer-events: none; }
-    .strip em { position: absolute; top: 7px; font-style: normal; font-size: 11.5px; color: #fff; font-weight: 600; text-shadow: 0 1px 2px rgba(0,0,0,.45); pointer-events: none; }
-    .strip .moon { position: absolute; left: 9px; top: 7px; color: #dfe4f5; font-size: 12px; pointer-events: none; }
-    .strip .pl { position: absolute; right: 5px; top: 5px; width: 22px; height: 22px; border: 0; border-radius: 7px; background: rgba(0,0,0,.38); color: #fff;
-      display: grid; place-items: center; font-size: 10px; cursor: pointer; padding: 0; }
-    .ticks { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--mut); margin-top: 4px; font-variant-numeric: tabular-nums; }
-    .dt { display: grid; grid-template-columns: 62px 1fr 1.6fr; gap: 6px; margin-top: 8px; }
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
     .dt2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
-    #mod-ortam .dt { display: none; } /* tarih kol saatine, şehir ve enlem/boylam Pusula'nın yanına taşındı */
+     /* tarih kol saatine, şehir ve enlem/boylam Pusula'nın yanına taşındı */
     #saat-pop .tarih { display: flex; gap: 4px; margin-right: 4px; align-items: center; }
     #saat-pop .tarih input { width: 38px; text-align: center; } #saat-pop .tarih select { width: 84px; }
     /* Gün kutusunda ok yok, tıklayınca elle yazılır; ay kutusunda ok yok, en uzun ay adı kadar dar (Özcan 02.12). */
     #saat-pop .tarih input[type=number] { -moz-appearance: textfield; appearance: textfield; }
     #saat-pop .tarih input[type=number]::-webkit-inner-spin-button, #saat-pop .tarih input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
     #saat-pop .tarih select { -webkit-appearance: none; appearance: none; background-image: none !important; width: 62px; padding-left: 4px !important; padding-right: 4px !important; text-align: center; text-align-last: center; cursor: pointer; }
-    #saat-pop .gunes-bilgi { align-self: center; margin: 0 8px 0 6px; font-size: 12px; color: var(--mut); white-space: nowrap; font-variant-numeric: tabular-nums; }
+    
     /* Konum: Pusula açılınca düğmenin soluna açılır (Özcan 01.12 23:28). */
     #konum-pop { position: fixed; z-index: 11; display: flex; align-items: center; gap: 4px; padding: var(--pk2); transform: translateY(-50%); background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: var(--r2); box-shadow: var(--sh); }
     #konum-pop.hidden { display: none; }
@@ -515,29 +456,21 @@
     :is(#konum-pop, #saat-pop) :is(select, input[type=number], input[type=text]) { height: var(--k4); box-sizing: border-box; border-radius: var(--r4); }
     #konum-pop .dt2 { display: flex !important; gap: 4px; margin: 0; }
     #konum-pop .dt2 input { width: 72px; }
-    .north { display: flex; gap: 12px; align-items: center; }
+    
     .nb { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
     .nb .t { font-size: 12px; color: var(--mut); }
     .nb .t b { color: var(--tx); }
-    .pills { display: flex; gap: 6px; }
-    .pill { display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 10px; background: var(--fld); padding: 6px 10px; font: inherit; font-size: 12px; color: var(--mut); cursor: pointer; }
-    .pill:hover { color: var(--tx); }
-    .pill.on { background: rgba(255,106,61,.16); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
-    [data-t=acik] .pill.on { color: #C2410C; }
-    .dial { position: relative; width: 84px; height: 84px; flex: none; cursor: grab; touch-action: none; }
-    .dial svg { width: 100%; height: 100%; display: block; }
-    .dial .ring { fill: rgba(0,0,0,.12); stroke: var(--line); stroke-width: 2; }
-    [data-t=acik] .dial .ring { fill: rgba(34,32,29,.03); }
-    .dial .tk { stroke: var(--mut); stroke-width: 1.6; stroke-linecap: round; }
-    .dial .nh { fill: #FF6A3D; }
-    .dial .nl { stroke: #FF6A3D; stroke-width: 2.4; stroke-linecap: round; }
-    .dial .dv { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); border: 0; background: none; color: var(--tx);
-      font: inherit; font-size: 14px; font-weight: 650; cursor: text; padding: 2px 4px; border-radius: 6px; }
-    .dial .dv:hover { background: var(--hov); }
-    .dial-edit { width: 44px !important; text-align: center; padding: 2px 4px !important; }
+    
+    
+    
+    
+    
+    
+    
+    
     .fill { position: relative; height: 32px; border-radius: 10px; background: var(--fld); overflow: hidden; display: flex; align-items: center;
       justify-content: space-between; padding: 0 11px; font-size: 12px; cursor: ew-resize; touch-action: none; user-select: none; outline: none; --v: 50%; }
-    .card:not(.slim) .fill { margin-top: 6px; }
+    
     .fill::before { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--v); background: linear-gradient(90deg, rgba(255,200,87,.28), rgba(255,94,58,.45));
       border-right: 2px solid #FF7A3D; pointer-events: none; }
     .fill:focus-visible { box-shadow: 0 0 0 2px rgba(255,106,61,.5); }
@@ -546,26 +479,15 @@
     .fill b { font-weight: 650; font-variant-numeric: tabular-nums; }
     .fill b input { pointer-events: auto; }
     .fill-edit { width: 60px !important; text-align: right; padding: 2px 6px !important; }
-    .clr { display: grid; grid-template-columns: 60px 1fr; align-items: center; gap: 8px; color: var(--mut); margin-top: 6px; }
-    #mod-ortam .seg { margin-bottom: 0; }
-    #mod-ortam #hdri-box { margin-top: 4px; }
-    #mod-ortam .pf { padding: 8px 12px 6px; }
-    #mod-ortam .pf > span:first-child { white-space: nowrap; }
-    #e-saved:not(:empty)::before { content: " · "; }
-    /* Sürükle-bırak ile sıralama */
-    .lifted { opacity: .55; transform: scale(1.02); box-shadow: 0 10px 24px rgba(0,0,0,.25); }
-    .drop-line { height: 3px; border-radius: 2px; background: var(--acc); margin: 5px 6px -2px; }
-    .drop-line.v { width: 3px; height: auto; margin: 0 -1px; align-self: stretch; }
-    .pcs .drop-line.v { display: none; }
-    .pc { position: relative; }
-    .pc.drop-l::before, .pc.drop-r::before { content: ""; position: absolute; top: 3px; bottom: 3px; width: 3px; border-radius: 2px; background: var(--acc); }
-    .pc.drop-l::before { left: -5px; }
-    .pc.drop-r::before { right: -5px; }
-    .sorting { cursor: grabbing; }
-    /* Mini ayar (sağ tık) */
-    .mini-pop { position: fixed; z-index: 12; top: 70px; width: 340px; padding: 10px; background: var(--bg); backdrop-filter: blur(22px) saturate(1.5);
-      border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--sh); color: var(--tx); }
-    .mini-pop .strip { margin-top: 10px; }
+    
+    
+    
+    
+    
+    
+    
+    
+    
     /* Sol alt (tasarım F): Sahne düğmesinin üstünde görünüm paneli, etkin sahne kartı,
        öbür sahnelerin ad listesi ve "Sahne ekle"; hepsi sahne kartlarıyla aynı açıda. */
     /* Görünüm paneli, etkin kart, ad listesi ve Sahne düğmesi tek düzlemde, sağa doğru daralan tek pano: üst kenar aşağı,
@@ -680,8 +602,7 @@
     #flash.on { opacity: 1; }
     #flash.on.act { pointer-events: auto; }
     #flash button { margin-left: 10px; border: 0; padding: 3px 10px; border-radius: 8px; background: var(--grad); color: #2A1408; font: inherit; font-weight: 650; cursor: pointer; }
-    /* Dar pencere için ayrı yerleşim yok: çubuk ve panel boyutlandırırken zıplamasın (Özcan). */
-    .mod { max-width: calc(100vw - 20px); }
+    
   </style>
   <script type="importmap">
     { "imports": { "three": "./vendor/three.module.min.js" } }
@@ -863,7 +784,6 @@
   <!-- "Sahneyi yeniden al" Bilgi kartından tamamen çıktı (Testçi 02.12); sahne panelindeki Lens logosu (Yenile) bu gizli düğmeyi çalıştırır. -->
   <button id="b-resync" hidden style="display:none" aria-hidden="true" tabindex="-1">Sahneyi yeniden al</button>
   <section id="info-card" class="hidden" role="dialog" aria-label="Bilgi">
-    <div class="ph"><span class="pic ic"><svg class="i"><use href="#i-bilgi"/></svg></span><b>Bilgi</b></div>
     <div class="row">Model <b id="s-model">-</b></div>
     <div class="row">Tanım / örnek <b id="s-objects">0 / 0</b></div>
     <div class="row">Üçgen <b id="s-tris">0</b></div>
