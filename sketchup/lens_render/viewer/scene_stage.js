@@ -99,7 +99,9 @@ export function initSceneStage(root, { scenes, getThumb, requestThumbs, reserve 
 
   // Ad listesi (Özcan, 0.4.16): tam ekranda 20 satır; pencere küçüldükçe satır sayısı orantılı azalır.
   // Liste yüksekliği tam satır sayısı (+ etkin kart), fazlası tekerlekle satır satır kayar.
-  const MAX_ROWS = 20, ROW_H = 44, ROW_MIN = 44, EDGE = 8; // satır 44 (Özcan 02.12 kademe düzeni) // EDGE: üst+alt 4px kenarlık
+  const MAX_ROWS = 20, EDGE = 8; // EDGE: üst+alt 4px kenarlık
+  // Satır yüksekliği arayüz boyunun şerit içi kademesi (--k4: 60 düzeninde 44; Özcan 03.12 boyut düğmesi).
+  const rowK = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--k4')) || 44;
   function fit() {
     // Üst çubuk sütunun üstüne binmiyorsa (geniş pencere) yukarıda az boşluk yeter.
     const bar = document.getElementById('bar')?.getBoundingClientRect();
@@ -111,7 +113,7 @@ export function initSceneStage(root, { scenes, getThumb, requestThumbs, reserve 
     // Hedef satır: pencere boyu / ekran boyu oranında (tam ekran = 20).
     const full = Math.max(400, (window.screen?.availHeight || window.innerHeight) - 60); // ekranı kaplayan pencere (başlık çubuğu payı)
     const want = Math.max(3, Math.min(MAX_ROWS, Math.round(MAX_ROWS * Math.min(1, window.innerHeight / full))));
-    const rowH = Math.max(ROW_MIN, Math.min(ROW_H, Math.floor(space / want)));
+    const rowH = rowK();
     const rows = Math.max(3, Math.min(want, Math.floor(space / rowH)));
     // Satırlar iki listeye bölünür: ikisi de sığarsa olduğu gibi; sığmazsa Lens listesine en az 3 satır (ya da yarısı).
     const nSu = list.querySelectorAll('.sn:not(.a)').length, nLz = lzList.querySelectorAll('.sn:not(.a)').length;

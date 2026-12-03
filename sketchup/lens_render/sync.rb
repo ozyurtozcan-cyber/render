@@ -406,7 +406,17 @@ module LensRender
     def send_onayar(client)
       folder = onayar_folder
       user = File.exist?(VARSAYILAN_FILE) ? (JSON.parse(File.read(VARSAYILAN_FILE, encoding: 'UTF-8')) rescue nil) : nil
-      send_to(client, t: 'oa_durum', klasor: folder, liste: onayar_names(folder), varsayilan: user)
+      send_to(client, t: 'oa_durum', klasor: folder, liste: onayar_names(folder), varsayilan: user, boyut: genel_ayar['boyut'])
+    end
+
+    # Arayüz boyu (Özcan 03.12): 60 / 50 / 40 / 30, Lens genel ayarı; açılışta oa_durum ile geri gelir.
+    def save_boyut(v)
+      v = v.to_s
+      return unless %w[60 50 40 30].include?(v)
+      FileUtils.mkdir_p(LIB_DIR)
+      File.write(GENEL_FILE, JSON.pretty_generate(genel_ayar.merge('boyut' => v)))
+    rescue StandardError => e
+      log("arayüz boyu kaydedilemedi: #{e.message}")
     end
 
     def pick_onayar_folder(client)
@@ -491,6 +501,7 @@ module LensRender
       when 'oa_kaydet' then save_onayar(client, msg['ad'], msg['ayar'])
       when 'oa_yukle' then load_onayar(client, msg['ad'])
       when 'oa_sec' then UI.start_timer(0, false) { pick_onayar_file(client) }
+      when 'boyut' then save_boyut(msg['v'])
       when 'oa_varsayilan' then save_user_default(client, msg['ayar'])
       end
     rescue JSON::ParserError

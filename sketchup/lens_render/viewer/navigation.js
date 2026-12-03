@@ -116,6 +116,16 @@ export function initNavigation({ canvas, controls, getCamera, pickables, onFit, 
     rotateAbout(pivot, rightOf(cam), target - pitch);
   }
 
+  // Yan tuş yedekleri (Özcan 03.12 "yan tuşa sahne atadım tepki yok"): bazı fare yazılımları ve pencereler geri/ileri
+  // tuşunu pointerdown olarak vermez; yalnız mouseup/auxclick ya da tarayıcı geri/ileri tuşu (BrowserBack, Alt+←/→) gelir.
+  // Hepsi aynı işi yapar; aynı basış iki kez sayılmaz.
+  let yanBasildi = false, sonYan = 0;
+  function yanTus(dir) {
+    const now = performance.now();
+    if (now - sonYan < 250) return;
+    sonYan = now;
+    if (map.yan === 'sahne') onScene?.(dir);
+  }
   function onDown(ev) {
     if (ev.button > 4 || !controls.enabled) return;
     const action = map[KEYS[ev.button]];
@@ -125,7 +135,8 @@ export function initNavigation({ canvas, controls, getCamera, pickables, onFit, 
       if (ev.button <= 2) controls.mouseButtons[BTN[ev.button]] = null;
       ev.preventDefault();
       ev.stopImmediatePropagation();
-      if (action === 'sahne') onScene?.(ev.button === 3 ? -1 : 1);
+      if (ev.button > 2) yanBasildi = true;
+      if (action === 'sahne') { if (ev.button > 2) yanTus(ev.button === 3 ? -1 : 1); else onScene?.(1); }
       else if (action !== 'yok') startDrag(ev, action);
       return;
     }
@@ -288,7 +299,19 @@ export function initNavigation({ canvas, controls, getCamera, pickables, onFit, 
   canvas.addEventListener('pointercancel', onUp);
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   // Yan tuşlar (geri/ileri) sayfayı geri/ileri götürmesin.
-  for (const t of ['mouseup', 'auxclick']) canvas.addEventListener(t, (e) => { if (e.button > 2) e.preventDefault(); });
+  canvas.addEventListener('auxclick', (e) => { if (e.button > 2) e.preventDefault(); });
+  window.addEventListener('mouseup', (e) => {
+    if (e.button <= 2) return;
+    e.preventDefault();
+    if (!yanBasildi && e.target === canvas) yanTus(e.button === 3 ? -1 : 1); // pointerdown gelmediyse
+    yanBasildi = false;
+  });
+  window.addEventListener('keydown', (e) => {
+    const geri = e.key === 'BrowserBack' || (e.altKey && e.key === 'ArrowLeft'), ileri = e.key === 'BrowserForward' || (e.altKey && e.key === 'ArrowRight');
+    if (!geri && !ileri) return;
+    e.preventDefault();
+    yanTus(geri ? -1 : 1);
+  });
   window.addEventListener('keydown', (e) => {
     const tag = (e.target && e.target.tagName) || '';
     if (/INPUT|SELECT|TEXTAREA/.test(tag)) return;

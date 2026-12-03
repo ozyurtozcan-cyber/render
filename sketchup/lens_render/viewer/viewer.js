@@ -828,8 +828,7 @@ $('b-info').addEventListener('click', () => showInfo($('info-card').classList.co
   sync();
 }
 try { const m = localStorage.getItem(MOD_KEY); if (m && m !== 'ortam') openModule(m); } catch (e) { /* yok say */ }
-// "Varsayılan" (tüm ortamı sıfırla) Ortam panelinden Bilgi kartına (Özcan 02.12).
-$('info-card').appendChild($('env-reset'));
+// Bilgi kartındaki "Varsayılan" kalktı (Özcan 03.12): sıfırlama yalnız Görüntü'deki ev düğmesinden; konum ve kuzey korunur.
 
 // SketchUp kamerasının son hâli (mm / 0,01° yuvarlanmış): yalnız gerçek değişim sayılır.
 let lastSuCam = null;
@@ -867,7 +866,7 @@ const nav = initNavigation({ canvas, controls, getCamera: () => camera, pickable
   })(),
   // Fare "Sahne": sıradaki / önceki sahne (liste sırasıyla, sonda başa döner).
   onScene: (dir) => {
-    const l = scenes.list; if (!l.length) return;
+    const l = scenes.list; if (!l.length) { flash('Bu modelde sahne yok'); return; }
     const i = l.findIndex((x) => x.name === scenes.selected);
     scenes.go(l[(i < 0 ? (dir > 0 ? 0 : l.length - 1) : (i + dir + l.length) % l.length)].name);
   } });
@@ -1103,6 +1102,21 @@ const RAIL = [['Zaman', 'r-saat', 'saat'], ['Hava', 'r-hava', 'hava'], ['Arka Pl
   /* ['Zemin', 'zemin'], null, ['Fare', 'fare', 'fare'], null, ['Çizgiler', 'cizgi'], Ayarlar çarkının şeridine taşındı (Özcan 03.12) */
   ['Ayarlar', 'ayar', 'ayarlar']]; // en altta tek çark: Çizgi, Zemin, Fare buradan açılır (Özcan 03.12)
 const railBtns = [];
+// Arayüz boyu (Özcan 03.12): Ayarlar şeridindeki düğme 60 → 50 → 40 → 30 → 60 döner; index.html :root[data-boy] yalnız
+// k/r/i kademelerini değiştirir. Seçim genel.json'da (Lens kütüphanesi) saklanır; açılışta önce tarayıcı kopyası, sonra Ruby'deki değer.
+const BOYUTLAR = ['60', '50', '40', '30'];
+const arayuzBoyu = {
+  v: '60', degisti: null,
+  ayarla(v, kaydet) {
+    v = String(v); if (!BOYUTLAR.includes(v)) return;
+    const fark = v !== this.v; this.v = v;
+    if (v === '60') delete document.documentElement.dataset.boy; else document.documentElement.dataset.boy = v;
+    try { localStorage.setItem('lens.boyut', v); } catch (e) { /* yok say */ }
+    if (kaydet) send({ t: 'boyut', v });
+    if (fark) { this.degisti?.(); window.dispatchEvent(new Event('resize')); }
+  },
+};
+try { arayuzBoyu.ayarla(localStorage.getItem('lens.boyut') || '60'); } catch (e) { /* yok say */ }
 // Gökyüzü Hava'nın altında (Özcan 02.12): SketchUp, Fiziksel, HDRI, Renk; seçilinin altında gökyüzü ışığı.
 const SKY_PRESETS = { sketchup: { label: 'SketchUp stili', skyPower: 1 }, fiziksel: { label: 'Fiziksel gökyüzü', skyPower: 1 }, hdri: { label: 'HDRI', skyPower: 1 }, renk: { label: 'Düz renk', skyPower: 1 } };
 const POPS = {
@@ -1126,7 +1140,7 @@ function showKonum(on, b) {
   if (on) for (const f of popShows) f(false);
   konumPop.classList.toggle('hidden', !on);
   konumCompass?.(on);
-  if (on && b) { const q = b.getBoundingClientRect(); konumPop.style.right = `${innerWidth - q.left + 12}px`; konumPop.style.top = `${q.top + q.height / 2}px`; }
+  if (on && b) { const q = b.getBoundingClientRect(); konumPop.style.right = `${innerWidth - $('rail').getBoundingClientRect().left + 8}px`; konumPop.style.top = `${q.top + q.height / 2}px`; }
   railRefresh();
 }
 popShows.push((on) => { if (!on) showKonum(false); });
@@ -1320,7 +1334,7 @@ popShows.push((on) => { if (!on) showKonum(false); });
         mark(); tip.style.display = 'none';
         // Seçenek satırı düğmeyle aynı hizada; gösterge altına uzar.
         const q = b.getBoundingClientRect(), row = pop.querySelector('button').getBoundingClientRect(), p0 = pop.getBoundingClientRect();
-        pop.style.right = `${innerWidth - q.left + 12}px`;
+        pop.style.right = `${innerWidth - $('rail').getBoundingClientRect().left + 8}px`;
         pop.style.top = `${q.top + q.height / 2 - (row.top - p0.top) - row.height / 2}px`;
       };
       popShows.push(show);
@@ -1377,7 +1391,7 @@ popShows.push((on) => { if (!on) showKonum(false); });
         if (!on) return;
         tip.style.display = 'none';
         const q = b.getBoundingClientRect(), p0 = pop.getBoundingClientRect();
-        pop.style.right = `${innerWidth - q.left + 12}px`; pop.style.top = `${q.top + q.height / 2 - p0.height / 2}px`;
+        pop.style.right = `${innerWidth - $('rail').getBoundingClientRect().left + 8}px`; pop.style.top = `${q.top + q.height / 2 - p0.height / 2}px`;
       };
       popShows.push(show);
       b.addEventListener('click', () => show(pop.classList.contains('hidden')));
@@ -1404,6 +1418,10 @@ popShows.push((on) => { if (!on) showKonum(false); });
       b.className = 'fare'; b.title = 'Fare'; b.setAttribute('aria-label', 'Fare');
       b.innerHTML = '<svg class="i"><use href="#i-fare"/></svg>';
       serit.appendChild(b);
+      // Boyut düğmesi Fare'nin sağında, çarka en yakın; içinde düzenin sayısı (Özcan 03.12).
+      const boyutB = document.createElement('button');
+      boyutB.className = 'boyut'; boyutB.title = 'Arayüz boyu'; boyutB.setAttribute('aria-label', 'Arayüz boyu');
+      serit.appendChild(boyutB);
       const pop = $('fare-pop');
       // Özcan 02.12, tasarım A (yalnız ikon): dört fare (yan tuş, sol, tekerlek, sağ); atanan işlev ipucunda ve listede.
       // Fareye tıklayınca altında işlev listesi açılır; sağ tık varsayılana döner. Tekerleği çevirmek hep yakınlaştırır.
@@ -1465,13 +1483,22 @@ popShows.push((on) => { if (!on) showKonum(false); });
         if (!on) { show(false); return; }
         tip.style.display = 'none';
         const q = g.getBoundingClientRect();
-        serit.style.right = `${innerWidth - q.left + 12}px`; serit.style.top = `${q.top + q.height / 2 - serit.offsetHeight / 2}px`;
+        serit.style.right = `${innerWidth - $('rail').getBoundingClientRect().left + 8}px`; serit.style.top = `${q.top + q.height / 2 - serit.offsetHeight / 2}px`;
       };
       popShows.push(seritShow);
       g.addEventListener('click', () => seritShow(serit.classList.contains('hidden')));
       g.addEventListener('mouseenter', () => { if (serit.classList.contains('hidden')) showTip(g); });
       g.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
       canvas.addEventListener('pointerdown', () => seritShow(false));
+      boyutB.textContent = arayuzBoyu.v;
+      boyutB.addEventListener('click', () => arayuzBoyu.ayarla(BOYUTLAR[(BOYUTLAR.indexOf(arayuzBoyu.v) + 1) % BOYUTLAR.length], true));
+      // Yeni ölçüde açık menülerin yeri yeniden hesaplanır.
+      arayuzBoyu.degisti = () => {
+        boyutB.textContent = arayuzBoyu.v;
+        if (serit.classList.contains('hidden')) return;
+        const fareAcik = !pop.classList.contains('hidden');
+        seritShow(true); if (fareAcik) show(true);
+      };
       box.appendChild(g);
       continue;
     }
@@ -1571,6 +1598,7 @@ function handle(msg) {
       break;
     case 'oa_durum':
       onAyar.durum(msg);
+      if (msg.boyut) arayuzBoyu.ayarla(msg.boyut);
       break;
     case 'oa_ayar':
       onAyar.uygula(msg.ayar, msg.ad);

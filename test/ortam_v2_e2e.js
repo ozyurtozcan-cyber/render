@@ -83,10 +83,8 @@ const { chromium } = require('playwright');
   r.miniKapali = await page.evaluate(() => !document.querySelector('#bar button[data-mod="ortam"]') && document.getElementById('mini').classList.contains('hidden'));
 
   // Varsayılan: ayarlar, pusula ve sıra sıfırlanır.
-  // "Varsayılan" Bilgi kartında (Özcan 02.12).
-  await page.click('#b-info');
-  await page.click('#info-card #env-reset');
-  await page.click('#b-info');
+  // Bilgi kartındaki "Varsayılan" kalktı (Özcan 03.12); gizli Ortam panelindeki düğme kodla denenir.
+  await page.evaluate(() => document.getElementById('env-reset').click());
   r.varsayilan = { ...(await order()), pusula: await page.evaluate(() => window.lens.north.pinned), zaman: (await S()).zaman, bulut: (await S()).cloud };
   // SketchUp stil renkleri: gökyüzü varsayılan "SketchUp", zemin stilin rengi, canlı değişir.
   r.stil = await page.evaluate(() => {
