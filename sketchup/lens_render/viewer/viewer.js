@@ -1307,7 +1307,7 @@ const POPS = {
     const [gG, gL] = liste('golge', 'Gölge', '<svg class="i"><use href="#i-r-golge"/></svg><i class="nokta"></i>', () => {
       const on = !golgeIt.get(); golgeIt.set(on); gG.ac(on);
       groups.refresh(); isaretle();
-    }, true);
+    }, false); // liste aşağı açılır (Özcan 03.12 15:14 "gölge aşağı açılsın"); altta yer yoksa yukarı
     pop.appendChild(gG);
     ogeEkle(gL, 'SketchUp gölgesini izle', 'i-h-sugolge', () => !!env.settings.follow, (v) => env.set({ follow: v }), 'su');
     const it = (l) => item(l) || { get: () => false, set: () => {} };
@@ -1961,8 +1961,15 @@ function ekranOlc(now) {
   else ekran.dus = 0;
 }
 // Eşikte gidip gelmesin: 2 sn üst üste %85 üstü parlatır, 2 sn üst üste %80 altı söndürür.
+// Kare hızı sınırı (03.12, Windows kaydı: Intel iGPU sürücüsü TDR). Lens NVIDIA'da çiziyor, dizüstü ekranı Intel
+// üzerinden gösteriliyor; 240 Hz'de her kare Intel'e aktarılınca sürücü kilitlenip bütün pencereler kararıyordu.
+// Hız testinde sınır yok. 0 = sınırsız.
+const KARE_SINIR = 0; // Özcan 03.12 15:14 "fps sorununa bakalım sonra": şimdilik kapalı (60 önerildi)
+let sonCizim = 0;
+const hedefHz = () => (KARE_SINIR > 0 ? Math.min(ekran.hz, KARE_SINIR) : ekran.hz);
 function parlaGuncelle(fps) {
-  if (fps >= ekran.hz * 0.85) { ekran.ust++; ekran.alt = 0; } else if (fps < ekran.hz * 0.8) { ekran.alt++; ekran.ust = 0; } else { ekran.ust = 0; ekran.alt = 0; }
+  const hz = hedefHz();
+  if (fps >= hz * 0.85) { ekran.ust++; ekran.alt = 0; } else if (fps < hz * 0.8) { ekran.alt++; ekran.ust = 0; } else { ekran.ust = 0; ekran.alt = 0; }
   if (!ekran.parla && ekran.ust >= 2) ekran.parla = true;
   else if (ekran.parla && ekran.alt >= 2) ekran.parla = false;
   $('status').classList.toggle('parla', ekran.parla);
@@ -2041,6 +2048,7 @@ function frame(now) {
   if (now < resizingUntil) { fpsAt = now; frames = 0; lastFrame = now; hitch.prev = 0; return; }
   if (perf.on) perf.tick(now);
   if (perf.mode === 'bos') { frames++; hitch.prev = 0; return; }
+  if (!perf.on && KARE_SINIR > 0) { if (now - sonCizim < 1000 / KARE_SINIR - 2) return; sonCizim = now; }
   controls.update();
   if (viewMoved() || sceneBusy()) activeAt = now;
   const idle = now - activeAt > IDLE_AFTER_MS;

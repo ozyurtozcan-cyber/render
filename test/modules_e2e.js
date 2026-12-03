@@ -249,6 +249,8 @@ const { chromium } = require('playwright');
   const g1 = await golge();
   await page.click('#saat-pop .gs.golge > .ld');
   const g2 = await golge();
+  // Liste aşağı açılır (Özcan 03.12 15:14).
+  r.kolSaati.golgeAsagi = await page.evaluate(() => { const g = document.querySelector('#saat-pop .gs.golge'), b = g.firstChild.getBoundingClientRect(), l = g.querySelector('.gl').getBoundingClientRect(); return g.classList.contains('acik') && l.top >= b.bottom - 1; });
   r.kolSaati.golgeDugmesi = g0 === 'true,true,true' && g1 === 'false,false,false' && g2 === 'true,true,true';
   if (!r.kolSaati.golgeDugmesi) console.error('golge', g0, g1, g2);
   await page.click('#rail .rb.saat');

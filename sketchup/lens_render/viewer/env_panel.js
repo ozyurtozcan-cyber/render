@@ -58,9 +58,16 @@ export function initEnvPanel(env, north) {
     const c = env.info(); // izlenen ya da elle seçilen saat/konum
     if (document.activeElement !== $('e-month')) $('e-month').value = String(c.month);
     if (document.activeElement !== $('e-day')) $('e-day').value = String(c.day);
-    const known = CITIES.some(([n]) => n === c.city);
-    if (!known) $('e-city').lastElementChild.textContent = c.city || 'SketchUp konumu';
-    $('e-city').value = known ? c.city : '';
+    // SketchUp'ın konumu listedeki bir şehre ~50 km yakınsa o şehir seçili görünür ("Istanbul" → İstanbul);
+    // varsayılan İstanbul (Özcan 03.12 15:14 "default İstanbul seçili olsun").
+    let ad = c.city;
+    if (!CITIES.some(([n]) => n === ad) && Number.isFinite(c.lat) && Number.isFinite(c.lon)) {
+      const y = CITIES.reduce((a, b) => ((b[1] - c.lat) ** 2 + (b[2] - c.lon) ** 2 < (a[1] - c.lat) ** 2 + (a[2] - c.lon) ** 2 ? b : a));
+      if ((y[1] - c.lat) ** 2 + (y[2] - c.lon) ** 2 < 0.45 ** 2) ad = y[0];
+    }
+    const known = CITIES.some(([n]) => n === ad);
+    if (!known) $('e-city').lastElementChild.textContent = ad || 'SketchUp konumu';
+    $('e-city').value = known ? ad : '';
     $('e-color').value = s.color;
     if (env.hdri && s.hdriName) $('v-hdri').textContent = `${s.hdriName} (değiştir…)`;
     else if (s.hdriName) $('v-hdri').textContent = `${s.hdriName}: dosyayı yeniden seçin…`;
