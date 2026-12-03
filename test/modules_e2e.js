@@ -111,7 +111,6 @@ const { chromium } = require('playwright');
       kirmiziCarpi: getComputedStyle(document.querySelector('#stage .vp-x')).color === 'rgb(255, 74, 61)',
       artiEnAltta: y('#stage .vp-head') > y('#vpad .vp-grid') && y('#stage .vp-head') > y('#stage .stage-list') };
   });
-  await page.evaluate(() => window.lens.openModule('sahne'));
   r.sahnePaneliYok = (await visible()).length === 0;
   // Sahne ekle: iki sahne eklenir, sayaç güncellenir, etkin sahne üstteki kartta.
   const n0 = await page.evaluate(() => window.lens.scenes.lensList.length);

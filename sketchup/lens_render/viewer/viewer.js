@@ -678,8 +678,6 @@ function setTheme(t) {
 const nextTheme = () => { const i = THEMES.findIndex((x) => x[0] === document.documentElement.dataset.t); return THEMES[(i + 1) % THEMES.length][0]; };
 setTheme(document.documentElement.dataset.t === 'acik' ? 'acik' : 'koyu');
 
-// Üst çubuk: düğmeye basılan modülün paneli sağ altta açılır; aynı anda bir panel.
-const MOD_KEY = 'lens.modul';
 // Görüntü kipleri: Hızlı %75 + otomatik azalt, Dengeli %100 + otomatik azalt, Keskin %150 (otomatik kapalı).
 // Alt ortadaki çözünürlükle ince ayar yapılınca kip seçili kalır (Özcan 02.12).
 const KIPS = { hizli: { label: 'Hızlı', pct: 75, auto: true }, dengeli: { label: 'Dengeli', pct: 100, auto: true }, keskin: { label: 'Keskin', pct: 150, auto: false } };
@@ -751,17 +749,6 @@ function setKip(k) {
   cozRender?.();
 }
 const popShows = []; // açılır menüler (kol saati, hava, konum): biri açılınca öbürleri kapanır
-function openModule(name) {
-  if (name === 'sahne' || name === 'gruplar') name = ''; // sahneler sol altta; Lens grupları yerine sağ kenar düğmeleri (0.4.59)
-  for (const sec of document.querySelectorAll('section.mod')) sec.classList.toggle('hidden', sec.id !== `mod-${name}`);
-  for (const b of document.querySelectorAll('#bar button[data-mod], #corner button[data-mod], #rail button[data-mod]')) b.classList.toggle('on', b.dataset.mod === name);
-  // Panel açılınca kol saati / hava menüsü kapanır; üst üste binmesinler (Testçi 02.12).
-  if (name) for (const f of popShows) f(false);
-}
-for (const b of document.querySelectorAll('#bar button[data-mod], #corner button[data-mod]')) {
-  b.addEventListener('click', () => openModule(b.classList.contains('on') ? '' : b.dataset.mod));
-}
-for (const x of document.querySelectorAll('section.mod [data-close]')) x.addEventListener('click', () => openModule(''));
 // Bilgi kartı: alt ortadaki hapta, durum ışığının solundaki "i". Kart hapın soluna, alt kenarı
 // hapla aynı hizada açılır (Özcan 01.12 21:50 "butonun sol tarafına").
 function placeInfo() { $('info-card').style.right = `${Math.round(innerWidth - $('corner').getBoundingClientRect().left + 8)}px`; }
@@ -804,15 +791,8 @@ window.addEventListener('resize', () => {
   if (!$('test-card').classList.contains('hidden')) placeTest();
 });
 $('b-info').addEventListener('click', () => showInfo($('info-card').classList.contains('hidden')));
-{
-  const mods = [...document.querySelectorAll('section.mod')];
-  const sync = () => document.body.classList.toggle('mod-acik', mods.some((m) => !m.classList.contains('hidden')));
-  const mo = new MutationObserver(sync);
-  for (const m of mods) mo.observe(m, { attributes: true, attributeFilter: ['class'] });
-  sync();
-}
 // Son açık panel artık hatırlanmaz (denetim 03.12): panel düğmeleri kalktı, eski kayıt gizli bir paneli açabiliyordu.
-try { localStorage.removeItem(MOD_KEY); } catch (e) { /* yok say */ }
+try { localStorage.removeItem('lens.modul'); } catch (e) { /* yok say */ }
 // Bilgi kartındaki "Varsayılan" kalktı (Özcan 03.12): sıfırlama yalnız Görüntü'deki ev düğmesinden; konum ve kuzey korunur.
 
 // SketchUp kamerasının son hâli (mm / 0,01° yuvarlanmış): yalnız gerçek değişim sayılır.
@@ -1302,7 +1282,6 @@ popShows.push((on) => { if (!on) showKonum(false); });
       const show = (on) => {
         if (on) for (const f of popShows) if (f !== show) f(false);
         // Hava menüsü/kol saati açılınca sağ alttaki panel kapanır (göstergeler Ortam başlığına binmesin).
-        if (on && document.querySelector('section.mod:not(.hidden)')) openModule('');
         pop.classList.toggle('hidden', !on); b.classList.toggle('on', on);
         if (!on) return;
         mark(); tip.style.display = 'none';
@@ -1360,7 +1339,7 @@ popShows.push((on) => { if (!on) showKonum(false); });
       };
       goruntuMark();
       const show = (on) => {
-        if (on) { for (const f of popShows) if (f !== show) f(false); if (document.querySelector('section.mod:not(.hidden)')) openModule(''); }
+        if (on) for (const f of popShows) if (f !== show) f(false);
         pop.classList.toggle('hidden', !on); b.classList.toggle('on', on);
         if (!on) return;
         tip.style.display = 'none';
@@ -1452,7 +1431,7 @@ popShows.push((on) => { if (!on) showKonum(false); });
       b.addEventListener('click', () => show(pop.classList.contains('hidden')));
       // Şerit açıkken çark seçili; dışarı tıklayınca ya da çarka yeniden basınca şerit ve fare menüsü birlikte kapanır.
       const seritShow = (on) => {
-        if (on) { for (const f of popShows) if (f !== seritShow) f(false); if (document.querySelector('section.mod:not(.hidden)')) openModule(''); }
+        if (on) for (const f of popShows) if (f !== seritShow) f(false);
         serit.classList.toggle('hidden', !on); g.classList.toggle('on', on);
         if (!on) { show(false); return; }
         tip.style.display = 'none';
@@ -1474,16 +1453,6 @@ popShows.push((on) => { if (!on) showKonum(false); });
         seritShow(true); if (fareAcik) show(true);
       };
       box.appendChild(g);
-      continue;
-    }
-    if (r[2]) { // panel açan düğme
-      const b = document.createElement('button');
-      b.className = 'rb pm'; b.dataset.mod = r[2]; b.setAttribute('aria-label', r[0]);
-      b.innerHTML = `<svg class="i"><use href="#i-${r[1]}"/></svg>`;
-      b.addEventListener('click', () => openModule(b.classList.contains('on') ? '' : r[2]));
-      b.addEventListener('mouseenter', () => showTip(b));
-      b.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
-      box.appendChild(b);
       continue;
     }
     const it = item(r[0]);
@@ -2055,4 +2024,4 @@ $('perf-run').addEventListener('click', () => perf.run());
 requestAnimationFrame(frame);
 
 // Test ve hata ayıklama için.
-window.lens = { effects, defaultMaterial, panel, nav, axes, setView, viewPad, stage, thumbs, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, openModule, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get pixelRatio() { return pixelRatio; }, setResolution, batch, get suCam() { return lastCamMsg; }, get viewport() { return { ...viewport, suAspect, suFov, suScale2d, fov: perspCamera.fov }; } };
+window.lens = { effects, defaultMaterial, panel, nav, axes, setView, viewPad, stage, thumbs, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get pixelRatio() { return pixelRatio; }, setResolution, batch, get suCam() { return lastCamMsg; }, get viewport() { return { ...viewport, suAspect, suFov, suScale2d, fov: perspCamera.fov }; } };

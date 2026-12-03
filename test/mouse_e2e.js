@@ -124,18 +124,24 @@ const { chromium } = require('playwright');
   for (const c of [0, 1, 2, 3, 0]) { await page.evaluate((c) => window.lens.setView('izo', c), c); r.izo.push((await dirNow()).map((v) => Math.sign(Math.round(v * 10)))); }
   r.izoOk = new Set(r.izo.slice(0, 4).map((d) => d.join())).size === 4 && r.izo[4].join() === r.izo[0].join();
   await page.evaluate(() => window.lens.fitView());
-  // Ayarlar > Fare: sol tuşa Döndür, sağ tuşa Yok ata; yeniden yüklenince hatırlanır.
-  await page.evaluate(() => window.lens.openModule('fare'));
-  await page.click('#mouse-sec .seg[data-btn="sol"] button[data-v="dondur"]');
-  await page.click('#mouse-sec .seg[data-btn="sag"] button[data-v="yok"]');
-  await page.evaluate(() => window.lens.openModule(''));
+  // Ayarlar çarkı > Fare: sol tuşa Orbit, sağ tuşa Boş (seçili işleve yeniden basınca) ata; yeniden yüklenince hatırlanır.
+  await page.click('#rail .rb.ayar');
+  await page.click('#ayar-pop .fare');
+  await page.click('#fare-pop .fi[data-btn="sol"] > button');
+  await page.click('#fare-pop .fl button[data-v="dondur"]');
+  await page.click('#fare-pop .fi[data-btn="sag"] > button');
+  await page.click('#fare-pop .fl button[data-v="kaydir"]');
+  await page.click('#rail .rb.ayar');
   await page.reload();
   await page.waitForFunction(() => window.lens && window.lens.defs.size >= 5, null, { timeout: 20000 });
   await page.waitForTimeout(400);
   r.atama = { hafiza: await page.evaluate(() => window.lens.nav.mouse), solDondur: await drag('left', false), sagYok: await drag('right', false) };
-  await page.evaluate(() => window.lens.openModule('fare'));
-  await page.click('#mouse-reset');
-  r.atama.sifir = await page.evaluate(() => ({ ...window.lens.nav.mouse, secili: [...document.querySelectorAll('#mouse-sec .seg button.on')].map((b) => b.dataset.v) }));
+  // Fareye sağ tık varsayılana döndürür.
+  await page.click('#rail .rb.ayar');
+  await page.click('#ayar-pop .fare');
+  await page.click('#fare-pop .fi[data-btn="sol"] > button', { button: 'right' });
+  r.atama.sifir = await page.evaluate(() => window.lens.nav.mouse);
+  await page.click('#rail .rb.ayar');
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}_fare.png` });
   const g = r.gorunumler;
   const ok = r.izoOk && r.bosOrta.korundu && r.planDondur.kilitYok && r.yaklas.takilmadi && r.yakinKaydirOk && g.ust[2] === -1 && g.on[1] === 1 && g.sag[0] === -1 && g.arka[1] === -1 && g.sol[0] === 1 &&
