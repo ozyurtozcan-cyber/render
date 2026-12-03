@@ -22,7 +22,7 @@ const D2R = Math.PI / 180;
 const TODAY = new Date();
 export const DEFAULTS = Object.freeze({
   v: 2,
-  follow: true,        // SketchUp Gölgeler panelini izle
+  follow: false,       // SketchUp Gölgeler panelini izle; varsayılan kapalı (Özcan 03.12 14:06)
   hour: 13,            // yerel saat (ondalık)
   month: TODAY.getMonth() + 1,
   day: TODAY.getDate(),
@@ -707,7 +707,7 @@ export class Environment {
     this.settings = { ...DEFAULTS };
     this.su = null;          // SketchUp'tan gelen güneş bilgisi
     this.suTimeShift = 0;    // SketchUp saatinin yorum düzeltmesi (saat)
-    this.shadowsOn = true;
+    this.shadowsOn = false; // gölge varsayılan kapalı (Özcan 03.12 14:06)
     this.center = new THREE.Vector3();
     this.radius = 10;
     this.groundZ = 0;
@@ -731,7 +731,7 @@ export class Environment {
     scene.add(this.skyMesh);
 
     // Ortam ışığı için ayrı gökyüzü: güneş diski ve sis olmadan.
-    this.envUniforms = { ...this.uniforms, uSunDisc: { value: 0 }, uMoonDisc: { value: 0 }, uStars: { value: 0 }, uFogMix: { value: 0 } };
+    this.envUniforms = { ...this.uniforms, uSunDisc: { value: 0 }, uMoonDisc: { value: 0 }, uStars: { value: 0 }, uFogMix: { value: 0 }, uCloud: { value: 0 } }; // bulut ayrı: Güneş'teki görsel bulut ışığa girmez
     this.envScene = new THREE.Scene();
     const envSky = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), skyMaterial(this.envUniforms));
     envSky.scale.setScalar(10);
@@ -792,7 +792,7 @@ export class Environment {
 
   /** Seçili havaya yeniden basınca hava kapanır: bulut, yağmur, kar, sis, birikme sıfır (Özcan 02.12 "gölge gibi"). */
   clearWeather() {
-    this.set({ hava: '', preset: '', cloud: 0, fog: 0, rain: 0, snow: 0, birikme: 0, snowCover: false });
+    this.set({ hava: '', preset: '', cloud: 0, fog: 0, rain: 0, snow: 0, birikme: 0, snowCover: false, sunPower: 1 }); // seçimsiz = etkisiz varsayılan, güneş gücü %100 (Özcan 03.12 14:28)
   }
 
   applyPreset(key) {
@@ -1144,7 +1144,9 @@ export class Environment {
     u.uCloudShade.value.copy(cloudLit).multiplyScalar(0.5).lerp(zenith, 0.25);
     u.uSunDisc.value = el > -1 ? 1 : 0;
     u.uMoonDisc.value = night;
-    u.uCloud.value = cloud;
+    // Güneş seçiliyken gökyüzünde hafif bulut: yalnız kubbede görünür; ışık, gölge ve güneş hesabı yukarıdaki `cloud` ile aynı kalır (Özcan 03.12 14:29).
+    this.envUniforms.uCloud.value = cloud; // ortam ışığı haritası görsel bulutu almaz
+    u.uCloud.value = s.hava === 'acik' ? Math.max(cloud, 0.4) : cloud;
     u.uStars.value = night * (1 - cloud);
     u.uGain.value = s.skyPower;
     u.uWind.value.set(0.6, 0.25).multiplyScalar(0.25 + s.wind);

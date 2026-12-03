@@ -37,8 +37,8 @@ const { chromium } = require('playwright');
   r.sagKenar = await page.evaluate(() => {
     const rail = document.getElementById('rail').getBoundingClientRect(), k = document.getElementById('corner').getBoundingClientRect();
     const bs = [...document.querySelectorAll('#rail .rb:not(.pm):not(.saat):not(.hava)')], pm = [...document.querySelectorAll('#rail .rb.pm')].map((b) => b.dataset.mod);
-    return { grupDugmesiYok: !document.querySelector('[data-mod="gruplar"]'), ayarDisliYok: !document.querySelector('[data-mod="ayarlar"]'), panelDugmeleri: pm.join() === '', oniki: bs.length === 3, temaSagUstte: (() => { const t = document.getElementById('b-tema').getBoundingClientRect(); return Math.round(t.right) === 1264 && Math.round(t.top) === 16 && ['Koyu', 'Açık', 'Cam', 'Pafta', 'Kâğıt'].includes(document.getElementById('b-tema').getAttribute('aria-label')); })(), kameraBolumuYok: getComputedStyle(document.getElementById('controls')).display === 'none', yaziYok: bs.every((b) => b.textContent.trim() === ''),
-      sagda: Math.round(rail.right) === 1264, hapOrtada: Math.abs((k.left + k.right) / 2 - 640) <= 1 && Math.round(rail.bottom) === 704, adlar: bs.every((b) => b.getAttribute('aria-label')) };
+    return { grupDugmesiYok: !document.querySelector('[data-mod="gruplar"]'), ayarDisliYok: !document.querySelector('[data-mod="ayarlar"]'), panelDugmeleri: pm.join() === '', oniki: bs.length === 2, temaSagUstte: (() => { const t = document.getElementById('b-tema').getBoundingClientRect(); return Math.round(t.right) === 1264 && Math.round(t.top) === 16 && ['Koyu', 'Açık', 'Cam', 'Pafta', 'Kâğıt'].includes(document.getElementById('b-tema').getAttribute('aria-label')); })(), kameraBolumuYok: getComputedStyle(document.getElementById('controls')).display === 'none', yaziYok: bs.every((b) => b.textContent.trim() === ''),
+      sagda: Math.round(rail.right) === 1264, hapOrtada: Math.abs((k.left + k.right) / 2 - 640) <= 1 && Math.abs((rail.top + rail.bottom) / 2 - 360) <= 1 /* sütun sağ kenarda ortada, Ayarlar ayrı kapta altta (Özcan 03.12 14:22-14:23) */ && (() => { const a = document.getElementById('rail-alt').getBoundingClientRect(); return Math.round(a.bottom) === 704 && Math.round(a.right) === 1264 && a.top - rail.bottom >= 4 && document.querySelectorAll('#rail-alt .rb').length === 1; })(), adlar: bs.every((b) => b.getAttribute('aria-label')) };
   });
   r.ikinciBasinKapanir = (await visible()).length === 0;
   // Görüntü: Hızlı/Dengeli/Keskin + Renkler; çözünürlük yalnız kipten gelir (Hızlı %75), ayrı çözünürlük ayarı yok (Özcan 03.12).
@@ -56,10 +56,10 @@ const { chromium } = require('playwright');
   await page.click('#b-test');
   // Fare (tasarım A, yalnız ikon): dört fare, altında işlev ikonu; tıklayınca işlev listesi, sağ tık varsayılan.
   // Ayarlar çarkı (Özcan 03.12): solunda bir arayla şerit, sağdan sola Fare, Zemin, Çizgi; Fare menüsü şeridin üstünde.
-  await page.click('#rail .rb.ayar');
+  await page.click('#rail-alt .rb.ayar');
   r.ayarSerit = await page.evaluate(() => {
-    const g = document.querySelector('#rail .rb.ayar'), s = document.getElementById('ayar-pop'), q = s.getBoundingClientRect(), k = document.getElementById('rail').getBoundingClientRect();
-    return !s.classList.contains('hidden') && g.classList.contains('on') && g === [...document.querySelectorAll('#rail .rb')].pop()
+    const g = document.querySelector('#rail-alt .rb.ayar'), s = document.getElementById('ayar-pop'), q = s.getBoundingClientRect(), k = document.getElementById('rail').getBoundingClientRect();
+    return !s.classList.contains('hidden') && g.classList.contains('on') && g === document.querySelector('#rail-alt .rb') && !document.querySelector('#rail .rb.ayar')
       && [...s.children].map((b) => b.getAttribute('aria-label')).join() === 'Kenarlık,Çizgiler,Zemin,Fare,Arayüz boyu' && Math.round(q.height) === 50 && Math.round(k.left - q.right) === 4
       && !document.querySelector('#rail .rb[aria-label="Zemin"], #rail .rb[aria-label="Çizgiler"], #rail .rb.fare');
   });
@@ -72,7 +72,7 @@ const { chromium } = require('playwright');
   r.boyut = [];
   for (let i = 0; i < 3; i++) {
     await page.click('#ayar-pop .boyut');
-    r.boyut.push(await page.evaluate(() => { const k = document.getElementById('rail').getBoundingClientRect(), s = document.getElementById('ayar-pop').getBoundingClientRect(), g = document.querySelector('#rail .rb.ayar').getBoundingClientRect();
+    r.boyut.push(await page.evaluate(() => { const k = document.getElementById('rail').getBoundingClientRect(), s = document.getElementById('ayar-pop').getBoundingClientRect(), g = document.querySelector('#rail-alt .rb.ayar').getBoundingClientRect();
       return [document.querySelector('#ayar-pop .boyut').textContent, Math.round(k.width), Math.round(g.height), Math.round(s.height), Math.round(k.left - s.right), Math.round((s.top + s.bottom) / 2 - (g.top + g.bottom) / 2), document.documentElement.dataset.boy || '-'].join('/'); }));
   }
   r.boyutOk = r.boyut.join() === '60/60/50/60/5/0/60,40/40/34/40/3/0/40,50/50/42/50/4/0/-'; // 40 → 50 → 60, 50 varsayılan (Özcan 03.12 10:26)
@@ -101,8 +101,8 @@ const { chromium } = require('playwright');
   r.tekTus = await page.evaluate(() => { const v = (k) => document.querySelector(`#fare-pop .fi[data-btn="${k}"] > button`).dataset.v; return [v('sol'), v('sag'), v('orta'), v('yan')].join(); });
   await page.click('#fare-pop .fi[data-btn="sol"] > button', { button: 'right' });
   r.fare = r.fare && await page.evaluate(() => document.querySelector('#fare-pop .fi[data-btn="sol"] > button').dataset.v === 'yok');
-  await page.click('#rail .rb.ayar');
-  r.fare = r.fare && await page.evaluate(() => document.getElementById('fare-pop').classList.contains('hidden') && document.getElementById('ayar-pop').classList.contains('hidden') && !document.querySelector('#rail .rb.ayar').classList.contains('on'));
+  await page.click('#rail-alt .rb.ayar');
+  r.fare = r.fare && await page.evaluate(() => document.getElementById('fare-pop').classList.contains('hidden') && document.getElementById('ayar-pop').classList.contains('hidden') && !document.querySelector('#rail-alt .rb.ayar').classList.contains('on'));
   // Sol alt: Sahne düğmesi çubukta değil; sağda panel açılmaz. Üstten aşağı görünüm paneli,
   // etkin sahne kartı, ad listesi, Sahne düğmesi. Alttaki "Sahne ekle" yok; yerine panelde yeşil +.
   r.solAlt = await page.evaluate(() => {
@@ -192,12 +192,12 @@ const { chromium } = require('playwright');
   });
   // Sağ kenar düğmeleri: Zemin kapanır (soluk), Kuzey rozeti ve Pusula açılır (turuncu), yağmur gizlenir.
   const rb = (n) => `#rail .rb[aria-label="${n}"]`;
-  await page.click('#rail .rb.ayar');
+  await page.click('#rail-alt .rb.ayar');
   await page.click('#ayar-pop button[aria-label="Zemin"]');
   r.zeminKapali = await page.evaluate(() => !window.lens.ground.visible && !document.getElementById('c-ground').checked && !document.querySelector('#ayar-pop button[aria-label="Zemin"]').classList.contains('on'));
   await page.click('#ayar-pop button[aria-label="Zemin"]');
   r.zeminKapali = r.zeminKapali && await page.evaluate(() => window.lens.ground.visible && document.querySelector('#ayar-pop button[aria-label="Zemin"]').classList.contains('on'));
-  await page.click('#rail .rb.ayar');
+  await page.click('#rail-alt .rb.ayar');
   // Pusula sağ sütundan kalktı; Güneş şeridinde kuzey listesi: Pusula, Rozet, Eksen (Özcan 03.12 gunes_seridi_v4).
   r.pusulaRaydaYok = await page.evaluate(() => !document.querySelector('#rail .rb[aria-label="Pusula"]'));
   await page.click('#rail .rb.saat');
@@ -211,7 +211,7 @@ const { chromium } = require('playwright');
   r.kuzeyKapanir = await page.evaluate(() => !document.querySelector('#saat-pop .gs.kuzey').classList.contains('acik')); // seçince liste kapanır (Özcan 03.12 13:18)
   await page.evaluate(() => { const b = document.querySelector('#saat-pop .gs.kuzey .gl button[title="Rozet"]'); if (!b.classList.contains('on')) b.click(); });
   r.yardimcilarAcik = await page.evaluate(() => window.lens.ground.visible && window.lens.env.settings.northBadge && window.lens.north.pinned
-    && document.querySelector('#saat-pop .gs.kuzey .gl button[title="Pusula"]').classList.contains('on') && /^-?\d+°$/.test(document.querySelector('#saat-pop .gs.kuzey .aci').textContent));
+    && document.querySelector('#saat-pop .gs.kuzey .gl button[title="Pusula"]').classList.contains('on') && !document.querySelector('#saat-pop .gs.kuzey .aci') && !!document.querySelector('#saat-pop .gs.kuzey .ig[transform]')); // düğmede yalnız ok, derece yok (Özcan 03.12 14:12)
   await page.evaluate(() => document.querySelector('#saat-pop .gs.kuzey .gl button[title="Pusula"]').click());
   r.yardimcilarAcik = r.yardimcilarAcik && await page.evaluate(() => !window.lens.north.pinned);
   await page.click('#rail .rb.saat');
@@ -221,15 +221,20 @@ const { chromium } = require('playwright');
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}_sagkenar.png` });
   // Güneş şeridi (gunes_seridi_v4): gün, ay, şehir, Gölge, kuzey, saat; saat listesi Sabah/Öğle/Akşam, seçince liste kapanır.
   await page.click('#rail .rb.saat');
+  await page.evaluate(() => window.lens.env.applyTime('ogle')); // sunucuda önceki koşudan Akşam kalmış olabilir
   await page.click('#saat-pop .gs.saat > .ld');
   await page.click('#saat-pop .gs.saat .gl button[data-v="aksam"]');
   const secinceKapandi = await page.evaluate(() => !document.querySelector('#saat-pop .gs.saat').classList.contains('acik') && !document.getElementById('saat-pop').classList.contains('hidden'));
   r.kolSaati = await page.evaluate(() => { const p = document.getElementById('saat-pop'), q = p.getBoundingClientRect(), k = document.getElementById('rail').getBoundingClientRect();
     const sira = [...p.querySelectorAll('.sk, .gs')].filter((x) => !x.parentElement.classList.contains('sk')).map((x) => x.querySelector('#e-day') ? 'gun' : x.querySelector('#e-month') ? 'ay' : x.querySelector('#e-city') ? 'sehir' : x.classList.contains('gs') ? x.classList[1] : x.querySelector('.gs')?.classList[1]);
     return { ustte: document.querySelector('#rail .rb').classList.contains('saat'), sira: sira.join() === 'gun,ay,sehir,golge,kuzey,saat',
-      uc: [...p.querySelectorAll('.gs.saat .gl button')].map((b) => b.getAttribute('aria-label')).join() === 'Sabah,Öğle,Akşam',
+      uc: ['Sabah', 'Öğle', 'Akşam', 'Gece'].every((a) => p.querySelector(`.gs.saat .gl button[aria-label="${a}"]`)) && p.querySelectorAll('.gs.saat .gl button').length === 4,
       golge: [...p.querySelectorAll('.gs.golge .gl button')].map((b) => b.title).join() === 'SketchUp gölgesini izle,Keskin gölge,Güneş tonları,Mesafe tonu',
-      solda: q.right <= k.left, aksam: window.lens.env.settings.zaman === 'aksam' && p.querySelector('.gs.saat .gl .on')?.dataset.v === 'aksam' }; });
+      solda: q.right <= k.left, aksam: window.lens.env.settings.zaman === 'aksam' && p.querySelector('.gs.saat button[data-v="aksam"]').hidden && p.querySelector('.gs.saat > .ld').title === 'Saat: Akşam' }; });
+  // Dikey seçici (Özcan 03.12 14:10): Akşam seçiliyken Sabah, Öğle üstte; Gece altta.
+  await page.click('#saat-pop .gs.saat > .ld');
+  r.kolSaati.secici = await page.evaluate(() => { const g = document.querySelector('#saat-pop .gs.saat'), v = (l) => [...l.children].filter((y) => !y.hidden).map((y) => y.dataset.v).join(); const u = g.querySelector('.gl.yukari'), a = g.querySelector('.gl:not(.yukari)'); return v(u) === 'sabah,ogle' && v(a) === 'gece' && u.getBoundingClientRect().bottom <= g.getBoundingClientRect().top && a.getBoundingClientRect().top >= g.getBoundingClientRect().bottom; });
+  await page.click('#saat-pop .gs.saat > .ld');
   // SU izle: şerit soluklaşır, yalnız Gölge listesi dokunulur; kapatınca Lens değerleri kalır.
   await page.click('#saat-pop .gs.golge > .ld');
   await page.click('#saat-pop .gs.golge .gl button.su');
@@ -261,16 +266,22 @@ const { chromium } = require('playwright');
     await page.mouse.click(g[0], g[1]); }
   r.hava.gosterge = await page.evaluate(() => { const g = [...document.querySelectorAll('#hava-pop .gw')].filter((x) => getComputedStyle(x).display !== 'none');
     const s = window.lens.env.settings, row = document.querySelector('#hava-pop .pi button').getBoundingClientRect(), b = document.querySelector('#rail .rb.hava').getBoundingClientRect();
-    return g.length === 1 && g[0].closest('.pi').dataset.v === 'yagmur' && Math.abs(s.rain - 0.8) < 0.015 && s.hava === 'yagmur' && /^%(79|80|81)$/.test(g[0].querySelector('.pct').textContent) && g[0].querySelectorAll('.an i:not([style*="none"])').length === 32
+    return g.length === 1 && g[0].closest('.pi').dataset.v === 'yagmur' && Math.abs(s.rain - 0.8) < 0.015 && s.hava === 'yagmur' && /^%(79|80|81)$/.test(g[0].closest('.pi').querySelector(':scope > button > .pct').textContent) && g[0].querySelectorAll('.an i:not([style*="none"])').length === 32
       && (Math.abs((row.top + row.bottom) / 2 - (b.top + b.bottom) / 2) <= 1 || Math.abs(g[0].getBoundingClientRect().bottom - (innerHeight - 8)) <= 1) // taşarsa şerit taşan kadar yukarı kayar (03.12)
-      && g[0].querySelector('.pct').getBoundingClientRect().bottom <= g[0].querySelector('.gauge').getBoundingClientRect().top; }); // yazı üstte
+      && (() => { const bt = g[0].closest('.pi').querySelector(':scope > button'), p = bt.querySelector('.pct').getBoundingClientRect(), q = bt.getBoundingClientRect(), gg = g[0].querySelector('.gauge').getBoundingClientRect();
+        return !g[0].querySelector('.pct') && p.top >= q.top && p.bottom <= q.bottom && Math.abs((p.left + p.right) / 2 - (q.left + q.right) / 2) <= 0.5 && Math.abs(gg.width - q.width) <= 0.5; })(); }); // yazı düğmenin üstünde, ortada; gösterge düğme genişliğinde (Özcan 03.12 14:19-14:20)
   // Güneş: Açık'ın yerinde; altında güneş gücü (%0-%200, %100 normal), 150 çizgisine yakın tık 1,5'e oturur.
   await page.click('#hava-pop .pi[data-v="acik"] > button');
   { const g = await page.evaluate(() => { const q = document.querySelector('#hava-pop .pi[data-v="acik"] .gauge').getBoundingClientRect(); return [q.left + q.width / 2, q.top + q.height * 0.27]; });
     await page.mouse.click(g[0], g[1]); }
   r.hava.gunes = await page.evaluate(() => window.lens.env.settings.sunPower === 1.5 && window.lens.env.settings.hava === 'acik'
     && document.querySelector('#hava-pop .pi[data-v="acik"] .pct').textContent === '%150');
-  await page.evaluate(() => window.lens.env.set({ sunPower: 1 }));
+  await page.evaluate(() => window.lens.env.set({ sunPower: 1.5 }));
+  // İkinci tık seçimi kaldırır, Güneş dahil; seçimsiz = etkisiz varsayılan (Özcan 03.12 14:28).
+  await page.click('#hava-pop .pi[data-v="acik"] > button');
+  r.hava.secimsiz = await page.evaluate(() => { const s = window.lens.env.settings; return s.hava === '' && s.cloud === 0 && s.rain === 0 && s.sunPower === 1 && !document.querySelector('#hava-pop .pi.on:not([data-v="poz"]):not([data-v="nem"]):not([data-v="ruzgar"])'); });
+  await page.click('#hava-pop .pi[data-v="acik"] > button');
+  r.hava.secimsiz = r.hava.secimsiz && await page.evaluate(() => window.lens.env.settings.hava === 'acik' && window.lens.env.uniforms.uCloud.value >= 0.4 && window.lens.env.envUniforms.uCloud.value < 0.2); // Güneş: gökte hafif bulut, ışıkta yok
   await page.click('#hava-pop .pi[data-v="yagmur"] > button');
   // Nem: hava seçimini değiştirmeden kendi kaydırıcısı açılır; 50 çizgisine yakın tık 50'ye oturur.
   await page.click('#hava-pop .pi[data-v="nem"] > button');

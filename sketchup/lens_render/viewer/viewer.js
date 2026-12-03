@@ -576,7 +576,7 @@ const $ = (id) => document.getElementById(id);
 const statusEl = $('status');
 const flashEl = $('flash');
 let flashTimer = 0;
-let shadowsOn = true;
+let shadowsOn = false; // gölge varsayılan kapalı (Özcan 03.12 14:06)
 
 function setStatus(kind, text) {
   statusEl.className = kind;
@@ -712,7 +712,7 @@ var goruntuMark = () => {};
 // Kaydet adı sormadan sıradaki adla (Ayar 1, 2...) kaydeder; Yükle Windows dosya penceresini ayar klasöründe açar;
 // Varsayılan şimdilik fabrika ayarına döner ("varsayılan yap" menüsü "gerek yok şimdilik").
 const OA_SKIP = new Set(['v', 'month', 'day', 'city', 'lat', 'lon', 'tz', 'north', 'northBadge', 'preset']);
-const OA_GRUP = { 'Gölgeler': true, 'Keskin gölgeler': true, 'Güneş tonları': true, 'Mesafe tonu': false }; // fabrika değerleri
+const OA_GRUP = { 'Gölgeler': false, 'Keskin gölgeler': false, 'Güneş tonları': false, 'Mesafe tonu': false }; // fabrika değerleri: hepsi kapalı (Özcan 03.12 14:06)
 const onAyar = {
   klasor: null, liste: [], btnYukle: null, btnKaydet: null, btnVars: null,
   yenile() { for (const b of [this.btnYukle, this.btnKaydet]) b?.classList.toggle('pasif', !this.klasor); },
@@ -1132,16 +1132,17 @@ groups.register('yardimci', { label: 'Kuzey rozeti', get: () => !!env.settings.n
 groups.register('yardimci', { label: 'Pusula', get: () => panel.compass, set: (v) => panel.setCompass(v) });
 groups.register('yardimci', { label: 'Gölgeler', ...checkbox('c-shadows') });
 // Keskin gölgeler (0.4.50): gölge haritası kameranın gördüğü bölgeye sıkışır. Kapalı = eski (tüm model).
-try { env.shadowFit = localStorage.getItem('lens.keskin') !== '0'; } catch (e) { env.shadowFit = true; }
-groups.register('yardimci', { label: 'Keskin gölgeler', get: () => env.shadowFit !== false, set: (v) => { env.shadowFit = v; try { localStorage.setItem('lens.keskin', v ? '1' : '0'); } catch (e) { /* yok say */ } } });
+// Varsayılan kapalı (Özcan 03.12 14:06 "onlarda seçimsiz geldi"); eski kayıt (lens.keskin) bilerek okunmaz.
+try { env.shadowFit = localStorage.getItem('lens.keskin2') === '1'; } catch (e) { env.shadowFit = false; }
+groups.register('yardimci', { label: 'Keskin gölgeler', get: () => env.shadowFit !== false, set: (v) => { env.shadowFit = v; try { localStorage.setItem('lens.keskin2', v ? '1' : '0'); } catch (e) { /* yok say */ } } });
 // Renkler SketchUp formülüyle birebir (Özcan 01.12, 'tam SketchUp gibi'). Güneş tonları düğmesi
 // ek: duvar/gölge tarafı farkı ve beyazlarda yumuşak tavan. Özcan 01.12 'köşeler yine belli olmuyor':
 // varsayılan açık; kapatınca tam SketchUp.
 {
-  let on = true;
-  try { on = localStorage.getItem('lens.tonlar3') !== '0'; } catch (e) { /* yok say */ }
+  let on = false; // varsayılan kapalı (Özcan 03.12 14:06); eski kayıt (lens.tonlar3) bilerek okunmaz
+  try { on = localStorage.getItem('lens.tonlar4') === '1'; } catch (e) { /* yok say */ }
   surfaceUniforms.uLensSUGraded.value = on ? 1 : 0;
-  groups.register('yardimci', { label: 'Güneş tonları', get: () => surfaceUniforms.uLensSUGraded.value > 0.5, set: (v) => { surfaceUniforms.uLensSUGraded.value = v ? 1 : 0; try { localStorage.setItem('lens.tonlar3', v ? '1' : '0'); } catch (e) { /* yok say */ } } });
+  groups.register('yardimci', { label: 'Güneş tonları', get: () => surfaceUniforms.uLensSUGraded.value > 0.5, set: (v) => { surfaceUniforms.uLensSUGraded.value = v ? 1 : 0; try { localStorage.setItem('lens.tonlar4', v ? '1' : '0'); } catch (e) { /* yok say */ } } });
 }
 // Mesafe tonu (Özcan 01.12): aynı yöne bakan iki yüzey üst üste görününce arkadaki %5-10 koyu
 // olsun istendi. Ekran uzayında tam bu kural (0.4.55-0.4.56) leke yaptı; bunun yerine bakılan
@@ -1235,7 +1236,7 @@ const SKY_PRESETS = { sketchup: { label: 'SketchUp stili', skyPower: 1 }, fiziks
 const POPS = {
   // Etkin hava seçeneğinin altında şiddet göstergesi ve aşağı/yukarı düğmeleri (Özcan 01.12 22:01).
   // Seçili havaya yeniden basınca kapanır (Özcan 02.12 "tekrar basınca deaktif olsun, gölge gibi").
-  hava: { presets: WEATHER_PRESETS, key: 'hava', apply: (k) => (env.settings.hava === k ? (k === 'acik' ? null : (env.clearWeather(), env.applyWeather('acik'))) : env.applyWeather(k)), /* kapatınca Güneş'e döner (Testçi 02.12) */ level: { acik: 'sunPower', bulutlu: 'cloud', yagmur: 'rain', kar: 'snow', sis: 'fog' },
+  hava: { presets: WEATHER_PRESETS, key: 'hava', apply: (k) => (env.settings.hava === k ? env.clearWeather() : env.applyWeather(k)), /* ilk tık o hava, ikinci tık seçimsiz varsayılan; Güneş dahil (Özcan 03.12 14:28) */ level: { acik: 'sunPower', bulutlu: 'cloud', yagmur: 'rain', kar: 'snow', sis: 'fog' },
     icons: true,
     // Kar birikmesi Kar'ın hemen yanında (Özcan 01.12 23:24); Islak ve Rüzgar ayraçtan sonra.
     extras: { poz: { label: 'Pozlama', key: 'exposure', first: true }, birikme: { label: 'Kar birikmesi', key: 'birikme', above: 'kar' }, nem: { label: 'Islak', key: 'wet' }, ruzgar: { label: 'Rüzgar', key: 'wind' } } },
@@ -1243,7 +1244,7 @@ const POPS = {
     apply: (k) => { if (k === 'hdri' && !env.hdri && !hdriPick()) $('e-hdri').click(); env.set({ sky: k }); } },
 };
 {
-  const box = $('rail'), tip = $('rail-tip');
+  let box = $('rail'); const tip = $('rail-tip');
   const item = (label) => { for (const g of groups.groups) for (const it of g.items) if (it.label === label) return it; return null; };
   const showTip = (b) => { const q = b.getBoundingClientRect(); tip.textContent = b.getAttribute('aria-label'); tip.style.left = `${q.left - 10}px`; tip.style.top = `${q.top + q.height / 2}px`; tip.style.display = 'block'; };
   // Tema tuşu pencerenin sağ üst köşesinde, tek başına (Özcan 01.12 23:35 "Tema burda olsun").
@@ -1271,19 +1272,21 @@ const POPS = {
     };
     // Açılır liste: düğme + altında dik kap. Aynı anda tek liste açık.
     const listeler = [];
-    const liste = (cls, ad, icerik, tikla = null) => {
+    const liste = (cls, ad, icerik, tikla = null, ust = false, sabit = false) => {
       const g = document.createElement('div'); g.className = `gs ${cls}`;
       const x = document.createElement('button'); x.className = 'ld'; x.title = ad; x.setAttribute('aria-label', ad); x.innerHTML = icerik;
       const l = document.createElement('div'); l.className = 'gl'; l.setAttribute('role', 'menu');
       g.append(x, l);
       // tikla verilen düğmede 'on' listenin değil kendi işinin durumudur (Gölge: gölge açık).
       const ac = (on) => { for (const o of listeler) if (o !== g) { o.classList.remove('acik'); if (!o.ozel) o.firstChild.classList.remove('on'); } g.classList.toggle('acik', on); if (!tikla) x.classList.toggle('on', on);
-        // Liste yukarı açılır (Özcan 03.12 13:16 "keskinlik üste açılsın"); üstte yer yoksa aşağı, ikisine de sığmazsa
-        // yeri çok olan tarafa (Testçi 03.12: Gölge listesi pencereden taşıyordu).
-        if (on) {
-          l.classList.add('yukari'); const u = l.getBoundingClientRect();
-          if (u.top < 8) { const ust = u.bottom - 8; l.classList.remove('yukari'); const a = l.getBoundingClientRect(); if (a.bottom > innerHeight - 8 && ust > innerHeight - 8 - a.top) l.classList.add('yukari'); }
-        } };
+        // Gölge listesi yukarı (Özcan 03.12 13:16 "keskinlik üste açılsın"), saat ve kuzey aşağı ("alta üç buton gelsin",
+        // 14:10) açılır; o yanda yer yoksa öbür yana, ikisine de sığmazsa yeri çok olana (Testçi 03.12: taşıyordu).
+        if (on && !sabit) {
+          const ac2 = (yuk) => { l.classList.toggle('yukari', yuk); return l.getBoundingClientRect(); };
+          const a = ac2(ust), sigmaz = (q) => q.top < 8 || q.bottom > innerHeight - 8;
+          if (sigmaz(a)) { const b = ac2(!ust); if (sigmaz(b)) { const yerA = ust ? a.bottom - 8 : innerHeight - 8 - a.top, yerB = ust ? innerHeight - 8 - b.top : b.bottom - 8; if (yerA > yerB) ac2(ust); } }
+        }
+        if (on) g.acildi?.(); };
       x.addEventListener('click', () => (tikla ? tikla() : ac(!g.classList.contains('acik'))));
       g.ac = ac; g.ozel = !!tikla; listeler.push(g);
       return [g, l];
@@ -1302,24 +1305,22 @@ const POPS = {
     sk($('e-city'));
     // 4: Gölge listesi: SU izle, Gölge, Keskin gölge, Güneş tonları, Mesafe tonu (Hava şeridinden geldi)
     const [gG, gL] = liste('golge', 'Gölge', '<svg class="i"><use href="#i-r-golge"/></svg><i class="nokta"></i>', () => {
-      if (!golgeIt.get()) { golgeIt.set(true); gG.ac(true); }
-      else if (gG.classList.contains('acik')) { golgeIt.set(false); gG.ac(false); }
-      else gG.ac(true);
+      const on = !golgeIt.get(); golgeIt.set(on); gG.ac(on);
       groups.refresh(); isaretle();
-    });
+    }, true);
     pop.appendChild(gG);
     ogeEkle(gL, 'SketchUp gölgesini izle', 'i-h-sugolge', () => !!env.settings.follow, (v) => env.set({ follow: v }), 'su');
     const it = (l) => item(l) || { get: () => false, set: () => {} };
     const golgeIt = it('Gölgeler');
-    // Listede ikinci Gölge yok (Özcan 03.12 12:52): şeritteki Gölge düğmesi gölgeyi açıp kapatır.
-    // Kapalıyken basınca gölge açılır ve liste gelir; açık ve liste görünürken basınca gölge kapanır;
-    // gölge açık ama liste kapalıysa (başka liste açıldıysa) yalnız liste açılır.
+    // Listede ikinci Gölge yok (Özcan 03.12 12:52). Gölge düğmesi düz aç/kapa (Özcan 14:06): varsayılan kapalı;
+    // basınca gölge açılır ve SU, Keskin, Güneş tonları, Mesafe tonu seçilebilir olur; yeniden basınca gölge
+    // kapanır, liste de kapanır.
     ogeler.push([gG.firstChild, golgeIt.get]);
     const keskin = ogeEkle(gL, 'Keskin gölge', 'i-r-keskin', it('Keskin gölgeler').get, it('Keskin gölgeler').set);
     ogeEkle(gL, 'Güneş tonları', 'i-r-gton', it('Güneş tonları').get, it('Güneş tonları').set);
     ogeEkle(gL, 'Mesafe tonu', 'i-r-mesafe', it('Mesafe tonu').get, it('Mesafe tonu').set);
-    // 5: kuzey: düğmede açı; listesi Pusula (büyük pusula), Rozet, Eksen
-    const [kG, kL] = liste('kuzey', 'Kuzey', '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="9.5" r="7"/><path class="ig" d="M12 3.6l2.4 6.4h-4.8z" style="fill:#FF6A3D;stroke:none"/></svg><b class="aci">0°</b>');
+    // 5: kuzey: düğmede yalnız ok; listesi Pusula (büyük pusula), Rozet, Eksen
+    const [kG, kL] = liste('kuzey', 'Kuzey', '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path class="ig" d="M12 5.4l2.6 7h-5.2z" style="fill:#FF6A3D;stroke:none"/></svg>'); // yalnız kuzey oku, derece büyük Pusula'da (Özcan 03.12 14:12)
     sk(kG);
     const pusulaIt = it('Pusula');
     ogeEkle(kL, 'Pusula', 'i-r-pusula2', pusulaIt.get, pusulaIt.set);
@@ -1327,21 +1328,38 @@ const POPS = {
     ogeEkle(kL, 'Eksen', 'i-r-eksen', it('Eksenler').get, it('Eksenler').set);
     // Seçince liste kapanır, kart gibi açık kalmaz (Özcan 03.12 13:18); seçim düğmede ve ekranda görünür.
     for (const y of kL.children) y.addEventListener('click', () => kG.ac(false));
-    // 6: saat: seçili zamanın ikonu; listesi Sabah / Öğle / Akşam, seçince kapanır (varsayılan Öğle)
-    const ZAMAN = [['sabah', 'Sabah'], ['ogle', 'Öğle'], ['aksam', 'Akşam']];
-    const [sG, sL] = liste('saat', 'Saat', '<svg class="i"><use href="#i-h-ogle"/></svg>');
+    // 6: saat: seçili zamanın ikonu; listesi Sabah / Öğle / Akşam / Gece, seçince kapanır (varsayılan Öğle)
+    const ZAMAN = [['sabah', 'Sabah'], ['ogle', 'Öğle'], ['aksam', 'Akşam'], ['gece', 'Gece']]; // Gece geri geldi (Özcan 03.12 14:09)
+    // Saat bir dikey seçici gibi (Özcan 03.12 14:10): seçili zaman yerinde kalır, öncekiler üstünde, sonrakiler altında
+    // açılır (Sabah seçiliyse Öğle, Akşam, Gece altta; Gece seçiliyse hepsi üstte). Üstte yer yoksa hepsi altta.
+    const [sG, sL] = liste('saat', 'Saat', '<svg class="i"><use href="#i-h-ogle"/></svg>', null, false, true);
     sk(sG);
+    const sLu = document.createElement('div'); sLu.className = 'gl yukari'; sLu.setAttribute('role', 'menu'); sG.appendChild(sLu);
+    const zamanBtn = {};
     for (const [k, ad] of ZAMAN) {
       const y = document.createElement('button'); y.dataset.v = k; y.title = ad; y.setAttribute('aria-label', ad);
       y.innerHTML = `<svg class="i"><use href="#i-h-${k}"/></svg>`;
       y.addEventListener('click', () => { env.applyTime(k); sG.ac(false); isaretle(); });
-      sL.appendChild(y);
+      sL.appendChild(y); zamanBtn[k] = y;
     }
+    const zamanDiz = () => {
+      const z = zamanNe(), i = ZAMAN.findIndex((x) => x[0] === z);
+      ZAMAN.forEach(([k], j) => { const y = zamanBtn[k]; y.hidden = j === i; y.classList.remove('on'); (j < i ? sLu : sL).appendChild(y); });
+      for (const l of [sLu, sL]) l.classList.toggle('bos', ![...l.children].some((y) => !y.hidden));
+    };
+    sG.acildi = () => {
+      zamanDiz();
+      if (!sLu.classList.contains('bos') && sLu.getBoundingClientRect().top < 8) { // üstte yer yok: hepsi altta, sırayla
+        for (const [k] of ZAMAN) sL.appendChild(zamanBtn[k]);
+        sLu.classList.add('bos'); sL.classList.remove('bos');
+      }
+    };
     // Elle ayarlanan saat en yakın hazır zamanla gösterilir.
     const zamanNe = () => {
       const s = env.settings;
-      if (s.zaman && s.zaman !== 'gece' && TIME_PRESETS[s.zaman]) return s.zaman;
+      if (s.zaman && TIME_PRESETS[s.zaman]) return s.zaman;
       const c = env.info(), o = (c.rise != null && c.set != null) ? (c.rise + c.set) / 2 : 12.5;
+      if (c.rise != null && c.set != null && (c.hour > c.set + 1 || c.hour < c.rise - 1)) return 'gece';
       return c.hour < o - 2 ? 'sabah' : c.hour > o + 2 ? 'aksam' : 'ogle';
     };
     const isaretle = () => {
@@ -1352,10 +1370,10 @@ const POPS = {
       const z = zamanNe();
       sG.firstChild.querySelector('use').setAttribute('href', `#i-h-${z}`);
       sG.firstChild.title = `Saat: ${ZAMAN.find((x) => x[0] === z)[1]}`;
-      for (const y of sL.children) y.classList.toggle('on', !su && y.dataset.v === env.settings.zaman);
+      if (!sG.classList.contains('acik')) zamanDiz(); // listede yalnız öbür zamanlar (Özcan 03.12 14:10)
       const n = Math.round(((env.info().north % 360) + 540) % 360 - 180);
-      kG.querySelector('.ig').setAttribute('transform', `rotate(${n} 12 9.5)`);
-      kG.querySelector('.aci').textContent = `${n}°`;
+      kG.querySelector('.ig').setAttribute('transform', `rotate(${n} 12 12)`);
+      kG.firstChild.title = `Kuzey ${n}°`;
       // İzleme açılınca tarih/kuzey/saat listeleri kapanır (soluk ve dokunulmaz).
       if (su) for (const o of [kG, sG]) if (o.classList.contains('acik')) o.ac(false);
     };
@@ -1382,7 +1400,8 @@ const POPS = {
     box.appendChild(b);
   }
   for (const r of RAIL) {
-    if (!r) { const sp = document.createElement('div'); sp.className = 'rsep'; box.appendChild(sp); continue; }
+    // Ayraçtan sonrası (Ayarlar) sütundan ayrı, sağ alt köşede tek düğmelik kap (Özcan 03.12 14:22 "ayarlar altta tek buton kalsın").
+    if (!r) { box = $('rail-alt'); continue; }
     if (r[2] === 'saat') { gunesSeridi(r); continue; }
     const popDef = POPS[r[2]];
     if (popDef) { // kol saati ve hava: yanında seçim düğmeleri açılır
@@ -1423,7 +1442,8 @@ const POPS = {
         // Dolgu rengi havanın kendi açık tonu (Özcan 02.12 02:57).
         g.className = `fill gauge v k-${key}`; g.dataset.min = String(M0); g.dataset.max = String(R); g.dataset.step = '0.01';
         w.appendChild(g);
-        const pct = document.createElement('div'); pct.className = 'pct'; w.appendChild(pct);
+        // Değer yazısı göstergeyi açan düğmenin üstünde (Özcan 03.12 14:19); düğme yoksa göstergenin yanında.
+        const pct = document.createElement('span'); pct.className = 'pct'; (col.querySelector(':scope > button') || w).appendChild(pct);
         col.appendChild(w);
         // Kar birikmesi santim: 0-1 = 0-10 cm (Özcan 02.12 "0'dan 10 cm'ye kadar kar birikebilsin").
         const cm = key === 'birikme';
@@ -1461,7 +1481,8 @@ const POPS = {
           f.render();
           const v = env.settings[key] || 0;
           g.style.setProperty('--k', String(Math.min(1, (v - M0) / (R - M0)))); // arttıkça renk yoğunlaşır (Özcan 02.12 03:15)
-          pct.textContent = ev ? `${evTxt(v)} EV` : cm ? `${cmTxt(v * 10)} cm` : `%${Math.round(v * 100)}`;
+          // Birim küçük ve bitişik: "-1,5 EV" 40 boyda da düğmeye sığar.
+          pct.innerHTML = ev ? `${evTxt(v)}<small>EV</small>` : cm ? `${cmTxt(v * 10)}<small>cm</small>` : `%${Math.round(v * 100)}`;
           const n = key === 'sunPower' ? 1 : key === 'cloud' || key === 'fog' ? 4 : Math.ceil(v * N);
           parts.forEach((e, i) => { e.style.display = i < n ? '' : 'none'; });
           an.style.opacity = key === 'sunPower' ? String(0.3 + Math.min(1, v / R) * 0.7) : key === 'cloud' || key === 'fog' ? String(0.25 + v * 0.75) : '1';
@@ -1737,7 +1758,7 @@ const POPS = {
     railBtns.push([b, it]);
   }
   // Basınca ipucu hemen kaybolur; menü açıkken o düğmede çıkmaz, fare çıkıp yeniden gelince normal (Özcan 03.12).
-  for (const x of box.querySelectorAll('.rb')) x.addEventListener('click', () => { tip.style.display = 'none'; });
+  for (const x of document.querySelectorAll('#rail .rb, #rail-alt .rb')) x.addEventListener('click', () => { tip.style.display = 'none'; });
 }
 function railRefresh() { for (const [b, it] of railBtns) { const on = !!it.get(); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); } }
 { const r0 = groups.refresh; groups.refresh = () => { r0(); railRefresh(); }; }

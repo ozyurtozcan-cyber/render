@@ -70,7 +70,10 @@ module LensRender
         dialog_title: 'Lens - Canlı Render',
         preferences_key: 'LensRender.viewer',
         scrollable: false,
-        resizable: true,
+        # Kenardan boyutlama kilitli (Özcan 03.12 14:38 "takıldı"): sürüklerken Windows'un boyutlama döngüsü
+        # SketchUp'ı ve içindeki tarayıcıyı bekletiyor; boyut.log'da Lens'in kendi işi değil, 0,9-2,7 sn'lik bekleme var.
+        # Pencere son kullanılan boyutta açılır (preferences_key). Açmak için true yap.
+        resizable: false,
         width: 1100,
         height: 720,
         # Kenarından sıfıra kadar küçültülünce görüntü siyah kalıyordu (Özcan 03.12): en küçük boy.
