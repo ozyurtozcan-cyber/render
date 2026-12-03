@@ -749,26 +749,24 @@ function setKip(k) {
   cozRender?.();
 }
 // Sağ sütundan açılan menüler sütunun 8 px soluna oturur (her arayüz boyunda).
-// Düz renk seçici: Lens temasında kendi paneli (Özcan 03.12 "yukarı sola açılsın, buton temasında altyapımız ile";
-// son hali tasarımcıdan). Palet düğmesi panelin sağ alt köşesindeki yuvada kalır; panel yukarı ve sola büyür.
-// 5 sütunlu 44'lük ızgara. Üstten: renk şeridi; ton/koyuluk alanı (siyah üstte) + sağında 3 koyu ton; 4 açık ton + seçili renk;
-// RGB etiketi, R/G/B + pipet; HEX etiketi, kod + palet yuvası. Tutamağa tıklanınca ok tuşları onu oynatır.
-// Tonlar seçili rengin siyahla/beyazla karışımı, renk değiştikçe yeniden hesaplanır.
-// Değer gizli #e-color'a yazılır, ortam onu dinler; sistem renk penceresi hiç açılmaz.
-const TON_KOYU = [0.72, 0.5, 0.28], TON_ACIK = [0.75, 0.55, 0.35, 0.18]; // siyah / beyaz karışım oranları
-const renkPop = (btn, ci) => {
+// Düz renk seçici: Lens temasında kendi paneli (Özcan 03.12). Renk düğmesi (alt şeritte, içi seçili renkle dolu) paleti
+// yukarı açar: palet alt şeridin iç genişliğinde, sol kenarı şeridin ilk düğmesiyle, sağ kenarı renk düğmesiyle hizalı, şeritten 4.
+// 4 sütun: ton şeridi; ton/koyuluk alanı (siyah üstte) + 3 koyu ton; 3 açık ton + seçili renk; R/G/B + pipet; HEX + palet.
+// Tutamağa tıklanınca ok tuşları onu oynatır. Değer gizli #e-color'a yazılır; sistem renk penceresi hiç açılmaz.
+const TON_KOYU = [0.72, 0.5, 0.28], TON_ACIK = [0.7, 0.45, 0.22]; // siyah / beyaz karışım oranları
+const renkPop = (btn, ci, serit) => {
   const el = document.createElement('div'); el.id = 'renk-pop'; el.className = 'hidden';
-  const alan = (k, ml) => `<input class="alan ${k}" maxlength="${ml}" spellcheck="false" autocomplete="off" aria-label="${k.toUpperCase()}">`;
+  const alan = (k, ml) => `<label class="alan ${k}"><em>${k.toUpperCase()}</em><input maxlength="${ml}" spellcheck="false" autocomplete="off" aria-label="${k.toUpperCase()}"></label>`;
   const kutu = (n, cls = '') => '<button class="tk"></button>'.repeat(n).replace(/tk"/g, `tk${cls}"`);
   el.innerHTML = '<div class="hue"><i></i></div>'
     + `<div class="ust"><div class="sv"><i></i></div><div class="koyu">${kutu(3)}</div></div>`
-    + `<div class="acik">${kutu(4)}<button class="tk secili on" title="Seçili renk"></button></div>`
-    + `<div class="sat rgb"><span class="ad">RGB</span>${alan('r', 3)}${alan('g', 3)}${alan('b', 3)}<button class="pipet" title="Pipet: ekrandan renk al" aria-label="Pipet"><svg class="i"><use href="#i-pipet"/></svg></button></div>`
-    + `<div class="sat hexs"><span class="ad">HEX</span>${alan('hex', 7)}<span class="yuva"></span></div>`;
+    + `<div class="acik">${kutu(3)}<button class="tk secili on" title="Seçili renk"></button></div>`
+    + `<div class="sat rgb">${alan('r', 3)}${alan('g', 3)}${alan('b', 3)}<button class="pipet" title="Pipet: ekrandan renk al" aria-label="Pipet"><svg class="i"><use href="#i-pipet"/></svg></button></div>`
+    + `<div class="sat hexs">${alan('hex', 7)}<button class="pal-k" title="Paleti kapat" aria-label="Paleti kapat"><svg class="i"><use href="#i-palet"/></svg></button></div>`;
   document.body.appendChild(el);
   const q = (x) => el.querySelector(x);
   const sv = q('.sv'), svI = sv.firstChild, hue = q('.hue'), hueI = hue.firstChild, pipet = q('.pipet'), koyular = [...el.querySelectorAll('.koyu > .tk')], aciklar = [...el.querySelectorAll('.acik > .tk:not(.secili)')], secili = q('.tk.secili');
-  const inp = { r: q('.alan.r'), g: q('.alan.g'), b: q('.alan.b'), hex: q('.alan.hex') };
+  const inp = { r: q('.alan.r input'), g: q('.alan.g input'), b: q('.alan.b input'), hex: q('.alan.hex input') };
   let h = 0, sa = 0, va = 1;
   const rgb = () => { const f = (n) => { const k = (n + h / 60) % 6; return va - va * sa * Math.max(0, Math.min(k, 4 - k, 1)); };
     return [f(5), f(3), f(1)].map((x) => Math.round(x * 255)); };
@@ -787,7 +785,7 @@ const renkPop = (btn, ci) => {
     const boya = (t, tc) => { t.style.background = tc; t.dataset.c = tc; t.title = tc.toUpperCase(); };
     koyular.forEach((t, i) => boya(t, karis(c, 0, TON_KOYU[i])));
     aciklar.forEach((t, i) => boya(t, karis(c, 255, TON_ACIK[i])));
-    boya(secili, x);
+    boya(secili, x); btn.style.setProperty('--renk', x);
     ['r', 'g', 'b'].forEach((k, i) => { if (inp[k] !== yazan) inp[k].value = c[i]; });
     if (inp.hex !== yazan) inp.hex.value = x.toUpperCase();
     return x; };
@@ -845,20 +843,29 @@ const renkPop = (btn, ci) => {
   const kapat = () => { el.classList.add('hidden'); btn.classList.remove('acik'); tuvalBitir(); etkinYap(null); };
   const ac = () => { fromHex(ci.value || '#ffffff'); ciz();
     el.classList.remove('hidden'); btn.classList.add('acik');
-    // Palet panelin sağ alt hücresine oturur (kenarlık kadar içeride); panel şeritten 8 (Özcan 03.12 ölçü standardı).
-    // Üzerine gelince büyüme (scale) ölçüyü bozmasın: merkez + gerçek boy.
-    const p = btn.getBoundingClientRect(), cx = (p.left + p.right) / 2, cy = (p.top + p.bottom) / 2, kn = (el.offsetWidth - el.clientWidth) / 2;
-    el.style.right = `${innerWidth - cx - btn.offsetWidth / 2 - kn}px`; el.style.bottom = `${innerHeight - cy - btn.offsetHeight / 2 - kn}px`; };
-  btn.addEventListener('click', () => (el.classList.contains('hidden') ? ac() : kapat()));
+    // Sağ kenar renk düğmesiyle hizalı (üzerine gelince büyüme ölçüyü bozmasın: merkez + gerçek boy), alt kenar şeritten 4.
+    const p = btn.getBoundingClientRect(), s0 = serit.getBoundingClientRect();
+    el.style.right = `${innerWidth - (p.left + p.right) / 2 - btn.offsetWidth / 2}px`; el.style.bottom = `${innerHeight - s0.top + 4}px`; };
+  // Renk düğmesi: ilk basış Renk'i seçer ve paleti açar, seçiliyken basış paleti açıp kapar.
+  const pi = btn.closest('.pi'); let seciliydi = false;
+  btn.addEventListener('pointerdown', () => { seciliydi = pi.classList.contains('on'); }, true);
+  btn.addEventListener('click', () => setTimeout(() => {
+    if (!pi.classList.contains('on')) { kapat(); return; }
+    if (seciliydi && !el.classList.contains('hidden')) kapat(); else ac();
+  }));
+  q('.pal-k').addEventListener('click', kapat);
+  btn.style.setProperty('--renk', ci.value || '#ffffff');
   document.addEventListener('pointerdown', (e) => {
     if (!el.contains(e.target)) etkinYap(null);
     if (el.classList.contains('hidden') || tuval || el.contains(e.target) || btn.contains(e.target)) return;
     if (e.target === canvas || !e.target.closest?.('#gok-pop')) kapat();
   }, true);
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !el.classList.contains('hidden')) kapat(); });
-  return { kapat };
+  // Gökyüzü başka seçeneğe geçince palet kapanır; dışarıdan gelen renk düğmeyi boyar.
+  const izle = () => { if (!pi.classList.contains('on')) kapat(); btn.style.setProperty('--renk', ci.value || '#ffffff'); };
+  return { kapat, izle };
 };
-const sutunSolu = () => `${innerWidth - $('rail').getBoundingClientRect().left + 8}px`;
+const sutunSolu = () => `${innerWidth - $('rail').getBoundingClientRect().left + 4}px`; // alt şerit sütundan 4 (Özcan 03.12)
 const popShows = []; // açılır menüler (kol saati, hava, konum): biri açılınca öbürleri kapanır
 // Bilgi kartı: alt ortadaki hapta, durum ışığının solundaki "i". Kart hapın soluna, alt kenarı
 // hapla aynı hizada açılır (Özcan 01.12 21:50 "butonun sol tarafına").
@@ -1378,14 +1385,9 @@ popShows.push((on) => { if (!on) showKonum(false); });
           f.addEventListener('click', (e) => { if (hdriPick()) e.preventDefault(); });
           hp.appendChild(f);
         }
-        // Düz renk: Renk düğmesinin üstünde tek palet ikonu; basınca renk seçici açılır (Özcan 03.12 "ikon tek olsun").
+        // Düz renk: Renk düğmesi seçili renkle dolu, basınca palet yukarı açılır (Özcan 03.12).
         const rp = pop.querySelector('.pi[data-v="renk"]'), ci = $('e-color');
-        if (rp && ci) {
-          const pal = document.createElement('div'); pal.className = 'pi ust renk-ac'; pal.setAttribute('role', 'button'); pal.title = 'Renk seç'; pal.setAttribute('aria-label', 'Renk seç');
-          pal.innerHTML = '<svg class="i"><use href="#i-palet"/></svg>';
-          rp.appendChild(pal);
-          renkSecici = renkPop(pal, ci);
-        }
+        if (rp && ci) { renkSecici = renkPop(rp.querySelector('button'), ci, pop); env.onChange(() => renkSecici.izle()); }
       }
       const show = (on) => {
         if (on) for (const f of popShows) if (f !== show) f(false);

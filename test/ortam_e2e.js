@@ -26,15 +26,17 @@ const { chromium } = require('playwright');
   await page.click('#rail .rb[aria-label="Pusula"]');
   // Düz renk: Arka Plan menüsündeki renk kutusu ortamı değiştirir.
   r.renk = await page.evaluate(() => { const c = document.getElementById('e-color'); c.value = '#123456'; c.dispatchEvent(new Event('input')); return window.lens.env.settings.color; });
-  // Renk seçici: Gökyüzü > Renk > palet ikonu; Lens temasında panel, palet düğmesi panelin sağ alt hücresinde (2 px: kenar + iç boşluk).
+  // Renk paleti: Gökyüzü > Renk düğmesi (içi seçili renkle dolu) paleti açar; sağ kenarı renk düğmesiyle hizalı, şeritten 4 yukarıda.
   // Kod yazılınca, açık/koyu ton kutusuna basınca ve pipetle (EyeDropper yoksa Lens görüntüsünden) ortam rengi değişir.
-  await page.click('#rail .rb.gok'); await page.click('#gok-pop .pi[data-v="renk"] > button'); await page.click('#gok-pop .renk-ac');
-  await page.fill('#renk-pop .alan.hex', '#336699');
-  r.secici = await page.evaluate(() => { const p = document.getElementById('renk-pop').getBoundingClientRect(), e = document.querySelector('#gok-pop .renk-ac'), b0 = e.getBoundingClientRect();
-    const b = { right: (b0.left + b0.right) / 2 + e.offsetWidth / 2, bottom: (b0.top + b0.bottom) / 2 + e.offsetHeight / 2 }; // üzerine gelince büyümeden bağımsız
-    return [window.lens.env.settings.color, Math.round(p.right - b.right), Math.round(p.bottom - b.bottom), document.querySelectorAll('#gok-pop .renk-ac svg use[href="#i-palet"]').length,
-      [...document.querySelectorAll('#renk-pop .alan')].map((i) => i.value).join('/')]; });
-  await page.fill('#renk-pop .alan.g', '200');
+  await page.click('#rail .rb.gok');
+  if (await page.evaluate(() => document.querySelector('#gok-pop .pi[data-v="renk"]').classList.contains('on'))) await page.click('#gok-pop .pi[data-v="hdri"] > button');
+  await page.click('#gok-pop .pi[data-v="renk"] > button'); await page.waitForTimeout(100);
+  await page.fill('#renk-pop .alan.hex input', '#336699');
+  r.secici = await page.evaluate(() => { const p = document.getElementById('renk-pop').getBoundingClientRect(), e = document.querySelector('#gok-pop .pi[data-v="renk"] > button'), b0 = e.getBoundingClientRect(), s = document.getElementById('gok-pop').getBoundingClientRect();
+    const right = (b0.left + b0.right) / 2 + e.offsetWidth / 2; // üzerine gelince büyümeden bağımsız
+    return [window.lens.env.settings.color, Math.round(p.right - right), Math.round(s.top - p.bottom), document.querySelectorAll('#renk-pop .pal-k use[href="#i-palet"]').length,
+      [...document.querySelectorAll('#renk-pop .alan input')].map((i) => i.value).join('/'), getComputedStyle(e).backgroundColor]; });
+  await page.fill('#renk-pop .alan.g input', '200');
   r.rgbYaz = await page.evaluate(() => window.lens.env.settings.color);
   const acik1 = await page.evaluate(() => document.querySelector('#renk-pop .acik > .tk').dataset.c);
   await page.click('#renk-pop .acik > .tk');
@@ -44,7 +46,7 @@ const { chromium } = require('playwright');
   await page.mouse.click(svK.x + svK.width * 0.5, svK.y + svK.height * 0.5);
   const okOnce = await page.evaluate(() => window.lens.env.settings.color);
   await page.keyboard.press('ArrowRight'); await page.keyboard.press('Shift+ArrowUp');
-  r.oklar = await page.evaluate((o) => [document.querySelector('#renk-pop .sv > i').classList.contains('etkin'), window.lens.env.settings.color !== o, document.querySelector('#renk-pop .alan.hex').value === window.lens.env.settings.color.toUpperCase()], okOnce);
+  r.oklar = await page.evaluate((o) => [document.querySelector('#renk-pop .sv > i').classList.contains('etkin'), window.lens.env.settings.color !== o, document.querySelector('#renk-pop .alan.hex input').value === window.lens.env.settings.color.toUpperCase()], okOnce);
   await page.keyboard.press('Escape');
   r.okBirak = await page.evaluate(() => [!document.querySelector('#renk-pop .sv > i').classList.contains('etkin'), !document.getElementById('renk-pop').classList.contains('hidden')]);
   const onceki = await page.evaluate(() => { delete window.EyeDropper; return window.lens.env.settings.color; });
@@ -63,7 +65,7 @@ const { chromium } = require('playwright');
   });
   r.eskiKayit = await page.evaluate(async () => (await import('./environment.js')).cleanSettings({ v: 1, sky: 'fiziksel' }).sky);
   const ok = r.panelYok && r.tarihSaatte && r.tarih.join() === '12,3' && r.sehir[0] === 'Ankara' && r.sehir[1] === 40 && r.sehir[2]
-    && r.ozel[0] === 'Özel konum' && r.ozel[1] && r.renk === '#123456' && r.secici.join() === '#336699,2,2,1,51/102/153/#336699' && r.rgbYaz === '#33c899' && r.ton.join() === '8,true,true,true,true' && r.pipet.join() === 'true,true,false' && r.oklar.join() === 'true,true,true' && r.okBirak.join() === 'true,true' && r.seciciKapandi && r.gunesYazisi && r.stil === '120,130,90' && errs.length === 0;
+    && r.ozel[0] === 'Özel konum' && r.ozel[1] && r.renk === '#123456' && r.secici.join() === '#336699,0,4,1,51/102/153/#336699,rgb(51, 102, 153)' && r.rgbYaz === '#33c899' && r.ton.join() === '7,true,true,true,true' && r.pipet.join() === 'true,true,false' && r.oklar.join() === 'true,true,true' && r.okBirak.join() === 'true,true' && r.seciciKapandi && r.gunesYazisi && r.stil === '120,130,90' && errs.length === 0;
   console.log(JSON.stringify({ ...r, errs, ok }));
   await browser.close();
   process.exit(ok ? 0 : 1);
