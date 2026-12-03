@@ -10,20 +10,25 @@ const { chromium } = require('playwright');
   await page.waitForFunction(() => window.lens && window.lens.defs.size >= 5, null, { timeout: 20000 });
   const r = {};
   r.panelYok = await page.evaluate(() => !document.getElementById('mod-ortam') && !document.querySelector('section.mod'));
-  // Tarih kol saatinde: gün ve ay değişince ortam güncellenir.
+  // Güneş şeridi (Özcan 03.12): gün, ay, şehir aynı şeritte; SU izle kapalıyken elle değişir, izleme kapanmaz/açılmaz.
+  await page.evaluate(() => window.lens.env.set({ follow: false }));
   await page.click('#rail .rb.saat');
   r.tarihSaatte = await page.evaluate(() => !!document.querySelector('#saat-pop #e-day') && !!document.querySelector('#saat-pop #e-month'));
   await page.fill('#e-day', '12'); await page.press('#e-day', 'Enter');
   await page.selectOption('#e-month', '3');
   r.tarih = await page.evaluate(() => [window.lens.env.settings.day, window.lens.env.settings.month]);
-  await page.click('#rail .rb.saat');
-  // Konum Pusula menüsünde: şehir seçilince enlem/boylam gelir; özel konumda kutular görünür.
-  await page.click('#rail .rb[aria-label="Pusula"]');
+  // Şehir seçilince enlem/boylam gelir; özel konumda kutular görünür.
   await page.selectOption('#e-city', { label: 'Ankara' });
   r.sehir = await page.evaluate(() => { const s = window.lens.env.settings; return [s.city, Math.round(s.lat), document.getElementById('e-custom').classList.contains('hidden')]; });
   await page.selectOption('#e-city', '');
   r.ozel = await page.evaluate(() => [window.lens.env.settings.city, !document.getElementById('e-custom').classList.contains('hidden')]);
-  await page.click('#rail .rb[aria-label="Pusula"]');
+  // SU izle açıkken şerit soluk ve dokunulmaz; izleme kapanınca Lens'in kendi değerleri (Ankara/özel, 12 Mart) korunur.
+  await page.evaluate(() => window.lens.env.set({ follow: true })); await page.waitForTimeout(100);
+  const once = await page.evaluate(() => { const s = window.lens.env.settings; return [s.day, s.month, s.lat]; });
+  r.suIzle = await page.evaluate(() => document.getElementById('saat-pop').classList.contains('su-izle') && getComputedStyle(document.getElementById('e-day')).pointerEvents === 'none');
+  await page.evaluate(() => window.lens.env.set({ follow: false }));
+  r.suIzle = r.suIzle && await page.evaluate((o) => { const s = window.lens.env.settings; return s.day === o[0] && s.month === o[1] && s.lat === o[2] && !document.getElementById('saat-pop').classList.contains('su-izle'); }, once);
+  await page.click('#rail .rb.saat');
   // Düz renk: Arka Plan menüsündeki renk kutusu ortamı değiştirir.
   r.renk = await page.evaluate(() => { const c = document.getElementById('e-color'); c.value = '#123456'; c.dispatchEvent(new Event('input')); return window.lens.env.settings.color; });
   // Renk paleti: Gökyüzü > Renk düğmesi (içi seçili renkle dolu) paleti açar; sağ kenarı şeridin sağ kenarıyla hizalı, şeritten bir ara (4) yukarıda, 50'de 234 × 305.
@@ -64,7 +69,7 @@ const { chromium } = require('playwright');
   });
   r.eskiKayit = await page.evaluate(async () => (await import('./environment.js')).cleanSettings({ v: 1, sky: 'fiziksel' }).sky);
   const ok = r.panelYok && r.tarihSaatte && r.tarih.join() === '12,3' && r.sehir[0] === 'Ankara' && r.sehir[1] === 40 && r.sehir[2]
-    && r.ozel[0] === 'Özel konum' && r.ozel[1] && r.renk === '#123456' && r.secici.join() === '#336699,0|234x305,4,1,51/102/153/#336699,rgb(51, 102, 153)' && r.rgbYaz === '#33c899' && r.ton.join() === '8,true,true,true,true' && r.pipet.join() === 'true,true,false' && r.oklar.join() === 'true,true,true' && r.okBirak.join() === 'true,true' && r.seciciKapandi && r.gunesYazisi && r.stil === '120,130,90' && errs.length === 0;
+    && r.ozel[0] === 'Özel konum' && r.ozel[1] && r.suIzle && r.renk === '#123456' && r.secici.join() === '#336699,0|234x305,4,1,51/102/153/#336699,rgb(51, 102, 153)' && r.rgbYaz === '#33c899' && r.ton.join() === '8,true,true,true,true' && r.pipet.join() === 'true,true,false' && r.oklar.join() === 'true,true,true' && r.okBirak.join() === 'true,true' && r.seciciKapandi && r.gunesYazisi && r.stil === '120,130,90' && errs.length === 0;
   console.log(JSON.stringify({ ...r, errs, ok }));
   await browser.close();
   process.exit(ok ? 0 : 1);

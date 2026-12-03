@@ -118,12 +118,8 @@
     :is(#hava-pop, #gok-pop, #goruntu-pop) .psep { width: 1px; align-self: stretch; max-height: calc(var(--k3) - 12px); margin: 6px -1px 6px 0; background: var(--line); }
     :is(#hava-pop, #gok-pop, #goruntu-pop) .pi { position: relative; display: flex; flex-direction: column; }
     /* Düğmeler sabit ve eşit genişlikte; seçilince genişlemez (Özcan 01.12 23:09). */
-    #saat-pop > button { width: var(--k3); height: var(--k3); border-radius: var(--r3); padding: 0 !important; display: grid; place-items: center; } /* ikonlu (Özcan 02.12) */
-    #saat-pop > button svg.i { width: var(--i3); height: var(--i3); }
-    #saat-pop > button.on { --ac-o: #F6A623; --ac-y: #FFC83A; --ac-yf: rgba(255,200,58,.35); --ac-h: #FF8A5F; --ac-r2: #F07A2C; --ac-n: #A9C1FF; --ac-nf: rgba(169,193,255,.25); --ac-s2: #FFE27A; color: var(--tx); }
-    #saat-pop > button:hover { transform: scale(1.08); transition: transform .15s; }
     /* Kare zemin yalnız üstüne gelince (Özcan 02.12 "her butonun üstüne gelince kare altyapısı"). */
-    #saat-pop > button:hover:not(.on), #hava-pop > .pi > button:hover:not(.on), #gok-pop > .pi > button:hover:not(.on), #goruntu-pop > .pi > button:hover:not(.on) { background: var(--hov); }
+    #saat-pop .gs button:hover:not(.on), #hava-pop > .pi > button:hover:not(.on), #gok-pop > .pi > button:hover:not(.on), #goruntu-pop > .pi > button:hover:not(.on) { background: var(--hov); }
     #stage .vp-head button:hover { background: var(--hov) !important; }
     /* Hava: başlıklar ikon; düğme ile gösterge aynı genişlikte (Özcan 01.12 23:12-23:13). */
     :is(#hava-pop, #gok-pop, #goruntu-pop) .pi > button { width: var(--k3); height: var(--k3); border-radius: var(--r3); padding: 0 !important; display: grid; place-items: center; }
@@ -401,17 +397,37 @@
     
     
     .dt2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
-     /* tarih kol saatine, şehir ve enlem/boylam Pusula'nın yanına taşındı */
-    #saat-pop .tarih { display: flex; gap: var(--ga); margin-right: 4px; align-items: center; }
-    #saat-pop .tarih input { width: 38px; text-align: center; } #saat-pop .tarih select { width: 84px; }
+    /* Güneş şeridi (Özcan 03.12 11:52, gunes_seridi_v4): gün, ay, şehir, Gölge, kuzey, saat. Alanlar düğme boyunda
+       (gün 1, ay 2, şehir 3 düğme genişliği); Gölge, kuzey ve saatin listesi altında dik kap olarak açılır.
+       SU izle açıkken Gölge dışındakiler soluk ve dokunulmaz. */
+    #saat-pop .sk { display: flex; gap: var(--ga); transition: opacity .2s; }
+    #saat-pop.su-izle .sk { opacity: .38; }
+    #saat-pop.su-izle .sk > * { pointer-events: none; }
+    #saat-pop :is(select, input[type=number]) { height: var(--k2); box-sizing: border-box; border-radius: var(--r2); font-size: var(--y2); font-weight: 600; text-align: center; text-align-last: center; padding: 0 4px !important; margin: 0; -webkit-appearance: none; appearance: none; -moz-appearance: textfield; background-image: none !important; cursor: pointer; }
+    #saat-pop input[type=number]::-webkit-inner-spin-button, #saat-pop input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+    #saat-pop #e-day { width: var(--k2); cursor: text; }
+    #saat-pop #e-month { width: calc(var(--k2) * 2 + var(--ga)); }
+    #saat-pop #e-city { width: calc(var(--k2) * 3 + var(--ga) * 2); }
+    #saat-pop #e-custom { display: flex; gap: var(--ga); margin: 0; }
+    #saat-pop #e-custom.hidden { display: none; }
+    #saat-pop #e-custom input { width: calc(var(--k2) * 1.6); cursor: text; }
+    #saat-pop .gs { position: relative; display: flex; }
+    #saat-pop .gs button { position: relative; display: grid; place-items: center; width: var(--k2); height: var(--k2); padding: 0 !important; border: 0; border-radius: var(--r2); background: none; color: var(--tx); cursor: pointer; }
+    #saat-pop .gs button svg.i { width: var(--i2); height: var(--i2); }
+    #saat-pop .gs button.pasif { opacity: .38; }
+    #saat-pop .gs.kuzey > .ld { align-content: center; gap: 0; }
+    #saat-pop .gs.kuzey > .ld svg.i { width: calc(var(--i2) * .82); height: calc(var(--i2) * .82); stroke-width: 1.6; }
+    #saat-pop .gs.kuzey .aci { font-size: var(--y5); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+    #saat-pop .gs .nokta { position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: #FF6A3D; display: none; }
+    #saat-pop.su-izle .gs.golge:not(.acik) .nokta { display: block; }
+    #saat-pop .gl { position: absolute; left: calc(var(--ks) * -1); top: calc(100% + var(--ks) + var(--ga)); display: flex; flex-direction: column; gap: var(--ga); padding: 0;
+      background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: var(--ks) solid var(--line); border-radius: var(--r1); box-shadow: var(--sh); }
+    #saat-pop .gs:not(.acik) > .gl { display: none; }
+    #saat-pop .gl > button.on { --ac-o: #F6A623; --ac-y: #FFC83A; --ac-yf: rgba(255,200,58,.35); --ac-h: #FF8A5F; --ac-r2: #F07A2C; --ac-n: #A9C1FF; --ac-nf: rgba(169,193,255,.25); --ac-s2: #FFE27A; }
+    #rail-tip.ust { transform: translate(-50%, -100%); }
+    #rail .rb.saat svg.i { overflow: visible; } /* güneş ışınları ikon kutusunu yarım birim aşar */
     /* Gün kutusunda ok yok, tıklayınca elle yazılır; ay kutusunda ok yok, en uzun ay adı kadar dar (Özcan 02.12). */
-    #saat-pop .tarih input[type=number] { -moz-appearance: textfield; appearance: textfield; }
-    #saat-pop .tarih input[type=number]::-webkit-inner-spin-button, #saat-pop .tarih input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
-    #saat-pop .tarih select { -webkit-appearance: none; appearance: none; background-image: none !important; width: 62px; padding-left: 4px !important; padding-right: 4px !important; text-align: center; text-align-last: center; cursor: pointer; }
     
-    /* Konum: Pusula açılınca düğmenin soluna açılır (Özcan 01.12 23:28). */
-    #konum-pop { position: fixed; z-index: 11; display: flex; align-items: center; gap: var(--ga); padding: var(--pk2); transform: translateY(-50%); background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: var(--ks) solid var(--line); border-radius: var(--r1); box-shadow: var(--sh); }
-    #konum-pop.hidden { display: none; }
     /* Fare menüsü: üç fare ikonu, altında tuşun işi; tıklayınca Döndür → Kaydır → Yok (Özcan 02.12). */
     /* Görüntü: Hızlı/Dengeli/Keskin | SketchUp/Sinematik (Özcan 02.12 "üç kip"); çözünürlük alt ortada. */
     /* Çözünürlük göstergesi çerçevesiz, öbür göstergelerle aynı 44 px, alttaki % yazısının tam üstünde (Özcan 02.12). */
@@ -436,7 +452,11 @@
     body.perf-nocam #status.ok i, body.perf-nocam #status.ok i::before { animation: none; }
     #status.ok i::after { content: ""; width: calc(7px + var(--f, 0) * 11px); height: calc(7px + var(--f, 0) * 11px); border-radius: 50%;
       background: var(--fc, #3ECF8E); box-shadow: 0 0 0 2px rgba(255,255,255,.08); transition: width .4s, height .4s, background .4s; }
-    /* Çözünürlük göstergesi: kademeli 4 çubuk (%50 / %75 / %100 / %150). */
+    /* FPS ekranın tazeleme hızının %85'ini geçince daire logodaki gibi parlar (Özcan 03.12): turuncu geçiş ve yumuşak ışıma. */
+    #status.ok.parla i::after { background: linear-gradient(135deg, #FFC857, #FF5E3A); animation: fps-parla 1.8s ease-in-out infinite; }
+    #status.ok.parla i::before { background: #FF8A5F; }
+    @keyframes fps-parla { 0%, 100% { box-shadow: 0 0 4px 1px rgba(255,106,61,.45); } 50% { box-shadow: 0 0 12px 4px rgba(255,138,95,.8); } }
+    body.perf-nocam #status.ok.parla i::after { animation: none; }
     #fare-pop { position: fixed; z-index: 11; display: flex; gap: var(--ga); padding: var(--pk3); transform: translateY(-50%); background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: var(--ks) solid var(--line); border-radius: var(--r1); box-shadow: var(--sh); }
     #fare-pop.hidden { display: none; }
     /* Fare menüsü A · yalnız ikon (Özcan 02.12): 4 fare (yan tuş en solda); her birinin altında şeridin dışında işlev düğmesi. */
@@ -463,17 +483,7 @@
     #fare-pop .fl > button:hover { background: rgba(255,255,255,.12); }
     #fare-pop .fl > button svg.i { width: var(--i3); height: var(--i3); }
     #fare-pop .fl > button.on { background: rgba(255,106,61,.16); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
-    #konum-pop .kp-tog { display: flex; gap: var(--ga); padding-right: 8px; margin-right: 2px; border-right: 1px solid var(--line); }
-    #konum-pop .kp-tog.sag { padding: 0 0 0 8px; margin: 0 0 0 2px; border-right: 0; border-left: 1px solid var(--line); }
-    #konum-pop .kt { display: grid; place-items: center; width: var(--k3); height: var(--k3); border: 0; border-radius: var(--r3); background: none; color: var(--mut); cursor: pointer; padding: 0; }
-    #konum-pop .kt svg.i { width: var(--i3); height: var(--i3); }
     #gok-pop .pi.ust.hdri-ac svg.i { width: var(--i4); height: var(--i4); } /* K44 → ikon 30 */
-    #konum-pop .kt:hover { background: var(--hov); color: var(--tx); }
-    #konum-pop .kt.on { background: rgba(255,106,61,.16); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
-    #konum-pop select { width: 118px; }
-    :is(#konum-pop, #saat-pop) :is(select, input[type=number], input[type=text]) { height: var(--k3); box-sizing: border-box; border-radius: var(--r3); }
-    #konum-pop .dt2 { display: flex !important; gap: var(--ga); margin: 0; }
-    #konum-pop .dt2 input { width: 72px; }
     
     .nb { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
     .nb .t { font-size: var(--y3); color: var(--mut); }
@@ -715,6 +725,7 @@
     <symbol id="i-h-birikme" viewBox="0 0 24 24"><!-- kardan adam: kırmızı atkı, havuç sola (Özcan 02.12 03:52) --><circle cx="12" cy="15.6" r="4.6" vector-effect="non-scaling-stroke"/><circle cx="12" cy="7.6" r="3" vector-effect="non-scaling-stroke"/><path style="stroke:var(--ac-o,currentColor)" d="M11.4 7.7 8.6 8.6l2.9.4" vector-effect="non-scaling-stroke"/><path style="stroke:var(--ac-r,currentColor)" d="M9.2 10.4c1.9.8 3.7.8 5.6 0M13.9 10.8l.7 2.6" vector-effect="non-scaling-stroke"/><path d="M7.6 14 4.6 12M16.4 14l3-2" vector-effect="non-scaling-stroke"/><path style="stroke:var(--ac-lb,currentColor)" d="M3 21.4c3-1.4 6-1.4 9 0s6 1.4 9 0" vector-effect="non-scaling-stroke"/></symbol>
     <symbol id="i-test" viewBox="0 0 24 24"><path d="M3.8 17.5A9 9 0 1 1 20.2 17.5" vector-effect="non-scaling-stroke"/><path d="M12 14.5l4.3-4.6" vector-effect="non-scaling-stroke"/><circle cx="12" cy="14.5" r="1.4" vector-effect="non-scaling-stroke"/></symbol>
     <symbol id="i-r-hava" viewBox="0 0 24 24"><mask id="mk-hava" maskUnits="userSpaceOnUse" x="-2" y="-2" width="28" height="28"><rect x="-2" y="-2" width="28" height="28" fill="#fff" vector-effect="non-scaling-stroke"/><g style="fill:#000;stroke:#000;stroke-width:4.4"><path d="M6.6 19.5h9.8a3.7 3.7 0 0 0 .5-7.4 5.1 5.1 0 0 0-9.9 1 3.2 3.2 0 0 0-.4 6.4z" transform="translate(13.4 9.8) scale(0.82) translate(-12 -12)" vector-effect="non-scaling-stroke"/></g></mask><g mask="url(#mk-hava)"><g transform="translate(6.0 4.8) scale(0.58) translate(-12 -12)"><circle cx="12" cy="12" r="4" vector-effect="non-scaling-stroke"/><path d="M18.60 12.00L21.00 12.00M12.00 18.60L12.00 21.00M7.33 16.67L5.64 18.36M5.40 12.00L3.00 12.00M7.33 7.33L5.64 5.64M12.00 5.40L12.00 3.00M16.67 7.33L18.36 5.64" vector-effect="non-scaling-stroke"/></g></g><use href="#n-bulut" transform="translate(13.4 9.8) scale(0.82) translate(-12 -12)" /><path d="M11.2 18.6l-.9 2.6M14.2 18.6l-.9 2.6M17.2 18.6l-.9 2.6" style="stroke:var(--ac-b,currentColor)" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-r-gunes" viewBox="0 0 24 24" style="overflow:visible"> <ellipse cx="12" cy="17" rx="9" ry="3.2" vector-effect="non-scaling-stroke"/> <path d="M12 17 L3.8 15.2 L4.4 17.6z" style="fill:currentColor;fill-opacity:.75;stroke:none"/> <path d="M12 17V8.5l4 8.5z" style="fill:currentColor;fill-opacity:.3;stroke-linejoin:round" vector-effect="non-scaling-stroke"/> <g style="stroke:#FFC83A" vector-effect="non-scaling-stroke"> <circle cx="19.2" cy="4.4" r="2.15" style="fill:rgba(255,200,58,.35)" vector-effect="non-scaling-stroke"/> <path d="M22.75 4.40L24.05 4.40M21.71 6.91L22.62 7.82M19.20 7.95L19.20 9.25M16.69 6.91L15.78 7.82M15.65 4.40L14.35 4.40M16.69 1.89L15.78 0.98M19.20 0.85L19.20 -0.45M21.71 1.89L22.62 0.98" vector-effect="non-scaling-stroke"/> </g> </symbol> <!-- Güneş saati v2 (Özcan 03.12 15:10, F; ışınlar kenarı aşar: overflow görünür) -->
     <symbol id="i-r-saat" viewBox="0 0 24 24"><path d="M9 6.6 9.6 2.8h4.8l.6 3.8M9 17.4l.6 3.8h4.8l.6-3.8" vector-effect="non-scaling-stroke"/><circle cx="12" cy="12" r="5.6" vector-effect="non-scaling-stroke"/><path d="M12 9.3V12l1.9 1.3" vector-effect="non-scaling-stroke"/></symbol>
     <symbol id="i-r-eksen" viewBox="0 0 24 24"><g stroke-width="2"><path d="M9 15V4" stroke="#4C8DFF" vector-effect="non-scaling-stroke"/><path d="M9 15l10 4" stroke="#E5484D" vector-effect="non-scaling-stroke"/><path d="M9 15l-6 4" stroke="#2ECC71" vector-effect="non-scaling-stroke"/><circle cx="9" cy="15" r="1.5" fill="currentColor" stroke="none" vector-effect="non-scaling-stroke"/></g></symbol>
     <symbol id="i-r-cizgi" viewBox="0 0 24 24"><path d="M4 20L20 4" vector-effect="non-scaling-stroke"/><path d="M4 13l7-7M11 20l7-7" vector-effect="non-scaling-stroke"/></symbol>
@@ -767,13 +778,12 @@
   <!-- Sağ kenar: Lens grupları yerine yalnız ikonlu açma/kapama düğmeleri (viewer.js doldurur). -->
   <button id="b-tema" class="rb tema" aria-label="Tema"></button>
   <div id="rail" role="toolbar" aria-label="Görünüm düğmeleri"></div>
-  <div id="saat-pop" class="seg hidden" role="group" aria-label="Zaman"></div>
+  <div id="saat-pop" class="hidden" role="group" aria-label="Güneş"></div>
   <div id="hava-pop" class="seg hidden" role="group" aria-label="Hava"></div>
   <div id="gok-pop" class="seg hidden" role="group" aria-label="Arka Plan"></div>
   <div id="ayar-pop" class="hidden" role="group" aria-label="Ayarlar"></div>
   <div id="fare-pop" class="hidden" role="group" aria-label="Fare"></div>
   <div id="goruntu-pop" class="seg hidden" role="group" aria-label="Görüntü"></div>
-  <div id="konum-pop" class="hidden" role="group" aria-label="Konum"></div>
   <div id="rail-tip"></div>
 
   <!-- Kamera ve görünüm bölümü kalktı (Özcan 01.12): izleme Live logosunda, gölge ve zemin sağ kenarda,

@@ -51,7 +51,7 @@ export const DEFAULTS = Object.freeze({
   autoExp: true,
   exposure: 0,         // EV
   preset: '',          // eski tek hazır ayar (geriye uyum)
-  zaman: '',           // zaman hazır ayarı: sabah | ogle | aksam | gece
+  zaman: 'ogle',       // zaman hazır ayarı: sabah | ogle | aksam (varsayılan Öğle, Özcan 03.12)
   hava: '',            // hava hazır ayarı: acik | bulutlu | yagmur | kar | sis
 });
 
@@ -92,7 +92,14 @@ export const WEATHER_PRESETS = {
   kar:     { label: 'Kar',     cloud: 0.85, fog: 0.22, rain: 0,   snow: 0.7, wet: 0,    wind: 0.25, snowCover: true, birikme: 1 },
   sis:     { label: 'Sis',     cloud: 0.6,  fog: 0.75, rain: 0,   snow: 0,   wet: 0.2,  wind: 0.1, birikme: 0 },
 };
-export const TIME_KEYS = ['hour', 'month', 'day', 'lat', 'lon', 'tz', 'city', 'follow'];
+export const TIME_KEYS = ['hour', 'month', 'day', 'lat', 'lon', 'tz', 'city'];
+/** Zaman hazır ayarının saati: o günün doğuş/batışına göre (Lens'in kendi tarih ve konumu). */
+export function presetHour(key, s) {
+  const { rise, set } = sunTimes(s.lat, s.lon, s.tz, s.month, s.day);
+  const r = rise ?? 6;
+  const st = set ?? 18;
+  return { sabah: r + 1.6, ogle: (r + st) / 2, aksam: st - 0.45, gece: Math.min(23.5, st + 2.5) }[key];
+}
 export const WEATHER_KEYS = ['cloud', 'fog', 'rain', 'snow', 'wet', 'wind', 'snowCover', 'birikme'];
 
 export const SKY_TYPES = ['sketchup', 'fiziksel', 'hdri', 'renk'];
@@ -744,15 +751,13 @@ export class Environment {
 
   /** Ayarları değiştirir. silent: kaydetme/yayınlama yapma (ör. eklentiden geldiyse). */
   set(patch, { silent = false } = {}) {
-    // Saat/konum elle değiştiyse SketchUp izleme bırakılır.
-    if (!silent && this.settings.follow && patch.follow === undefined &&
-        ['hour', 'month', 'day', 'lat', 'lon', 'tz', 'north', 'city'].some((k) => k in patch)) {
-      this.adoptSketchUpSun();
-      patch = { ...patch, follow: false };
+    // SketchUp izleme yalnız SU düğmesiyle açılıp kapanır (Özcan 03.12): tarih/saat/konum değişince izleme
+    // kapanmaz; izleme kapanınca Lens'in kendi değerleri SketchUp'ınkilerle ezilmez.
+    // Elle değişen saat zaman hazır ayarını bozar; tarih ya da konum değişince hazır ayarın saati yeniden hesaplanır.
+    if (!('zaman' in patch) && 'hour' in patch && patch.hour !== this.settings.hour) patch = { ...patch, zaman: '' };
+    else if (!('hour' in patch) && TIME_PRESETS[patch.zaman ?? this.settings.zaman] && TIME_KEYS.some((k) => k !== 'hour' && k in patch && patch[k] !== this.settings[k])) {
+      patch = { ...patch, hour: presetHour(patch.zaman ?? this.settings.zaman, { ...this.settings, ...patch }) };
     }
-    if (patch.follow === false && this.settings.follow) this.adoptSketchUpSun();
-    // Elle değişen saat/konum zaman hazır ayarını, hava değeri hava hazır ayarını bozar.
-    if (!('zaman' in patch) && TIME_KEYS.some((k) => k in patch && patch[k] !== this.settings[k])) patch = { ...patch, zaman: '' };
     if (!('hava' in patch) && WEATHER_KEYS.some((k) => k in patch && patch[k] !== this.settings[k])) patch = { ...patch, hava: '' };
     this.settings = cleanSettings({ ...this.settings, ...patch });
     this.apply();
@@ -767,12 +772,7 @@ export class Environment {
   /** Zaman hazır ayarı: saati o günün doğuş/batışına göre ayarlar. */
   applyTime(key) {
     if (!TIME_PRESETS[key]) return;
-    const s = this.currentSolar();
-    const { rise, set } = sunTimes(s.lat, s.lon, s.tz, s.month, s.day);
-    const r = rise ?? 6;
-    const st = set ?? 18;
-    const hour = { sabah: r + 1.6, ogle: (r + st) / 2, aksam: st - 0.45, gece: Math.min(23.5, st + 2.5) }[key];
-    const patch = { zaman: key, hour, follow: false, preset: '' };
+    const patch = { zaman: key, hour: presetHour(key, this.settings), preset: '' };
     if (this.settings.sky !== 'fiziksel') patch.sky = 'fiziksel';
     this.set(patch);
   }

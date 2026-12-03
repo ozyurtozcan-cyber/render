@@ -930,11 +930,13 @@ const nav = initNavigation({ canvas, controls, getCamera: () => camera, pickable
     let acc = 0, fxs = 0, fys = 0, raf = 0;
     const apply = () => {
       raf = 0;
+      // SketchUp izlenirken güneş SketchUp'tan gelir; fare izlemeyi kapatmaz (Özcan 03.12: yalnız SU düğmesi).
+      if (env.settings.follow) { fxs = 0; fys = 0; flash("Güneş SketchUp'tan geliyor. Kendi güneşin için SU düğmesini kapat."); return; }
       const st = env.settings;
       const hour = THREE.MathUtils.clamp(st.hour + fxs * 12, 0, 23.99);
       acc += -fys * 182; fxs = 0; fys = 0;
       const g = Math.trunc(acc); acc -= g;
-      const patch = { follow: false, hour };
+      const patch = { hour };
       if (g) {
         const y0 = new Date(2026, 0, 1), doy = Math.round((new Date(2026, st.month - 1, st.day) - y0) / 864e5);
         const nd = new Date(2026, 0, 1 + (((doy + g) % 365) + 365) % 365);
@@ -1176,7 +1178,9 @@ panel.onCompass(() => groups.refresh());
 // En üstte kol saati: Sabah / Öğle / Akşam / Gece seçimlerini açar (Özcan 23:47).
 // Kol saatinin altında hava: Açık / Bulutlu / Yağmur / Kar / Sis (Özcan 01.12 21:59; Hava Ortam'dan kalktı).
 // Görüntü kalitesi Hava grubunun altında (Özcan 02.12 "butonunu havanın altına al").
-const RAIL = [['Zaman', 'r-saat', 'saat'], ['Hava', 'r-hava', 'hava'], ['Arka Plan', 'r-gok', 'gok'] /* ad: Özcan 02.12 "Arka Plan ok" */, ['Görüntü', 'ekran', 'goruntu'] /* ad: Özcan 02.12 */, null, /* ['Eksenler', 'eksen'], ['Kuzey rozeti', 'kuzey'], Pusula'nın içinde (Özcan 02.12) */ ['Pusula', 'pusula2'], null,
+// Güneş (Özcan 03.12 11:52, gunes_seridi_v4): en üstte güneş saati; şeridinde gün, ay, şehir, Gölge, kuzey, saat.
+// Pusula düğmesi sütundan kalktı: Pusula / Rozet / Eksen Güneş şeridindeki kuzey düğmesinden açılır.
+const RAIL = [['Güneş', 'r-gunes', 'saat'], ['Hava', 'r-hava', 'hava'], ['Arka Plan', 'r-gok', 'gok'] /* ad: Özcan 02.12 "Arka Plan ok" */, ['Görüntü', 'ekran', 'goruntu'] /* ad: Özcan 02.12 */, null,
   /* ['Görünüm paneli', 'gpanel'], kalktı: Özcan 01.12 "gereksiz" (view_pad.js IZGARA) */
   /* ['Gölgeler', 'golge'], ['Keskin gölgeler', 'keskin'], ['Güneş tonları', 'gton'], ['Mesafe tonu', 'mesafe'], null,
      hava menüsüne taşındılar: Gölge Güneş'in solunda, üstünde Keskin, altında Mesafe tonu; Güneş tonları SU'nun üstünde (Özcan 02.12) */
@@ -1203,8 +1207,6 @@ try { localStorage.removeItem('lens.boyut'); arayuzBoyu.ayarla(localStorage.getI
 // Gökyüzü Hava'nın altında (Özcan 02.12): SketchUp, Fiziksel, HDRI, Renk; seçilinin altında gökyüzü ışığı.
 const SKY_PRESETS = { sketchup: { label: 'SketchUp stili', skyPower: 1 }, fiziksel: { label: 'Fiziksel gökyüzü', skyPower: 1 }, hdri: { label: 'HDRI', skyPower: 1 }, renk: { label: 'Düz renk', skyPower: 1 } };
 const POPS = {
-  // Sabah/Öğle/Akşam/Gece seçilince ayar kapanır (Özcan 02.12 "zamanda ikinci tık ayarı kapatsın").
-  saat: { presets: TIME_PRESETS, key: 'zaman', apply: (k) => env.applyTime(k), closeOnPick: true, icons: true },
   // Etkin hava seçeneğinin altında şiddet göstergesi ve aşağı/yukarı düğmeleri (Özcan 01.12 22:01).
   // Seçili havaya yeniden basınca kapanır (Özcan 02.12 "tekrar basınca deaktif olsun, gölge gibi").
   hava: { presets: WEATHER_PRESETS, key: 'hava', apply: (k) => (env.settings.hava === k ? (k === 'acik' ? null : (env.clearWeather(), env.applyWeather('acik'))) : env.applyWeather(k)), /* kapatınca Güneş'e döner (Testçi 02.12) */ level: { acik: 'sunPower', bulutlu: 'cloud', yagmur: 'rain', kar: 'snow', sis: 'fog' },
@@ -1214,20 +1216,6 @@ const POPS = {
   gok: { presets: SKY_PRESETS, key: 'sky', icons: true, level: { sketchup: 'skyPower', fiziksel: 'skyPower', hdri: 'skyPower', renk: 'skyPower' },
     apply: (k) => { if (k === 'hdri' && !env.hdri && !hdriPick()) $('e-hdri').click(); env.set({ sky: k }); } },
 };
-// Konum (şehir, enlem, boylam): Pusula açılınca düğmenin soluna açılır (Özcan 01.12 23:28).
-// Ortam'daki alanlar buraya taşınır; olayları env_panel.js'te aynen çalışır.
-const konumPop = $('konum-pop');
-konumPop.append($('e-custom'), $('e-city')); // enlem, boylam, sağında konum (Özcan 01.12 23:30)
-let konumCompass = null; // büyük pusula menüyle birlikte açılır/kapanır
-function showKonum(on, b) {
-  if (on) for (const f of popShows) f(false);
-  konumPop.classList.toggle('hidden', !on);
-  konumCompass?.(on);
-  if (on && b) { const q = b.getBoundingClientRect(); konumPop.style.right = sutunSolu(); konumPop.style.top = `${q.top + q.height / 2}px`; }
-  railRefresh();
-}
-popShows.push((on) => { if (!on) showKonum(false); });
-// Görüntüye tıklamak Pusula menüsünü kapatmaz: büyük pusula harflerinden çevrilirken açık kalmalı.
 {
   const box = $('rail'), tip = $('rail-tip');
   const item = (label) => { for (const g of groups.groups) for (const it of g.items) if (it.label === label) return it; return null; };
@@ -1238,8 +1226,121 @@ popShows.push((on) => { if (!on) showKonum(false); });
   themeBtn.addEventListener('mouseenter', () => showTip(themeBtn));
   themeBtn.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
   setTheme(document.documentElement.dataset.t);
+  // Güneş şeridi (Özcan 03.12 11:52, gunes_seridi_v4): gün, ay, şehir, Gölge, kuzey, saat tek sırada.
+  // Gölge, kuzey ve saat düğmelerinin listesi altında dik açılır. SU izle açıkken tarih, şehir, kuzey ve saat
+  // soluk ve dokunulmaz (üstüne gelince "SketchUp'tan geliyor"); izleme yalnız SU düğmesiyle açılıp kapanır.
+  function gunesSeridi(r) {
+    const b = document.createElement('button');
+    b.className = 'rb saat'; b.setAttribute('aria-label', r[0]);
+    b.innerHTML = `<svg class="i"><use href="#i-${r[1]}"/></svg>`;
+    const pop = $('saat-pop');
+    const SK = "SketchUp'tan geliyor";
+    const ustTip = (el, t) => { const q = el.getBoundingClientRect(); tip.textContent = t; tip.classList.add('ust'); tip.style.left = `${q.left + q.width / 2}px`; tip.style.top = `${q.top - 8}px`; tip.style.display = 'block'; };
+    const tipKapat = () => { tip.style.display = 'none'; tip.classList.remove('ust'); };
+    const sk = (...els) => {
+      const w = document.createElement('div'); w.className = 'sk'; w.append(...els); pop.appendChild(w);
+      w.addEventListener('mouseenter', () => { if (env.settings.follow) ustTip(w, SK); });
+      w.addEventListener('mouseleave', tipKapat);
+      return w;
+    };
+    // Açılır liste: düğme + altında dik kap. Aynı anda tek liste açık.
+    const listeler = [];
+    const liste = (cls, ad, icerik) => {
+      const g = document.createElement('div'); g.className = `gs ${cls}`;
+      const x = document.createElement('button'); x.className = 'ld'; x.title = ad; x.setAttribute('aria-label', ad); x.innerHTML = icerik;
+      const l = document.createElement('div'); l.className = 'gl'; l.setAttribute('role', 'menu');
+      g.append(x, l);
+      const ac = (on) => { for (const o of listeler) if (o !== g) { o.classList.remove('acik'); o.firstChild.classList.remove('on'); } g.classList.toggle('acik', on); x.classList.toggle('on', on); };
+      x.addEventListener('click', () => ac(!g.classList.contains('acik')));
+      g.ac = ac; listeler.push(g);
+      return [g, l];
+    };
+    const ogeEkle = (l, ad, icon, get, set, cls = '') => {
+      const y = document.createElement('button'); y.className = cls; y.title = ad; y.setAttribute('aria-label', ad);
+      y.innerHTML = `<svg class="i"><use href="#${icon}"/></svg>`;
+      y.addEventListener('click', () => { set(!get()); groups.refresh(); isaretle(); });
+      l.appendChild(y); ogeler.push([y, get]);
+      return y;
+    };
+    const ogeler = [];
+    // 1-3: gün, ay, şehir (+ özel konumda enlem/boylam)
+    sk($('e-day'));
+    sk($('e-month'));
+    sk($('e-city'), $('e-custom'));
+    // 4: Gölge listesi: SU izle, Gölge, Keskin gölge, Güneş tonları, Mesafe tonu (Hava şeridinden geldi)
+    const [gG, gL] = liste('golge', 'Gölge', '<svg class="i"><use href="#i-r-golge"/></svg><i class="nokta"></i>');
+    pop.appendChild(gG);
+    ogeEkle(gL, 'SketchUp gölgesini izle', 'i-h-sugolge', () => !!env.settings.follow, (v) => env.set({ follow: v }), 'su');
+    const it = (l) => item(l) || { get: () => false, set: () => {} };
+    const golgeIt = it('Gölgeler');
+    ogeEkle(gL, 'Gölge', 'i-r-golge', golgeIt.get, golgeIt.set);
+    const keskin = ogeEkle(gL, 'Keskin gölge', 'i-r-keskin', it('Keskin gölgeler').get, it('Keskin gölgeler').set);
+    ogeEkle(gL, 'Güneş tonları', 'i-r-gton', it('Güneş tonları').get, it('Güneş tonları').set);
+    ogeEkle(gL, 'Mesafe tonu', 'i-r-mesafe', it('Mesafe tonu').get, it('Mesafe tonu').set);
+    // 5: kuzey: düğmede açı; listesi Pusula (büyük pusula), Rozet, Eksen
+    const [kG, kL] = liste('kuzey', 'Kuzey', '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="9.5" r="7"/><path class="ig" d="M12 3.6l2.4 6.4h-4.8z" style="fill:#FF6A3D;stroke:none"/></svg><b class="aci">0°</b>');
+    sk(kG);
+    const pusulaIt = it('Pusula');
+    ogeEkle(kL, 'Pusula', 'i-r-pusula2', pusulaIt.get, pusulaIt.set);
+    ogeEkle(kL, 'Rozet', 'i-r-kuzey', it('Kuzey rozeti').get, it('Kuzey rozeti').set);
+    ogeEkle(kL, 'Eksen', 'i-r-eksen', it('Eksenler').get, it('Eksenler').set);
+    // 6: saat: seçili zamanın ikonu; listesi Sabah / Öğle / Akşam, seçince kapanır (varsayılan Öğle)
+    const ZAMAN = [['sabah', 'Sabah'], ['ogle', 'Öğle'], ['aksam', 'Akşam']];
+    const [sG, sL] = liste('saat', 'Saat', '<svg class="i"><use href="#i-h-ogle"/></svg>');
+    sk(sG);
+    for (const [k, ad] of ZAMAN) {
+      const y = document.createElement('button'); y.dataset.v = k; y.title = ad; y.setAttribute('aria-label', ad);
+      y.innerHTML = `<svg class="i"><use href="#i-h-${k}"/></svg>`;
+      y.addEventListener('click', () => { env.applyTime(k); sG.ac(false); isaretle(); });
+      sL.appendChild(y);
+    }
+    // Elle ayarlanan saat en yakın hazır zamanla gösterilir.
+    const zamanNe = () => {
+      const s = env.settings;
+      if (s.zaman && s.zaman !== 'gece' && TIME_PRESETS[s.zaman]) return s.zaman;
+      const c = env.info(), o = (c.rise != null && c.set != null) ? (c.rise + c.set) / 2 : 12.5;
+      return c.hour < o - 2 ? 'sabah' : c.hour > o + 2 ? 'aksam' : 'ogle';
+    };
+    const isaretle = () => {
+      const su = !!env.settings.follow;
+      pop.classList.toggle('su-izle', su);
+      for (const [y, get] of ogeler) { const on = !!get(); y.classList.toggle('on', on); y.setAttribute('aria-pressed', String(on)); }
+      keskin.classList.toggle('pasif', !golgeIt.get());
+      const z = zamanNe();
+      sG.firstChild.querySelector('use').setAttribute('href', `#i-h-${z}`);
+      sG.firstChild.title = `Saat: ${ZAMAN.find((x) => x[0] === z)[1]}`;
+      for (const y of sL.children) y.classList.toggle('on', !su && y.dataset.v === env.settings.zaman);
+      const n = Math.round(((env.info().north % 360) + 540) % 360 - 180);
+      kG.querySelector('.ig').setAttribute('transform', `rotate(${n} 12 9.5)`);
+      kG.querySelector('.aci').textContent = `${n}°`;
+      // İzleme açılınca tarih/kuzey/saat listeleri kapanır (soluk ve dokunulmaz).
+      if (su) for (const o of [kG, sG]) if (o.classList.contains('acik')) o.ac(false);
+    };
+    const show = (on) => {
+      if (on) for (const f of popShows) if (f !== show) f(false);
+      pop.classList.toggle('hidden', !on); b.classList.toggle('on', on);
+      if (!on) { for (const o of listeler) o.ac(false); if (pusulaIt.get()) { pusulaIt.set(false); groups.refresh(); } tipKapat(); return; }
+      isaretle(); tip.style.display = 'none'; yerlestir();
+    };
+    const yerlestir = () => {
+      const q = b.getBoundingClientRect();
+      pop.style.right = sutunSolu();
+      pop.style.top = `${q.top + q.height / 2 - pop.offsetHeight / 2}px`;
+    };
+    popShows.push(show);
+    b.addEventListener('click', () => show(pop.classList.contains('hidden')));
+    b.addEventListener('mouseenter', () => { if (pop.classList.contains('hidden')) showTip(b); });
+    b.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
+    // Büyük pusula harflerinden çevrilirken şerit açık kalır; yoksa görüntüye tıklamak kapatır.
+    canvas.addEventListener('pointerdown', () => { if (!pusulaIt.get()) show(false); });
+    env.onChange(() => { if (!pop.classList.contains('hidden')) isaretle(); });
+    const r0 = groups.refresh; groups.refresh = () => { r0(); if (!pop.classList.contains('hidden')) isaretle(); };
+    window.addEventListener('resize', () => { if (!pop.classList.contains('hidden')) yerlestir(); }); // arayüz boyu değişince yeniden yerleşir
+    box.appendChild(b);
+  }
   for (const r of RAIL) {
     if (!r) { const sp = document.createElement('div'); sp.className = 'rsep'; box.appendChild(sp); continue; }
+    if (r[2] === 'saat') { gunesSeridi(r); continue; }
     const popDef = POPS[r[2]];
     if (popDef) { // kol saati ve hava: yanında seçim düğmeleri açılır
       const b = document.createElement('button');
@@ -1344,45 +1445,7 @@ popShows.push((on) => { if (!on) showKonum(false); });
         const ref = v.above && pop.querySelector(`.pi[data-v="${v.above}"]`);
         if (ref) { col.classList.add('ust'); ref.appendChild(col); } else if (v.first) { const sp = document.createElement('div'); sp.className = 'psep'; pop.prepend(col, sp); } else pop.appendChild(col);
       }
-      // Güneş'in üstünde "SketchUp gölgelerini izle" düğmesi (Özcan 02.12, logo A): basılıyken Lens güneşi
-      // SketchUp Gölgeler ayarını (tarih, saat, konum) canlı izler; Lens'te saat elle değişince kapanır.
-      const suRef = popDef.key === 'hava' && pop.querySelector('.pi[data-v="acik"]');
-      if (suRef) {
-        const col = document.createElement('div'); col.className = 'pi ust su';
-        const x = document.createElement('button');
-        x.innerHTML = '<svg class="i"><use href="#i-h-sugolge"/></svg>';
-        x.title = 'SketchUp gölgelerini izle'; x.setAttribute('aria-label', 'SketchUp gölgelerini izle');
-        x.addEventListener('click', () => env.set({ follow: !env.settings.follow }));
-        col.appendChild(x); suRef.appendChild(col);
-        const markSu = () => x.classList.toggle('on', !!env.settings.follow);
-        env.onChange(markSu); markSu();
-        // Lens grupları açma/kapamaları hava menüsünde küçük düğmeler; sağ kenardan kalktılar (Özcan 02.12).
-        const tog = (label, icon, cls, host) => {
-          const it = item(label); if (!it) return null;
-          const c = document.createElement('div'); c.className = `pi ${cls}`;
-          const y = document.createElement('button');
-          y.innerHTML = `<svg class="i"><use href="#i-r-${icon}"/></svg>`;
-          y.title = label; y.setAttribute('aria-label', label);
-          const m = () => y.classList.toggle('on', !!it.get());
-          y.addEventListener('click', () => { it.set(!it.get()); groups.refresh(); m(); });
-          c.appendChild(y); host.appendChild(c); m();
-          return c;
-        };
-        // Güneş tonları SU düğmesinin üstünde ("güneş tonunu hava/güneşin üstüne al").
-        tog('Güneş tonları', 'gton', 'ust gton', suRef);
-        // Gölge Güneş'in solunda; üstünde Keskin, altında Mesafe tonu ("gölgeler gölge olsun güneşin soluna gitsin
-        // üstünde keskin altında mesafe tonu olsun").
-        const gl = tog('Gölgeler', 'golge', 'golge', pop);
-        if (gl) {
-          suRef.before(gl);
-          const gb = gl.querySelector('button'); gb.title = 'Gölge'; gb.setAttribute('aria-label', 'Gölge');
-          // Keskin yalnız Gölge açıkken görünür (Özcan 02.12 "gölge açmayınca keskin gölge görünmesin").
-          const syncG = () => gl.classList.toggle('kapali', !gb.classList.contains('on'));
-          tog('Keskin gölgeler', 'keskin', 'ust', gl);
-          tog('Mesafe tonu', 'mesafe', 'alt', gl);
-          gb.addEventListener('click', syncG); syncG();
-        }
-      }
+      // SU izle, Gölge, Keskin, Güneş tonları ve Mesafe tonu Güneş şeridindeki Gölge listesine taşındı (Özcan 03.12).
       let renkSecici = null;
       // Gökyüzü: HDRI'nin altında dosya seç, Renk'in altında renk kutusu (Ortam'daki alanlar buraya taşınır).
       if (popDef.key === 'sky') {
@@ -1580,43 +1643,20 @@ popShows.push((on) => { if (!on) showKonum(false); });
     const b = document.createElement('button');
     b.className = 'rb'; b.setAttribute('aria-label', r[0]);
     b.innerHTML = `<svg class="i"><use href="#i-r-${r[1]}"/></svg>`;
-    // Pusula düğmesi kendi menüsünü açar: Pusula, Kuzey rozeti, Eksenler açma/kapamaları + konum
-    // (Özcan 02.12 "yön rozetini pusula içine koy", "ekseni de pusula içine koy").
-    if (r[0] === 'Pusula') {
-      // Menü açıkken büyük pusula görünür (ayar yapılır), düğmeyle kapanınca kaybolur (Özcan 02.12).
-      b.addEventListener('click', () => showKonum(konumPop.classList.contains('hidden'), b));
-      konumCompass = (on) => { if (!!it.get() !== on) { it.set(on); groups.refresh(); } };
-      // Eksenler solda, Kuzey rozeti en sağda (Özcan 02.12 "bu en sağda").
-      for (const [l, ic, sag] of [['Eksenler', 'eksen', false], ['Kuzey rozeti', 'kuzey', true]]) {
-        const t = item(l); if (!t) continue;
-        const tg = document.createElement('div'); tg.className = `kp-tog${sag ? ' sag' : ''}`;
-        const x = document.createElement('button'); x.className = 'kt'; x.title = l; x.setAttribute('aria-label', l);
-        x.innerHTML = `<svg class="i"><use href="#i-r-${ic}"/></svg>`;
-        x.addEventListener('click', () => { t.set(!t.get()); groups.refresh(); });
-        tg.appendChild(x); railBtns.push([x, t]);
-        if (sag) konumPop.append(tg); else konumPop.prepend(tg);
-      }
-      railBtns.push([b, { get: () => !konumPop.classList.contains('hidden') }]);
-    } else b.addEventListener('click', () => { it.set(!it.get()); groups.refresh(); });
-    b.addEventListener('mouseenter', () => { if (r[0] === 'Pusula' && !konumPop.classList.contains('hidden')) return; const q = b.getBoundingClientRect(); tip.textContent = r[0]; tip.style.left = `${q.left - 10}px`; tip.style.top = `${q.top + q.height / 2}px`; tip.style.display = 'block'; });
+    b.addEventListener('click', () => { it.set(!it.get()); groups.refresh(); });
+    b.addEventListener('mouseenter', () => { const q = b.getBoundingClientRect(); tip.textContent = r[0]; tip.style.left = `${q.left - 10}px`; tip.style.top = `${q.top + q.height / 2}px`; tip.style.display = 'block'; });
     b.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
     box.appendChild(b);
-    if (r[0] !== 'Pusula') railBtns.push([b, it]);
+    railBtns.push([b, it]);
   }
   // Basınca ipucu hemen kaybolur; menü açıkken o düğmede çıkmaz, fare çıkıp yeniden gelince normal (Özcan 03.12).
   for (const x of box.querySelectorAll('.rb')) x.addEventListener('click', () => { tip.style.display = 'none'; });
-}
-// Kol saati şeridi: solda tarih (gün, ay) (Özcan 01.12 23:31). Güneşin yönü ve yüksekliği Bilgi kartında, saatin solunda.
-{
-  const pop = $('saat-pop'), d = document.createElement('div'); d.className = 'tarih';
-  d.append($('e-day'), $('e-month'));
-  pop.prepend(d);
 }
 function railRefresh() { for (const [b, it] of railBtns) { const on = !!it.get(); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); } }
 { const r0 = groups.refresh; groups.refresh = () => { r0(); railRefresh(); }; }
 
 railRefresh();
-konumCompass?.(false); // büyük pusula yalnız Pusula menüsü açıkken
+if (panel.compass) panel.setCompass(false); // büyük pusula yalnız Güneş şeridinde Pusula seçiliyken
 // Ortam ayarı SketchUp'a gönderilir; Lens onu bellekte tutar ve model kaydedilirken
 // .skp'ye yazar (Geri Al listesine adım eklemez).
 let saveTimer = 0;
@@ -1795,6 +1835,25 @@ connect();
 
 let frames = 0;
 let fpsAt = performance.now();
+// Ekranın tazeleme hızı (Hz): çizimden bağımsız requestAnimationFrame sayısından, görülen en yüksek değer,
+// bilinen ekran hızlarına yuvarlanır. FPS bunun %85'ini geçince göstergesi parlar (Özcan 03.12).
+const ekran = { hz: 60, say: 0, at: performance.now(), parla: false, ust: 0, alt: 0 };
+function ekranOlc(now) {
+  ekran.say++;
+  if (now - ekran.at < 1000) return;
+  const r = (ekran.say * 1000) / (now - ekran.at);
+  ekran.say = 0; ekran.at = now;
+  if (document.hidden || r > 500 || r < 45) return; // 45'in altı ekran hızı değil, ağır çizim
+  const yakin = [60, 75, 90, 100, 120, 144, 165, 180, 200, 240, 360].find((h) => r <= h * 1.04) || Math.round(r);
+  if (r > ekran.hz * 0.96 && yakin > ekran.hz) ekran.hz = yakin;
+}
+// Eşikte gidip gelmesin: 2 sn üst üste %85 üstü parlatır, 2 sn üst üste %80 altı söndürür.
+function parlaGuncelle(fps) {
+  if (fps >= ekran.hz * 0.85) { ekran.ust++; ekran.alt = 0; } else if (fps < ekran.hz * 0.8) { ekran.alt++; ekran.ust = 0; } else { ekran.ust = 0; ekran.alt = 0; }
+  if (!ekran.parla && ekran.ust >= 2) ekran.parla = true;
+  else if (ekran.parla && ekran.alt >= 2) ekran.parla = false;
+  $('status').classList.toggle('parla', ekran.parla);
+}
 let lastFrame = performance.now();
 
 // Takılma kaydı: 50 ms'yi aşan kareler ve o karede ne olduğu (hız testi dosyasına girer).
@@ -1863,6 +1922,7 @@ function sceneBusy() {
 
 function frame(now) {
   requestAnimationFrame(frame);
+  ekranOlc(now);
   const t0 = performance.now();
   // Pencere boyutlanırken: kareler seyrekse (ağır sahne, yavaş yol) 3B çizim kısa süre bekler
   // (0.4.23, tarayıcı eski görüntüyü gerdiriyordu). Kareler sıksa (hızlı çizim, ~200 fps) görüntü
@@ -1935,6 +1995,7 @@ function frame(now) {
   if (now - fpsAt > 1000) {
     const fps = (frames * 1000) / (now - fpsAt);
     lastFps = fps;
+    parlaGuncelle(fps);
     showFps();
     frames = 0;
     fpsAt = now;
@@ -2078,4 +2139,4 @@ $('perf-run').addEventListener('click', () => perf.run());
 requestAnimationFrame(frame);
 
 // Test ve hata ayıklama için.
-window.lens = { effects, defaultMaterial, panel, nav, axes, setView, viewPad, stage, thumbs, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get pixelRatio() { return pixelRatio; }, setResolution, batch, get suCam() { return lastCamMsg; }, get viewport() { return { ...viewport, suAspect, suFov, suScale2d, fov: perspCamera.fov }; } };
+window.lens = { effects, defaultMaterial, panel, nav, axes, setView, viewPad, stage, thumbs, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get pixelRatio() { return pixelRatio; }, ekran, setResolution, batch, get suCam() { return lastCamMsg; }, get viewport() { return { ...viewport, suAspect, suFov, suScale2d, fov: perspCamera.fov }; } };

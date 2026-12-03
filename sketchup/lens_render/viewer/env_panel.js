@@ -21,19 +21,19 @@ export function initEnvPanel(env, north) {
   $('e-city').innerHTML = CITIES.map(([n]) => `<option>${n}</option>`).join('') + '<option value="">Özel konum</option>';
   $('e-month').addEventListener('change', (e) => {
     const month = Number(e.target.value);
-    env.set({ month, day: Math.min(env.currentSolar().day, daysInMonth(month)), follow: false });
+    env.set({ month, day: Math.min(env.currentSolar().day, daysInMonth(month)) });
   });
-  $('e-day').addEventListener('change', (e) => env.set({ day: Number(e.target.value) || 1, follow: false }));
+  $('e-day').addEventListener('change', (e) => env.set({ day: Number(e.target.value) || 1 }));
   $('e-city').addEventListener('change', (e) => {
     const c = CITIES.find(([n]) => n === e.target.value);
-    if (c) env.set({ city: c[0], lat: c[1], lon: c[2], tz: c[3], follow: false });
-    else env.set({ city: 'Özel konum', follow: false });
+    if (c) env.set({ city: c[0], lat: c[1], lon: c[2], tz: c[3] });
+    else env.set({ city: 'Özel konum' });
   });
   for (const k of ['lat', 'lon']) {
     $(`e-${k}`).addEventListener('change', (e) => {
       const v = Number(e.target.value);
       if (!Number.isFinite(v)) return;
-      const patch = { [k]: v, city: 'Özel konum', follow: false };
+      const patch = { [k]: v, city: 'Özel konum' };
       if (k === 'lon') patch.tz = Math.round(v / 15);
       env.set(patch);
     });
