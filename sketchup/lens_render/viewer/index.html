@@ -257,17 +257,18 @@
     #gok-pop .pi[data-v="hdri"]:not(.on) > .pi.ust.hdri-ac { display: none; }
     #gok-pop .pi.ust.renk-ac.acik { background: linear-gradient(rgba(255,106,61,.16), rgba(255,106,61,.16)), var(--bg); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55), var(--sh); }
     /* Lens temasında renk seçici (Özcan 03.12, tasarımcı ölçüleri): palet düğmesi sağ alt yuvada, panel gok-pop'un altında. */
-    #renk-pop { position: fixed; z-index: 10; display: flex; flex-direction: column; gap: 8px; box-sizing: content-box; width: 304px; padding: 8px; background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--sh); color: var(--tx); }
-    #renk-pop .sv { position: relative; height: 136px; border-radius: 12px; cursor: crosshair; touch-action: none; }
+    #renk-pop { position: fixed; z-index: 10; display: flex; flex-direction: column; gap: 8px; box-sizing: content-box; width: 252px; padding: 8px; background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--sh); color: var(--tx); }
     #renk-pop .hue { position: relative; height: 12px; margin: 4px 0; border-radius: 6px; cursor: ew-resize; touch-action: none; background: linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+    #renk-pop .ust { display: flex; gap: 8px; height: 148px; }
+    #renk-pop .sv { position: relative; flex: 1; border-radius: 12px; cursor: crosshair; touch-action: none; }
     #renk-pop :is(.sv, .hue) > i { position: absolute; width: 20px; height: 20px; border-radius: 50%; transform: translate(-50%, -50%); border: 3px solid #fff; box-shadow: 0 1px 5px rgba(0,0,0,.45); box-sizing: border-box; pointer-events: none; }
     #renk-pop .hue > i { top: 50%; }
-    #renk-pop .ton { display: grid; grid-template-columns: repeat(6, 44px); gap: 8px; }
-    #renk-pop .ton > button { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(255,255,255,.22); }
-    #renk-pop .ton > button:hover { transform: scale(1.06); }
-    #renk-pop .ton > button.on { box-shadow: 0 0 0 2px #FF6A3D, inset 0 0 0 1px rgba(255,255,255,.3); }
+    #renk-pop .koyu { display: flex; flex-direction: column; gap: 8px; }
+    #renk-pop .acik { display: grid; grid-template-columns: repeat(5, 44px); gap: 8px; }
+    #renk-pop .tk { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(255,255,255,.22); }
+    #renk-pop .tk:hover { transform: scale(1.06); }
+    #renk-pop .tk.on { box-shadow: 0 0 0 2px #FF6A3D, inset 0 0 0 1px rgba(255,255,255,.3); }
     #renk-pop .sat { display: flex; align-items: center; gap: 8px; height: 44px; }
-    #renk-pop .sat .ad { flex: none; width: 36px; font-size: 12px; font-weight: 600; color: var(--mut); }
     #renk-pop .alan { flex: 1; min-width: 0; width: 100%; height: 44px; box-sizing: border-box; padding: 0 6px; border: 0; border-radius: 10px; outline: none; background: var(--fld); color: var(--tx); font: inherit; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; text-transform: uppercase; }
     #renk-pop .alan:focus { box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
     #renk-pop .pipet { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: var(--fld); color: var(--mut); cursor: pointer; }

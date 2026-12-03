@@ -751,26 +751,27 @@ function setKip(k) {
 // Sağ sütundan açılan menüler sütunun 8 px soluna oturur (her arayüz boyunda).
 // Düz renk seçici: Lens temasında kendi paneli (Özcan 03.12 "yukarı sola açılsın, buton temasında altyapımız ile";
 // son hali tasarımcıdan). Palet düğmesi panelin sağ alt köşesindeki yuvada kalır; panel yukarı ve sola büyür.
-// Üstten: ton/koyuluk alanı, renk şeridi, seçili rengin 6 açık-koyu tonu, RGB + pipet, HEX + palet yuvası.
+// Üstten: renk şeridi; ton/koyuluk alanı + sağında 3 koyu ton; 4 açık ton + seçili renk; R/G/B + pipet; HEX + palet yuvası.
+// Tonlar seçili rengin siyahla/beyazla karışımı, renk değiştikçe yeniden hesaplanır.
 // Değer gizli #e-color'a yazılır, ortam onu dinler; sistem renk penceresi hiç açılmaz.
-const TON_L = [93, 82, 70, 55, 40, 26]; // ton kutularının açıklığı (%); seçili renk en yakın kutuya oturur
+const TON_KOYU = [0.72, 0.5, 0.28], TON_ACIK = [0.75, 0.55, 0.35, 0.18]; // siyah / beyaz karışım oranları
 const renkPop = (btn, ci) => {
   const el = document.createElement('div'); el.id = 'renk-pop'; el.className = 'hidden';
   const alan = (k, ml) => `<input class="alan ${k}" maxlength="${ml}" spellcheck="false" autocomplete="off" aria-label="${k.toUpperCase()}">`;
-  el.innerHTML = '<div class="sv"><i></i></div><div class="hue"><i></i></div>'
-    + `<div class="ton">${TON_L.map(() => '<button></button>').join('')}</div>`
-    + `<div class="sat"><span class="ad">RGB</span>${alan('r', 3)}${alan('g', 3)}${alan('b', 3)}<button class="pipet" title="Pipet: ekrandan renk al" aria-label="Pipet"><svg class="i"><use href="#i-pipet"/></svg></button></div>`
-    + `<div class="sat"><span class="ad">HEX</span>${alan('hex', 7)}<span class="yuva"></span></div>`;
+  const kutu = (n, cls = '') => '<button class="tk"></button>'.repeat(n).replace(/tk"/g, `tk${cls}"`);
+  el.innerHTML = '<div class="hue"><i></i></div>'
+    + `<div class="ust"><div class="sv"><i></i></div><div class="koyu">${kutu(3)}</div></div>`
+    + `<div class="acik">${kutu(4)}<button class="tk secili on" title="Seçili renk"></button></div>`
+    + `<div class="sat">${alan('r', 3)}${alan('g', 3)}${alan('b', 3)}<button class="pipet" title="Pipet: ekrandan renk al" aria-label="Pipet"><svg class="i"><use href="#i-pipet"/></svg></button></div>`
+    + `<div class="sat">${alan('hex', 7)}<span class="yuva"></span></div>`;
   document.body.appendChild(el);
   const q = (x) => el.querySelector(x);
-  const sv = q('.sv'), svI = sv.firstChild, hue = q('.hue'), hueI = hue.firstChild, pipet = q('.pipet'), tonlar = [...el.querySelectorAll('.ton > button')];
+  const sv = q('.sv'), svI = sv.firstChild, hue = q('.hue'), hueI = hue.firstChild, pipet = q('.pipet'), koyular = [...el.querySelectorAll('.koyu > .tk')], aciklar = [...el.querySelectorAll('.acik > .tk:not(.secili)')], secili = q('.tk.secili');
   const inp = { r: q('.alan.r'), g: q('.alan.g'), b: q('.alan.b'), hex: q('.alan.hex') };
   let h = 0, sa = 0, va = 1;
   const rgb = () => { const f = (n) => { const k = (n + h / 60) % 6; return va - va * sa * Math.max(0, Math.min(k, 4 - k, 1)); };
     return [f(5), f(3), f(1)].map((x) => Math.round(x * 255)); };
-  const hslHex = (hh, ss, ll) => { ss /= 100; ll /= 100; const a = ss * Math.min(ll, 1 - ll);
-    const f = (n) => { const k = (n + hh / 30) % 12; return ll - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); };
-    return hexOf([f(0), f(8), f(4)].map((v) => Math.round(v * 255))); };
+  const karis = (c, t, a) => hexOf(c.map((v) => Math.round(v + (t - v) * a)));
   const hexOf = (c) => '#' + c.map((x) => x.toString(16).padStart(2, '0')).join('');
   const fromRgb = (r, g, b) => { r /= 255; g /= 255; b /= 255; const mx = Math.max(r, g, b), d = mx - Math.min(r, g, b);
     if (d) h = 60 * (mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4);
@@ -782,11 +783,10 @@ const renkPop = (btn, ci) => {
     sv.style.background = `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, hsl(${h} 100% 50%))`;
     svI.style.left = `${sa * 100}%`; svI.style.top = `${(1 - va) * 100}%`; svI.style.background = x;
     hueI.style.left = `${h / 360 * 100}%`; hueI.style.background = `hsl(${h} 100% 50%)`;
-    // Tonlar: aynı ton ve doygunluk, açıktan koyuya; seçili renk açıklığı en yakın kutuya oturur, turuncu halkalı.
-    const r1 = c[0] / 255, g1 = c[1] / 255, b1 = c[2] / 255, mx = Math.max(r1, g1, b1), mn = Math.min(r1, g1, b1), L = (mx + mn) / 2 * 100;
-    const S = mx === mn ? 0 : (mx - mn) / (1 - Math.abs(mx + mn - 1)) * 100;
-    const yakin = TON_L.reduce((bi, l, i) => (Math.abs(l - L) < Math.abs(TON_L[bi] - L) ? i : bi), 0);
-    tonlar.forEach((t, i) => { const tc = i === yakin ? x : hslHex(h, S, TON_L[i]); t.style.background = tc; t.dataset.c = tc; t.title = tc.toUpperCase(); t.classList.toggle('on', i === yakin); });
+    const boya = (t, tc) => { t.style.background = tc; t.dataset.c = tc; t.title = tc.toUpperCase(); };
+    koyular.forEach((t, i) => boya(t, karis(c, 0, TON_KOYU[i])));
+    aciklar.forEach((t, i) => boya(t, karis(c, 255, TON_ACIK[i])));
+    boya(secili, x);
     ['r', 'g', 'b'].forEach((k, i) => { if (inp[k] !== yazan) inp[k].value = c[i]; });
     if (inp.hex !== yazan) inp.hex.value = x.toUpperCase();
     return x; };
@@ -799,7 +799,7 @@ const renkPop = (btn, ci) => {
   });
   surukle(sv, (x, y) => { sa = x; va = 1 - y; });
   surukle(hue, (x) => { h = Math.min(359.9, x * 360); });
-  for (const t of tonlar) t.addEventListener('click', () => renkYap(t.dataset.c));
+  for (const t of el.querySelectorAll('.tk')) t.addEventListener('click', () => renkYap(t.dataset.c));
   for (const k of ['r', 'g', 'b']) inp[k].addEventListener('input', () => {
     const v = ['r', 'g', 'b'].map((j) => Math.min(255, Math.max(0, parseInt(inp[j].value, 10) || 0)));
     if (/^\d{1,3}$/.test(inp[k].value)) { fromRgb(...v); uygula(inp[k]); } });
