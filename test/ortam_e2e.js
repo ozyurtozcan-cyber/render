@@ -26,11 +26,20 @@ const { chromium } = require('playwright');
   await page.click('#rail .rb[aria-label="Pusula"]');
   // Düz renk: Arka Plan menüsündeki renk kutusu ortamı değiştirir.
   r.renk = await page.evaluate(() => { const c = document.getElementById('e-color'); c.value = '#123456'; c.dispatchEvent(new Event('input')); return window.lens.env.settings.color; });
-  // Renk seçici: Gökyüzü > Renk > palet ikonu; Lens temasında panel paletin solunda, alt kenarı hizalı açılır, kod yazılınca ortam değişir.
+  // Renk seçici: Gökyüzü > Renk > palet ikonu; Lens temasında panel, palet düğmesi panelin sağ alt yuvasında.
+  // Kod yazılınca, ton kutusuna basınca ve pipetle (EyeDropper yoksa Lens görüntüsünden) ortam rengi değişir.
   await page.click('#rail .rb.gok'); await page.click('#gok-pop .pi[data-v="renk"] > button'); await page.click('#gok-pop .renk-ac');
-  await page.fill('#renk-pop .hex', '#336699');
+  await page.fill('#renk-pop .alan.hex', '#336699');
   r.secici = await page.evaluate(() => { const p = document.getElementById('renk-pop').getBoundingClientRect(), b = document.querySelector('#gok-pop .renk-ac').getBoundingClientRect();
-    return [window.lens.env.settings.color, Math.abs(p.bottom - b.bottom) <= 1, Math.round(b.left - p.right) === 8, document.querySelectorAll('#gok-pop .renk-ac svg use[href="#i-palet"]').length]; });
+    return [window.lens.env.settings.color, Math.round(p.right - b.right), Math.round(p.bottom - b.bottom), document.querySelectorAll('#gok-pop .renk-ac svg use[href="#i-palet"]').length,
+      [...document.querySelectorAll('#renk-pop .alan')].map((i) => i.value).join('/')]; });
+  await page.fill('#renk-pop .alan.g', '200');
+  r.rgbYaz = await page.evaluate(() => window.lens.env.settings.color);
+  await page.click('#renk-pop .ton > button:nth-child(6)');
+  r.ton = await page.evaluate(() => { const t = document.querySelectorAll('#renk-pop .ton > button'); return [t.length, t[5].classList.contains('on'), window.lens.env.settings.color === t[5].dataset.c]; });
+  const onceki = await page.evaluate(() => { delete window.EyeDropper; return window.lens.env.settings.color; });
+  await page.click('#renk-pop .pipet'); await page.mouse.click(300, 400);
+  r.pipet = await page.evaluate((o) => [/^#[0-9a-f]{6}$/.test(window.lens.env.settings.color) && window.lens.env.settings.color !== o, !document.getElementById('renk-pop').classList.contains('hidden'), document.body.classList.contains('pipet-modu')], onceki);
   await page.mouse.click(300, 400);
   r.seciciKapandi = await page.evaluate(() => document.getElementById('renk-pop').classList.contains('hidden'));
   // Bilgi kartında güneşin yönü yazılı.
@@ -44,7 +53,7 @@ const { chromium } = require('playwright');
   });
   r.eskiKayit = await page.evaluate(async () => (await import('./environment.js')).cleanSettings({ v: 1, sky: 'fiziksel' }).sky);
   const ok = r.panelYok && r.tarihSaatte && r.tarih.join() === '12,3' && r.sehir[0] === 'Ankara' && r.sehir[1] === 40 && r.sehir[2]
-    && r.ozel[0] === 'Özel konum' && r.ozel[1] && r.renk === '#123456' && r.secici.join() === '#336699,true,true,1' && r.seciciKapandi && r.gunesYazisi && r.stil === '120,130,90' && errs.length === 0;
+    && r.ozel[0] === 'Özel konum' && r.ozel[1] && r.renk === '#123456' && r.secici.join() === '#336699,8,8,1,51/102/153/#336699' && r.rgbYaz === '#33c899' && r.ton.join() === '6,true,true' && r.pipet.join() === 'true,true,false' && r.seciciKapandi && r.gunesYazisi && r.stil === '120,130,90' && errs.length === 0;
   console.log(JSON.stringify({ ...r, errs, ok }));
   await browser.close();
   process.exit(ok ? 0 : 1);

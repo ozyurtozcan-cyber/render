@@ -749,44 +749,93 @@ function setKip(k) {
   cozRender?.();
 }
 // Sağ sütundan açılan menüler sütunun 8 px soluna oturur (her arayüz boyunda).
-// Düz renk seçici: Lens temasında kendi paneli; paletin solunda, alt kenarı hizalı, yukarı ve sola büyür (Özcan 03.12
-// "yukarı sola açılsın, buton temasında altyapımız ile"; ölçüler tasarımcıdan). Değer gizli #e-color'a yazılır, ortam onu dinler.
+// Düz renk seçici: Lens temasında kendi paneli (Özcan 03.12 "yukarı sola açılsın, buton temasında altyapımız ile";
+// son hali tasarımcıdan). Palet düğmesi panelin sağ alt köşesindeki yuvada kalır; panel yukarı ve sola büyür.
+// Üstten: ton/koyuluk alanı, renk şeridi, seçili rengin 6 açık-koyu tonu, RGB + pipet, HEX + palet yuvası.
+// Değer gizli #e-color'a yazılır, ortam onu dinler; sistem renk penceresi hiç açılmaz.
+const TON_L = [93, 82, 70, 55, 40, 26]; // ton kutularının açıklığı (%); seçili renk en yakın kutuya oturur
 const renkPop = (btn, ci) => {
   const el = document.createElement('div'); el.id = 'renk-pop'; el.className = 'hidden';
-  el.innerHTML = '<div class="sv"><i></i></div><div class="hue"><i></i></div><div class="alt"><span class="on-izle"></span><input class="hex" maxlength="7" spellcheck="false" aria-label="Renk kodu"></div>';
+  const alan = (k, ml) => `<input class="alan ${k}" maxlength="${ml}" spellcheck="false" autocomplete="off" aria-label="${k.toUpperCase()}">`;
+  el.innerHTML = '<div class="sv"><i></i></div><div class="hue"><i></i></div>'
+    + `<div class="ton">${TON_L.map(() => '<button></button>').join('')}</div>`
+    + `<div class="sat"><span class="ad">RGB</span>${alan('r', 3)}${alan('g', 3)}${alan('b', 3)}<button class="pipet" title="Pipet: ekrandan renk al" aria-label="Pipet"><svg class="i"><use href="#i-pipet"/></svg></button></div>`
+    + `<div class="sat"><span class="ad">HEX</span>${alan('hex', 7)}<span class="yuva"></span></div>`;
   document.body.appendChild(el);
-  const sv = el.querySelector('.sv'), svI = sv.firstChild, hue = el.querySelector('.hue'), hueI = hue.firstChild,
-    onIzle = el.querySelector('.on-izle'), hex = el.querySelector('.hex');
+  const q = (x) => el.querySelector(x);
+  const sv = q('.sv'), svI = sv.firstChild, hue = q('.hue'), hueI = hue.firstChild, pipet = q('.pipet'), tonlar = [...el.querySelectorAll('.ton > button')];
+  const inp = { r: q('.alan.r'), g: q('.alan.g'), b: q('.alan.b'), hex: q('.alan.hex') };
   let h = 0, sa = 0, va = 1;
-  const toHex = () => { const f = (n) => { const k = (n + h / 60) % 6; return va - va * sa * Math.max(0, Math.min(k, 4 - k, 1)); };
-    return '#' + [f(5), f(3), f(1)].map((x) => Math.round(x * 255).toString(16).padStart(2, '0')).join(''); };
-  const fromHex = (v) => { const m = /^#?([0-9a-f]{6})$/i.exec(v.trim()); if (!m) return false;
-    const n = parseInt(m[1], 16), r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
-    const mx = Math.max(r, g, b), d = mx - Math.min(r, g, b);
+  const rgb = () => { const f = (n) => { const k = (n + h / 60) % 6; return va - va * sa * Math.max(0, Math.min(k, 4 - k, 1)); };
+    return [f(5), f(3), f(1)].map((x) => Math.round(x * 255)); };
+  const hslHex = (hh, ss, ll) => { ss /= 100; ll /= 100; const a = ss * Math.min(ll, 1 - ll);
+    const f = (n) => { const k = (n + hh / 30) % 12; return ll - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); };
+    return hexOf([f(0), f(8), f(4)].map((v) => Math.round(v * 255))); };
+  const hexOf = (c) => '#' + c.map((x) => x.toString(16).padStart(2, '0')).join('');
+  const fromRgb = (r, g, b) => { r /= 255; g /= 255; b /= 255; const mx = Math.max(r, g, b), d = mx - Math.min(r, g, b);
     if (d) h = 60 * (mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4);
-    sa = mx ? d / mx : 0; va = mx; return true; };
-  const ciz = (yazHex = true) => { const c = toHex();
+    sa = mx ? d / mx : 0; va = mx; };
+  const fromHex = (v) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(v).trim()); if (!m) return false;
+    const n = parseInt(m[1], 16); fromRgb(n >> 16, (n >> 8) & 255, n & 255); return true; };
+  // yazan: o an kullanıcının yazdığı kutu, üzerine yazılmaz.
+  const ciz = (yazan) => { const c = rgb(), x = hexOf(c);
     sv.style.background = `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, hsl(${h} 100% 50%))`;
-    svI.style.left = `${sa * 100}%`; svI.style.top = `${(1 - va) * 100}%`; svI.style.background = c;
+    svI.style.left = `${sa * 100}%`; svI.style.top = `${(1 - va) * 100}%`; svI.style.background = x;
     hueI.style.left = `${h / 360 * 100}%`; hueI.style.background = `hsl(${h} 100% 50%)`;
-    onIzle.style.background = c; if (yazHex) hex.value = c.toUpperCase(); return c; };
-  const uygula = (yazHex) => { const c = ciz(yazHex); if (ci.value !== c) { ci.value = c; ci.dispatchEvent(new Event('input')); } };
-  const surukle = (alan, f) => alan.addEventListener('pointerdown', (e) => {
-    alan.setPointerCapture(e.pointerId); const git = (ev) => { const r = alan.getBoundingClientRect();
+    // Tonlar: aynı ton ve doygunluk, açıktan koyuya; seçili renk açıklığı en yakın kutuya oturur, turuncu halkalı.
+    const r1 = c[0] / 255, g1 = c[1] / 255, b1 = c[2] / 255, mx = Math.max(r1, g1, b1), mn = Math.min(r1, g1, b1), L = (mx + mn) / 2 * 100;
+    const S = mx === mn ? 0 : (mx - mn) / (1 - Math.abs(mx + mn - 1)) * 100;
+    const yakin = TON_L.reduce((bi, l, i) => (Math.abs(l - L) < Math.abs(TON_L[bi] - L) ? i : bi), 0);
+    tonlar.forEach((t, i) => { const tc = i === yakin ? x : hslHex(h, S, TON_L[i]); t.style.background = tc; t.dataset.c = tc; t.title = tc.toUpperCase(); t.classList.toggle('on', i === yakin); });
+    ['r', 'g', 'b'].forEach((k, i) => { if (inp[k] !== yazan) inp[k].value = c[i]; });
+    if (inp.hex !== yazan) inp.hex.value = x.toUpperCase();
+    return x; };
+  const uygula = (yazan) => { const x = ciz(yazan); if (ci.value !== x) { ci.value = x; ci.dispatchEvent(new Event('input')); } };
+  const renkYap = (x) => { if (fromHex(x)) uygula(); };
+  const surukle = (alanEl, f) => alanEl.addEventListener('pointerdown', (e) => {
+    alanEl.setPointerCapture(e.pointerId); const git = (ev) => { const r = alanEl.getBoundingClientRect();
       f(Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height))); uygula(); };
-    git(e); alan.onpointermove = git; alan.onpointerup = () => { alan.onpointermove = null; };
+    git(e); alanEl.onpointermove = git; alanEl.onpointerup = () => { alanEl.onpointermove = null; };
   });
   surukle(sv, (x, y) => { sa = x; va = 1 - y; });
   surukle(hue, (x) => { h = Math.min(359.9, x * 360); });
-  hex.addEventListener('input', () => { if (fromHex(hex.value)) uygula(false); });
-  hex.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === 'Escape') kapat(); e.stopPropagation(); });
-  const kapat = () => { el.classList.add('hidden'); btn.classList.remove('acik'); };
+  for (const t of tonlar) t.addEventListener('click', () => renkYap(t.dataset.c));
+  for (const k of ['r', 'g', 'b']) inp[k].addEventListener('input', () => {
+    const v = ['r', 'g', 'b'].map((j) => Math.min(255, Math.max(0, parseInt(inp[j].value, 10) || 0)));
+    if (/^\d{1,3}$/.test(inp[k].value)) { fromRgb(...v); uygula(inp[k]); } });
+  inp.hex.addEventListener('input', () => { if (fromHex(inp.hex.value)) uygula(inp.hex); });
+  for (const i of Object.values(inp)) {
+    i.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === 'Escape') kapat(); e.stopPropagation(); });
+    i.addEventListener('blur', () => ciz());
+  }
+  let tuval = false;
+  const tuvalBitir = () => { tuval = false; pipet.classList.remove('on'); document.body.classList.remove('pipet-modu'); };
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!tuval) return; e.stopImmediatePropagation(); e.preventDefault();
+    effects.render(scene, camera);
+    const gl = renderer.getContext(), dpr = canvas.width / canvas.clientWidth, px = new Uint8Array(4), r = canvas.getBoundingClientRect();
+    gl.readPixels(Math.round((e.clientX - r.left) * dpr), Math.round(canvas.height - (e.clientY - r.top) * dpr), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    fromRgb(px[0], px[1], px[2]); uygula(); tuvalBitir();
+  }, true);
+  // Pipet: ekranın her yerinden (EyeDropper). CEF'te ekran seçicisi olmayabilir: Lens görüntüsünden alma da aynı anda hazır bekler.
+  pipet.addEventListener('click', async () => {
+    if (tuval) { tuvalBitir(); return; }
+    tuval = true; pipet.classList.add('on'); document.body.classList.add('pipet-modu');
+    if (!('EyeDropper' in window)) return;
+    // Ekran seçicisi olmayan tarayıcı "iptal" döner; pipet açık kalır, Lens görüntüsüne tıklanınca oradan alır
+    // (pipete yeniden basmak, Esc ya da paneli kapatmak bırakır).
+    try { const r = await new EyeDropper().open(); if (tuval) { renkYap(r.sRGBHex); tuvalBitir(); } } catch (e) { /* görüntüden alma açık */ }
+  });
+  const kapat = () => { el.classList.add('hidden'); btn.classList.remove('acik'); tuvalBitir(); };
   const ac = () => { fromHex(ci.value || '#ffffff'); ciz();
     el.classList.remove('hidden'); btn.classList.add('acik');
-    const q = btn.getBoundingClientRect(), hh = el.offsetHeight;
-    el.style.right = `${innerWidth - q.left + 8}px`; el.style.bottom = `${Math.max(8, Math.min(innerHeight - q.bottom, innerHeight - 8 - hh))}px`; };
+    const p = btn.getBoundingClientRect();
+    el.style.right = `${innerWidth - p.right - 8}px`; el.style.bottom = `${innerHeight - p.bottom - 8}px`; };
   btn.addEventListener('click', () => (el.classList.contains('hidden') ? ac() : kapat()));
-  document.addEventListener('pointerdown', (e) => { if (!el.classList.contains('hidden') && !el.contains(e.target) && !btn.contains(e.target)) kapat(); }, true);
+  document.addEventListener('pointerdown', (e) => {
+    if (el.classList.contains('hidden') || tuval || el.contains(e.target) || btn.contains(e.target)) return;
+    if (e.target === canvas || !e.target.closest?.('#gok-pop')) kapat();
+  }, true);
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !el.classList.contains('hidden')) kapat(); });
   return { kapat };
 };
