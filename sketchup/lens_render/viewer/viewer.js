@@ -770,7 +770,6 @@ function openModule(name) {
   if (name === 'sahne' || name === 'gruplar') name = ''; // sahneler sol altta; Lens grupları yerine sağ kenar düğmeleri (0.4.59)
   for (const sec of document.querySelectorAll('section.mod')) sec.classList.toggle('hidden', sec.id !== `mod-${name}`);
   for (const b of document.querySelectorAll('#bar button[data-mod], #corner button[data-mod], #rail button[data-mod]')) b.classList.toggle('on', b.dataset.mod === name);
-  try { localStorage.setItem(MOD_KEY, name || ''); } catch (e) { /* tarayıcı belleği kapalı olabilir */ }
   // Panel açılınca kol saati / hava menüsü kapanır; üst üste binmesinler (Testçi 02.12).
   if (name) for (const f of popShows) f(false);
 }
@@ -827,7 +826,8 @@ $('b-info').addEventListener('click', () => showInfo($('info-card').classList.co
   for (const m of mods) mo.observe(m, { attributes: true, attributeFilter: ['class'] });
   sync();
 }
-try { const m = localStorage.getItem(MOD_KEY); if (m && m !== 'ortam') openModule(m); } catch (e) { /* yok say */ }
+// Son açık panel artık hatırlanmaz (denetim 03.12): panel düğmeleri kalktı, eski kayıt gizli bir paneli açabiliyordu.
+try { localStorage.removeItem(MOD_KEY); } catch (e) { /* yok say */ }
 // Bilgi kartındaki "Varsayılan" kalktı (Özcan 03.12): sıfırlama yalnız Görüntü'deki ev düğmesinden; konum ve kuzey korunur.
 
 // SketchUp kamerasının son hâli (mm / 0,01° yuvarlanmış): yalnız gerçek değişim sayılır.
@@ -1551,7 +1551,7 @@ popShows.push((on) => { if (!on) showKonum(false); });
 }
 function railRefresh() { for (const [b, it] of railBtns) { const on = !!it.get(); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); } }
 { const r0 = groups.refresh; groups.refresh = () => { r0(); railRefresh(); }; }
-try { const m = localStorage.getItem(MOD_KEY); if (m) openModule(m); } catch (e) { /* yok say */ } // sağ kenar panel düğmeleri de işaretlensin
+
 railRefresh();
 konumCompass?.(false); // büyük pusula yalnız Pusula menüsü açıkken
 // Ortam ayarı SketchUp'a gönderilir; Lens onu bellekte tutar ve model kaydedilirken
