@@ -404,7 +404,7 @@ module LensRender
 
     def send_onayar(client)
       folder = onayar_folder
-      send_to(client, t: 'oa_durum', klasor: folder, liste: onayar_names(folder), boyut: genel_ayar['boyut'])
+      send_to(client, t: 'oa_durum', klasor: folder, liste: onayar_names(folder), boyut: genel_ayar['boyut2'])
     end
 
     # Arayüz boyu (Özcan 03.12): 60 / 50 / 40 (30 kalktı), Lens genel ayarı; açılışta oa_durum ile geri gelir.
@@ -412,7 +412,7 @@ module LensRender
       v = v.to_s
       return unless %w[60 50 40].include?(v)
       FileUtils.mkdir_p(LIB_DIR)
-      File.write(GENEL_FILE, JSON.pretty_generate(genel_ayar.merge('boyut' => v)))
+      File.write(GENEL_FILE, JSON.pretty_generate(genel_ayar.merge('boyut2' => v))) # 50 temelli yeni kademe (03.12)
     rescue StandardError => e
       log("arayüz boyu kaydedilemedi: #{e.message}")
     end

@@ -100,8 +100,13 @@ export function initSceneStage(root, { scenes, getThumb, requestThumbs, reserve 
   // Ad listesi (Özcan, 0.4.16): tam ekranda 20 satır; pencere küçüldükçe satır sayısı orantılı azalır.
   // Liste yüksekliği tam satır sayısı (+ etkin kart), fazlası tekerlekle satır satır kayar.
   const MAX_ROWS = 20, EDGE = 8; // EDGE: üst+alt 4px kenarlık
-  // Satır yüksekliği arayüz boyunun şerit içi kademesi (--k4: 60 düzeninde 44; Özcan 03.12 boyut düğmesi).
-  const rowK = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--k4')) || 44;
+  // Satır yüksekliği şerit düğmesi kademesi (--k3: 50 düzeninde 42; Özcan 03.12 ölçü standardı).
+  // --k3 türetilmiş bir calc() olduğu için ölçü bir deneme kutusuyla okunur.
+  let kProbe = null;
+  const rowK = () => {
+    if (!kProbe) { kProbe = document.createElement('div'); kProbe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;height:var(--k3);width:0'; document.body.appendChild(kProbe); }
+    return kProbe.offsetHeight || 42;
+  };
   function fit() {
     // Üst çubuk sütunun üstüne binmiyorsa (geniş pencere) yukarıda az boşluk yeter.
     const bar = document.getElementById('bar')?.getBoundingClientRect();

@@ -845,9 +845,10 @@ const renkPop = (btn, ci) => {
   const kapat = () => { el.classList.add('hidden'); btn.classList.remove('acik'); tuvalBitir(); etkinYap(null); };
   const ac = () => { fromHex(ci.value || '#ffffff'); ciz();
     el.classList.remove('hidden'); btn.classList.add('acik');
-    const p = btn.getBoundingClientRect();
-    // Palet panelin sağ alt hücresine oturur: 1 px kenar + 1 px iç boşluk (Özcan kuralı: alt kap açan düğmeyle hizalı, 8 px boşluk).
-    el.style.right = `${innerWidth - p.right - 2}px`; el.style.bottom = `${innerHeight - p.bottom - 2}px`; };
+    // Palet panelin sağ alt hücresine oturur (kenarlık kadar içeride); panel şeritten 8 (Özcan 03.12 ölçü standardı).
+    // Üzerine gelince büyüme (scale) ölçüyü bozmasın: merkez + gerçek boy.
+    const p = btn.getBoundingClientRect(), cx = (p.left + p.right) / 2, cy = (p.top + p.bottom) / 2, kn = (el.offsetWidth - el.clientWidth) / 2;
+    el.style.right = `${innerWidth - cx - btn.offsetWidth / 2 - kn}px`; el.style.bottom = `${innerHeight - cy - btn.offsetHeight / 2 - kn}px`; };
   btn.addEventListener('click', () => (el.classList.contains('hidden') ? ac() : kapat()));
   document.addEventListener('pointerdown', (e) => {
     if (!el.contains(e.target)) etkinYap(null);
@@ -1170,17 +1171,18 @@ const railBtns = [];
 // k/r/i kademelerini değiştirir. Seçim genel.json'da (Lens kütüphanesi) saklanır; açılışta önce tarayıcı kopyası, sonra Ruby'deki değer.
 const BOYUTLAR = ['60', '50', '40']; // 30 kalktı (Özcan 03.12 "30 seçeneğine gerek yok")
 const arayuzBoyu = {
-  v: '60', degisti: null,
+  v: '50', degisti: null,
   ayarla(v, kaydet) {
     v = String(v); if (!BOYUTLAR.includes(v)) return;
     const fark = v !== this.v; this.v = v;
-    if (v === '60') delete document.documentElement.dataset.boy; else document.documentElement.dataset.boy = v;
-    try { localStorage.setItem('lens.boyut', v); } catch (e) { /* yok say */ }
+    if (v === '50') delete document.documentElement.dataset.boy; else document.documentElement.dataset.boy = v; // 50 temel (Özcan 03.12)
+    try { localStorage.setItem('lens.boyut2', v); } catch (e) { /* yok say */ }
     if (kaydet) send({ t: 'boyut', v });
     if (fark) { this.degisti?.(); window.dispatchEvent(new Event('resize')); }
   },
 };
-try { arayuzBoyu.ayarla(localStorage.getItem('lens.boyut') || '60'); } catch (e) { /* yok say */ }
+// Eski 60 temelli seçim (lens.boyut) yeni standarda taşınmaz: herkes 50'den başlar.
+try { localStorage.removeItem('lens.boyut'); arayuzBoyu.ayarla(localStorage.getItem('lens.boyut2') || '50'); } catch (e) { /* yok say */ }
 // Gökyüzü Hava'nın altında (Özcan 02.12): SketchUp, Fiziksel, HDRI, Renk; seçilinin altında gökyüzü ışığı.
 const SKY_PRESETS = { sketchup: { label: 'SketchUp stili', skyPower: 1 }, fiziksel: { label: 'Fiziksel gökyüzü', skyPower: 1 }, hdri: { label: 'HDRI', skyPower: 1 }, renk: { label: 'Düz renk', skyPower: 1 } };
 const POPS = {

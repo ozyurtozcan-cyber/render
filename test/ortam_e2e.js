@@ -30,7 +30,8 @@ const { chromium } = require('playwright');
   // Kod yazılınca, açık/koyu ton kutusuna basınca ve pipetle (EyeDropper yoksa Lens görüntüsünden) ortam rengi değişir.
   await page.click('#rail .rb.gok'); await page.click('#gok-pop .pi[data-v="renk"] > button'); await page.click('#gok-pop .renk-ac');
   await page.fill('#renk-pop .alan.hex', '#336699');
-  r.secici = await page.evaluate(() => { const p = document.getElementById('renk-pop').getBoundingClientRect(), b = document.querySelector('#gok-pop .renk-ac').getBoundingClientRect();
+  r.secici = await page.evaluate(() => { const p = document.getElementById('renk-pop').getBoundingClientRect(), e = document.querySelector('#gok-pop .renk-ac'), b0 = e.getBoundingClientRect();
+    const b = { right: (b0.left + b0.right) / 2 + e.offsetWidth / 2, bottom: (b0.top + b0.bottom) / 2 + e.offsetHeight / 2 }; // üzerine gelince büyümeden bağımsız
     return [window.lens.env.settings.color, Math.round(p.right - b.right), Math.round(p.bottom - b.bottom), document.querySelectorAll('#gok-pop .renk-ac svg use[href="#i-palet"]').length,
       [...document.querySelectorAll('#renk-pop .alan')].map((i) => i.value).join('/')]; });
   await page.fill('#renk-pop .alan.g', '200');

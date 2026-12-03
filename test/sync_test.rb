@@ -668,9 +668,9 @@ class SyncTest < Minitest::Test
         ENV.delete('DEMO_DOSYA')
         assert_equal ['Akşamışık', 'keskin'], [ayar['ad'], ayar['ayar']['kip']], 'Yükle dosya penceresinden seçileni uygular'
         @server.receive(c, t: 'boyut', v: '50')
-        assert_equal '50', JSON.parse(File.read(genel))['boyut'], 'arayüz boyu genel.json\'a yazılır'
+        assert_equal '50', JSON.parse(File.read(genel))['boyut2'], 'arayüz boyu genel.json\'a yazılır (50 temelli kademe)'
         @server.receive(c, t: 'boyut', v: '30')
-        assert_equal '50', JSON.parse(File.read(genel))['boyut'], '30 artık yok'
+        assert_equal '50', JSON.parse(File.read(genel))['boyut2'], '30 artık yok'
       ensure
         [genel].zip(eski).each { |f, e| e ? File.write(f, e) : (File.delete(f) if File.exist?(f)) }
       end

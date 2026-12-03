@@ -63,17 +63,17 @@ const { chromium } = require('playwright');
   r.ayarSerit = await page.evaluate(() => {
     const g = document.querySelector('#rail .rb.ayar'), s = document.getElementById('ayar-pop'), q = s.getBoundingClientRect(), k = document.getElementById('rail').getBoundingClientRect();
     return !s.classList.contains('hidden') && g.classList.contains('on') && g === [...document.querySelectorAll('#rail .rb')].pop()
-      && [...s.children].map((b) => b.getAttribute('aria-label')).join() === 'Çizgiler,Zemin,Fare,Arayüz boyu' && Math.round(q.height) === 52 && Math.round(k.left - q.right) === 8
+      && [...s.children].map((b) => b.getAttribute('aria-label')).join() === 'Çizgiler,Zemin,Fare,Arayüz boyu' && Math.round(q.height) === 46 && Math.round(k.left - q.right) === 8
       && !document.querySelector('#rail .rb[aria-label="Zemin"], #rail .rb[aria-label="Çizgiler"], #rail .rb.fare');
   });
-  // Boyut düğmesi (Özcan 03.12): 60 → 50 → 40 → 60; tüm kademeler birlikte değişir, şerit çarkın yanında kalır.
+  // Boyut düğmesi (Özcan 03.12): 50 temel, 50 → 40 → 60 → 50; tüm kademeler birlikte değişir, şerit çarkın yanında kalır.
   r.boyut = [];
   for (let i = 0; i < 3; i++) {
     await page.click('#ayar-pop .boyut');
     r.boyut.push(await page.evaluate(() => { const k = document.getElementById('rail').getBoundingClientRect(), s = document.getElementById('ayar-pop').getBoundingClientRect(), g = document.querySelector('#rail .rb.ayar').getBoundingClientRect();
       return [document.querySelector('#ayar-pop .boyut').textContent, Math.round(k.width), Math.round(g.height), Math.round(s.height), Math.round(k.left - s.right), Math.round((s.top + s.bottom) / 2 - (g.top + g.bottom) / 2), document.documentElement.dataset.boy || '-'].join('/'); }));
   }
-  r.boyutOk = r.boyut.join() === '50/50/44/44/8/0/50,40/40/34/34/8/0/40,60/60/52/52/8/0/-'; // 30 kalktı (Özcan 03.12)
+  r.boyutOk = r.boyut.join() === '40/40/36/36/8/0/40,60/60/56/56/8/0/60,50/50/46/46/8/0/-'; // 50 temel, 30 kalktı (Özcan 03.12)
   await page.click('#ayar-pop .fare');
   r.ayarSerit = r.ayarSerit && await page.evaluate(() => {
     const s = document.getElementById('ayar-pop').getBoundingClientRect(), p = document.getElementById('fare-pop'), q = p.getBoundingClientRect();
@@ -222,7 +222,7 @@ const { chromium } = require('playwright');
   await page.click('#hava-pop .pi[data-v="yagmur"] > button');
   await page.mouse.move(5, 5); await page.waitForTimeout(400); // üstüne gelme büyütmesi ve açılış hareketi bitsin
   r.hava = await page.evaluate(() => { const p = document.getElementById('hava-pop'), q = p.getBoundingClientRect(), k = document.getElementById('rail').getBoundingClientRect(), rb = [...document.querySelectorAll('#rail .rb')];
-    return { saatAltinda: rb[1].classList.contains('hava'), bes: [...p.querySelectorAll('.pi > button')].map((b) => b.getAttribute('aria-label')).join() === 'Pozlama,Gölge,Keskin gölgeler,Mesafe tonu,Güneş,SketchUp gölgelerini izle,Güneş tonları,Bulutlu,Yağmur,Kar,Kar birikmesi,Sis,Islak,Rüzgar' && p.querySelector('.pi > button').offsetWidth === 44 && new Set([...p.querySelectorAll('.pi > button')].map((b) => b.offsetWidth).filter(Boolean)).size === 1, solda: q.right <= k.left,
+    return { saatAltinda: rb[1].classList.contains('hava'), bes: [...p.querySelectorAll('.pi > button')].map((b) => b.getAttribute('aria-label')).join() === 'Pozlama,Gölge,Keskin gölgeler,Mesafe tonu,Güneş,SketchUp gölgelerini izle,Güneş tonları,Bulutlu,Yağmur,Kar,Kar birikmesi,Sis,Islak,Rüzgar' && p.querySelector('.pi > button').offsetWidth === 42 && new Set([...p.querySelectorAll(':scope > .pi > button')].map((b) => b.offsetWidth).filter(Boolean)).size === 1 && [...p.querySelectorAll('.pi:is(.ust, .alt) > button')].every((b) => !b.offsetWidth || b.offsetWidth === 38), solda: q.right <= k.left,
       saatKapandi: document.getElementById('saat-pop').classList.contains('hidden'), yagmur: window.lens.env.settings.hava === 'yagmur' && p.querySelector('.pi.on[data-v]')?.dataset.v === 'yagmur',
       ortamdaYok: !document.getElementById('mod-ortam') }; }); // eski Ortam paneli kalktı (temizlik 03.12)
   { const g = await page.evaluate(() => { const q = document.querySelector('#hava-pop .pi.on .gauge').getBoundingClientRect(); return [q.left + q.width / 2, q.top + q.height * 0.2]; });
