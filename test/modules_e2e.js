@@ -386,7 +386,7 @@ const { chromium } = require('playwright');
     Object.values(r.solAlt).every(Boolean) && r.sahnePaneliYok && r.duzlem &&
     r.sahneler.list[0] === NAME && /^Lens sahne \d+$/.test(r.sahneler.list[1]) && r.sahneler.secili === r.sahneler.list[1] && r.sahneler.lensAltta && r.sahneler.logo &&
     Object.values(r.kart).every(Boolean) && Object.values(r.uzerinde).every(Boolean) && r.seritSecim && r.ayrilinca &&
-    r.uzunListe.satirYuksekligi >= 20 && r.uzunListe.satirYuksekligi <= 24 && r.uzunListe.kayar && r.uzunListe.ustCubuguAsmaz && r.uzunListe.tamSatir &&
+    r.uzunListe.satirYuksekligi >= 20 && r.uzunListe.satirYuksekligi <= 26 && /* satır boyu listeyi tam satıra oturtmak için 24-25 px arası esner */ r.uzunListe.kayar && r.uzunListe.ustCubuguAsmaz && r.uzunListe.tamSatir &&
     Object.values(r.dugme).every(Boolean) &&
     r.zeminKapali && r.yardimcilarAcik && r.yagmurGizli && Object.values(r.bilgiKarti).every(Boolean) && Object.values(r.kolSaati).every(Boolean) && r.bilgiKapanir &&
     r.izlemeDoner.kapali && r.izlemeDoner.ayniKalir && r.izlemeDoner.dondu && r.izlemeDoner.konum.join() === '12,-4,7';

@@ -436,13 +436,12 @@ let suAspect = 0;
 let suFov = 0;   // SketchUp'ın dikey görüş açısı (derece)
 let lastCamMsg = null;
 let suScale2d = 1; // SketchUp 2B yakınlaştırması (iki noktalı perspektifte), yoksa 1
-let matchFrame = true;
 const viewport = { w: window.innerWidth, h: window.innerHeight };
 
 /** SketchUp kadrajını pencereye sığdırmak için görüş alanı büyütme katsayısı. */
 function frameScale() {
   const a = viewport.w / viewport.h;
-  return matchFrame && suAspect > 0 && a < suAspect ? suAspect / a : 1;
+  return suAspect > 0 && a < suAspect ? suAspect / a : 1;
 }
 
 function applyFov() {
@@ -687,7 +686,6 @@ $('c-follow').addEventListener('change', (e) => {
   nav.stopInertia();
   if (follow) send({ t: 'camera' });
 });
-$('c-frame').addEventListener('change', (e) => { matchFrame = e.target.checked; layoutView(); });
 $('c-shadows').addEventListener('change', (e) => {
   shadowsOn = e.target.checked;
   env.setShadows(shadowsOn);
@@ -695,7 +693,6 @@ $('c-shadows').addEventListener('change', (e) => {
   batch.invalidate();
 });
 $('c-ground').addEventListener('change', (e) => { ground.visible = e.target.checked; });
-$('b-fit').addEventListener('click', () => { setFollow(false); fitView(); });
 $('b-resync').addEventListener('click', () => send({ t: 'resync' }));
 // Hızlı çizim hep açık (Özcan 02.12: Görüntü üç kipe indi, düğmesi kalktı).
 batch.setEnabled(true);
@@ -1323,11 +1320,6 @@ function acilirListe(sel) {
   return kapat;
 }
 const RAIL = [['Güneş', 'r-gunes', 'saat'], ['Hava', 'r-hava', 'hava'], ['Arka Plan', 'r-gok', 'gok'] /* ad: Özcan 02.12 "Arka Plan ok" */, ['Görüntü', 'ekran', 'goruntu'] /* ad: Özcan 02.12 */, null,
-  /* ['Görünüm paneli', 'gpanel'], kalktı: Özcan 01.12 "gereksiz" (view_pad.js IZGARA) */
-  /* ['Gölgeler', 'golge'], ['Keskin gölgeler', 'keskin'], ['Güneş tonları', 'gton'], ['Mesafe tonu', 'mesafe'], null,
-     hava menüsüne taşındılar: Gölge Güneş'in solunda, üstünde Keskin, altında Mesafe tonu; Güneş tonları SU'nun üstünde (Özcan 02.12) */
-  /* ['Yağmur damlaları', 'yagmur'], ['Kar taneleri', 'kar'], null, kalktı: yağış yalnız hava menüsünden (Özcan 01.12 22:16) */
-  /* ['Zemin', 'zemin'], null, ['Fare', 'fare', 'fare'], null, ['Çizgiler', 'cizgi'], Ayarlar çarkının şeridine taşındı (Özcan 03.12) */
   ['Ayarlar', 'ayar', 'ayarlar']]; // en altta tek çark: Çizgi, Zemin, Fare buradan açılır (Özcan 03.12)
 const railBtns = [];
 // Varsayılanı açık olan aç/kapa düğmeleri açıkken de renksiz görünür; yalnız varsayılandan farklı seçim renklenir
@@ -1719,7 +1711,7 @@ const POPS = {
       box.appendChild(b);
       continue;
     }
-    if (r[2] === 'goruntu') { // Görüntü: üç kip + Renkler, hava menüsü dilinde (Özcan 02.12 "şimdilik üç kip"); eski panel gizli durur.
+    if (r[2] === 'goruntu') { // Görüntü: üç kip + Renkler, hava menüsü dilinde (Özcan 02.12 "şimdilik üç kip").
       const b = document.createElement('button');
       b.className = 'rb goruntu'; b.setAttribute('aria-label', r[0]);
       b.innerHTML = `<svg class="i"><use href="#i-${r[1]}"/></svg>`;
@@ -1751,7 +1743,6 @@ const POPS = {
         .map(([k, cls, label, icon]) => [k, sub(renk, `${cls} r-${k}`, label, icon, () => { renkler.set(k); goruntuMark(); })]);
       pop.appendChild(Object.assign(document.createElement('div'), { className: 'psep' }));
       for (const k of ['keskin', 'dengeli', 'hizli']) if (KIPS[k]) item2(k, KIPS[k].label, `i-k-${k}`, () => { setKip(k); goruntuMark(); });
-      for (const [k, v] of Object.entries(KIPS)) if (!['keskin', 'dengeli', 'hizli'].includes(k)) item2(k, v.label, `i-k-${k}`, () => { setKip(k); goruntuMark(); });
       onAyar.yenile();
       goruntuMark = () => {
         const tone = renkler.v;
@@ -1806,7 +1797,7 @@ const POPS = {
         x.addEventListener('click', () => { it.set(!it.get()); groups.refresh(); });
         serit.appendChild(x); railBtns.push([x, it]);
       }
-      // Fare: hava menüsü dilinde fare ikonları (Özcan 02.12 öneriyi onayladı); eski panel gizli durur.
+      // Fare: hava menüsü dilinde fare ikonları (Özcan 02.12 öneriyi onayladı).
       const b = document.createElement('button');
       b.className = 'fare'; b.title = 'Fare'; b.setAttribute('aria-label', 'Fare');
       b.innerHTML = '<svg class="i"><use href="#i-fare"/></svg>';
@@ -2370,7 +2361,6 @@ const PERF_PHASES = [
   { id: 'golge', ad: 'Gölge haritası her karede yenilenmezse' },
   { id: 'cam', ad: 'Buzlu cam (blur) kapalıyken' },
   { id: 'yarim', ad: 'Çözünürlük %50 iken' },
-  { id: 'hizliKapali', ad: 'Hızlı çizim kapalıyken' },
   { id: 'hizli', ad: 'Hızlı çizim açıkken (birleşik)' },
   { id: 'camsiz', ad: 'Birleşik, saydam (cam) kopyalar gizli' },
   { id: 'hizliEski', ad: 'Hızlı çizim, eski yol (0.4.29)' },
@@ -2389,8 +2379,8 @@ const perf = {
     renderer.shadowMap.needsUpdate = true;
     document.body.classList.toggle('perf-nocam', id === 'cam');
     renderer.setPixelRatio(id === 'yarim' ? pixelRatio * 0.5 : pixelRatio);
-    // Hızlı çizim: kapalı aşamada kapalı, hizli/hizliEski'de açık, öbürlerinde kullanıcının ayarı.
-    const want = id === 'hizliKapali' ? false : (id === 'hizli' || id === 'hizliEski' || id === 'camsiz') ? true : this.fastWas;
+    // Hızlı çizim: hizli/hizliEski/camsiz'de açık, öbürlerinde kullanıcının ayarı (kapalı aşama 0.4.97'de kalktı: ağır modelde 1 fps).
+    const want = (id === 'hizli' || id === 'hizliEski' || id === 'camsiz') ? true : this.fastWas;
     batch.setTransparentVisible(id !== 'camsiz');
     batch.setMode(id === 'hizliEski' ? 'toplu' : 'birlesik');
     if (batch.enabled !== want) batch.setEnabled(want);

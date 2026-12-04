@@ -73,7 +73,6 @@
     svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; /* ikon standardı: ekranda 2 px (non-scaling-stroke) */ stroke-linecap: round; stroke-linejoin: round; flex: none; }
     svg.i.s { width: 15px; height: 15px; }
     .hidden { display: none !important; }
-
     /* Çubuk */
     #bar { position: fixed; z-index: 10; left: 50%; transform: translateX(-50%); top: 16px; display: flex; align-items: center;
       gap: var(--ga); padding: var(--pk1); max-width: calc(100vw - 32px); background: var(--bg); backdrop-filter: blur(22px) saturate(1.5);
@@ -132,7 +131,6 @@
     #perf-out .row { font-size: var(--y4); margin: 3px 0; white-space: nowrap; }
     #progress { position: absolute; left: 18px; right: 18px; bottom: 2px; height: 2px; border-radius: 2px; overflow: hidden; pointer-events: none; }
     #progress div { height: 100%; width: 0; background: var(--fill); transition: width .2s; }
-
     /* Sağ kenar düğme sütunu (0.4.59): FPS hapının üstü; açık = yumuşak turuncu, kapalı = soluk. */
     /* Ana sütun sağ kenarda dikey ortada; Ayarlar ayrı kapta sağ altta (Özcan 03.12 14:22-14:23). Ortalı sütun alttaki kaba
        hiç binmez: en çok pencere boyu eksi iki kez (16 + kap + ara). transform yok: içindeki sabit öğeler bozulmasın. */
@@ -345,20 +343,12 @@
     body.pipet-modu #view { cursor: crosshair; }
     #gok-pop .gk-ek input[type=color] { width: 34px; height: 20px; border: 0; padding: 0; background: none; cursor: pointer; }
     :is(#rail, #rail-alt) .rb:is(.on, .degisti) { opacity: 1; background: rgba(255,106,61,.16); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); } /* .degisti: menüde varsayılandan farklı ayar var, kapalıyken de turuncu (Özcan 04.12 00:20) */
-    #rail .rsep { height: 1px; margin: 0 7px -1px; background: var(--line); flex: none; }
     #rail-tip { position: fixed; z-index: 21; pointer-events: none; background: var(--tipbg); color: var(--tiptx); font-size: var(--y3); font-weight: 500;
       white-space: nowrap; height: 32px; line-height: 32px; box-sizing: border-box; padding: 0 12px; border-radius: 10px; box-shadow: 0 4px 14px rgba(0,0,0,.25); transform: translate(-100%, -50%); display: none; }
     #rail-tip.sag { transform: translate(0, -50%); } /* düğmenin dikey ortasından sağa (Özcan 04.12 00:32) */
     body.perf-nocam :is(#rail, #rail-alt) { backdrop-filter: none !important; }
-    
-    
-    
-    
-    
-    
     .row { display: flex; justify-content: space-between; gap: 16px; color: var(--mut); margin: 4px 0; }
     .row b { color: var(--tx); font-weight: 500; font-variant-numeric: tabular-nums; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
     button { font: inherit; }
     .btn { border: 0; background: var(--chip); color: var(--tx); border-radius: 10px; padding: 5px 10px; font-size: var(--y3); cursor: pointer; }
     .btn:hover { background: var(--hov); }
@@ -369,7 +359,6 @@
     #corner .ib[aria-pressed="true"] { background: rgba(255,106,61,.16); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
     #corner #b-test { margin-left: 0; } /* sağ uçta, i ile simetrik (Özcan 01.12, A · Hız göstergesi) */
     #info-card { position: fixed; z-index: 9; bottom: 16px; width: 250px; padding: 16px; background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: var(--kn) solid var(--bl); border-radius: var(--r1); box-shadow: var(--sh); }
-    
     #info-card.hidden { display: none; }
     /* Test bulguları: hapın sağına açılır, Bilgi kartıyla simetrik (Özcan 01.12 21:51). */
     #test-card { position: fixed; z-index: 9; bottom: 16px; width: 250px; padding: 16px; background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: var(--kn) solid var(--bl); border-radius: var(--r1); box-shadow: var(--sh); }
@@ -378,15 +367,8 @@
     :is(#test-card, #info-card) .btn { height: var(--k3); }
     #test-card #perf-out:not(:empty) { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); }
     #info-card .btn { margin-top: 10px; }
-    
-
     /* Hazır ayarlar */
     .presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; margin-bottom: 2px; }
-    
-    
-    
-    
-    
     input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 18px; margin: 0; background: transparent; --v: 50%; cursor: pointer; }
     input[type=range]::-webkit-slider-runnable-track { height: 3px; border-radius: 2px;
       background: linear-gradient(90deg, #FFC857, #FF5E3A) 0 0 / var(--v) 100% no-repeat, var(--trk); }
@@ -407,46 +389,11 @@
     input[type=checkbox]:checked { background: var(--acc); }
     input[type=checkbox]:checked::after { left: 22px; }
     input[type=checkbox]:disabled { opacity: .4; cursor: default; }
-    label.chk, #controls label { display: flex; align-items: center; gap: 8px; color: var(--tx); font-size: var(--y3); margin: 6px 0; cursor: pointer; user-select: none; }
     .seg { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--fld); border-radius: 10px; padding: 2px; gap: 2px; margin-bottom: 6px; }
-    
     .seg button { border: 0; background: none; color: var(--mut); font-size: var(--y3); padding: 4px 0; border-radius: 8px; cursor: pointer; }
     .seg button.on { background: var(--segon); color: var(--segtx); font-weight: 600; }
     label.file { display: block; margin: 4px 0; cursor: pointer; color: var(--acc); }
     label.file input { display: none; }
-    
-    
-    
-    
-    
-    
-    
-    
-    #controls { display: flex; flex-direction: column; }
-    
-    
-    
-    
-    
-
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    .dt2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
     /* Güneş şeridi (Özcan 03.12 11:52, gunes_seridi_v4): gün, ay, şehir, Gölge, kuzey, saat. Alanlar düğme boyunda
        (gün 1, ay 2, şehir 3 düğme genişliği); Gölge, kuzey ve saatin listesi altında dik kap olarak açılır.
        SU izle açıkken Gölge dışındakiler soluk ve dokunulmaz. */
@@ -476,7 +423,6 @@
     #rail-tip.alt { transform: translate(-50%, 0); }
     #rail .rb.saat svg.i { overflow: visible; } /* güneş ışınları ikon kutusunu yarım birim aşar */
     /* Gün kutusunda ok yok, tıklayınca elle yazılır; ay kutusunda ok yok, en uzun ay adı kadar dar (Özcan 02.12). */
-    
     /* Fare menüsü: üç fare ikonu, altında tuşun işi; tıklayınca Döndür → Kaydır → Yok (Özcan 02.12). */
     /* Görüntü: Hızlı/Dengeli/Keskin | SketchUp/Sinematik (Özcan 02.12 "üç kip"); çözünürlük alt ortada. */
     /* Çözünürlük göstergesi çerçevesiz, öbür göstergelerle aynı 44 px, alttaki % yazısının tam üstünde (Özcan 02.12). */
@@ -541,21 +487,8 @@
     #fare-pop .fl > button svg.i { width: var(--i3); height: var(--i3); }
     #fare-pop .fl > button.on { background: rgba(255,106,61,.16); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
     #gok-pop .pi.ust.hdri-ac svg.i { width: var(--i4); height: var(--i4); } /* K44 → ikon 30 */
-    
-    .nb { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
-    .nb .t { font-size: var(--y3); color: var(--mut); }
-    .nb .t b { color: var(--tx); }
-    
-    
-    
-    
-    
-    
-    
-    
     .fill { position: relative; height: 32px; border-radius: 10px; background: var(--fld); overflow: hidden; display: flex; align-items: center;
       justify-content: space-between; padding: 0 11px; font-size: var(--y3); cursor: ew-resize; touch-action: none; user-select: none; outline: none; --v: 50%; }
-    
     .fill::before { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--v); background: linear-gradient(90deg, rgba(255,200,87,.28), rgba(255,94,58,.45));
       border-right: 2px solid #FF7A3D; pointer-events: none; }
     .fill:focus-visible { box-shadow: 0 0 0 2px rgba(255,106,61,.5); }
@@ -564,15 +497,6 @@
     .fill b { font-weight: 650; font-variant-numeric: tabular-nums; }
     .fill b input { pointer-events: auto; }
     .fill-edit { width: 60px !important; text-align: right; padding: 2px 6px !important; }
-    
-    
-    
-    
-    
-    
-    
-    
-    
     /* Sol alt (tasarım F): Sahne düğmesinin üstünde görünüm paneli, etkin sahne kartı,
        öbür sahnelerin ad listesi ve "Sahne ekle"; hepsi sahne kartlarıyla aynı açıda. */
     /* Görünüm paneli, etkin kart, ad listesi ve Sahne düğmesi tek düzlemde, sağa doğru daralan tek pano: üst kenar aşağı,
@@ -704,15 +628,13 @@
     #flash.on { opacity: 1; }
     #flash.on.act { pointer-events: auto; }
     #flash button { margin-left: 10px; border: 0; padding: 3px 10px; border-radius: 8px; background: var(--grad); color: #2A1408; font: inherit; font-weight: 650; cursor: pointer; }
-    
     /* Düğme kuralı (Özcan 04.12 07:32): seçili değilken silik; üstüne gelince ikonun çizgisi kalınlaşır; seçilince renklenir
        ve kalın kalır. Kalınlık yalnız çizgide (ekranda 2 → 2,75 px, non-scaling-stroke): ikonun boyu ve yeri oynamaz. */
     :root { --cz-k: 2.75px; }
     html body :is(#corner .ib, #ayar-pop > button, #fare-pop .fi > button, #fare-pop .fl > button, #saat-pop .gs button, #saat-pop .gl > button, #hava-pop .pi > button, #gok-pop .pi > button, #goruntu-pop .pi > button, #b-tema, #vpad .vp-b):not(.on):not(.ib[aria-pressed="true"]) { color: var(--mut); }
     html body :is(#corner .ib, #ayar-pop > button, #fare-pop .fi > button, #fare-pop .fl > button, #saat-pop .gs button, #saat-pop .gl > button, #hava-pop .pi > button, #gok-pop .pi > button, #goruntu-pop .pi > button, #b-tema, #vpad .vp-b):not(.on):not(.ib[aria-pressed="true"]):hover { color: var(--tx); }
     html body :is(#rail .rb, #rail-alt .rb, #corner .ib, #bar .tb:not(.lens), #ayar-pop > button, #fare-pop .fi > button, #fare-pop .fl > button, #saat-pop .gs button, #saat-pop .gl > button, #hava-pop .pi > button, #gok-pop .pi > button, #goruntu-pop .pi > button, #b-tema, #b-sahne, #vpad .vp-b, #stage .vp-head button):is(:hover, .on, .degisti, .ib[aria-pressed="true"]) svg { stroke-width: var(--cz-k); }
-    html body :is(#rail .rb, #rail-alt .rb, #corner .ib, #bar .tb:not(.lens), #ayar-pop > button, #fare-pop .fi > button, #fare-pop .fl > button, #saat-pop .gs button, #saat-pop .gl > button, #hava-pop .pi > button, #gok-pop .pi > button, #goruntu-pop .pi > button, #b-tema, #vpad .vp-b):is(.on, .degisti, .ib[aria-pressed="true"]) { font-weight: 800; }
-  </style>
+    html body :is(#rail .rb, #rail-alt .rb, #corner .ib, #bar .tb:not(.lens), #ayar-pop > button, #fare-pop .fi > button, #fare-pop .fl > button, #saat-pop .gs button, #saat-pop .gl > button, #hava-pop .pi > button, #gok-pop .pi > button, #goruntu-pop .pi > button, #b-tema, #vpad .vp-b):is(.on, .degisti, .ib[aria-pressed="true"]) { font-weight: 800; }</style>
   <script type="importmap">
     { "imports": { "three": "./vendor/three.module.min.js" } }
   </script>
@@ -845,7 +767,7 @@
     </button>
     <span class="sep"></span>
     <nav id="modules">
-      <!-- Ortam düğmesi kalktı (Özcan 02.12 "ortamı silelim"): ayarları sağ sütundaki menülerde; "Varsayılan" Bilgi kartında. Panel kod için gizli durur. -->
+      <!-- Ortam düğmesi kalktı (Özcan 02.12 "ortamı silelim"): ayarları sağ sütundaki menülerde; "Varsayılan" Görüntü menüsünde. -->
       <button class="tb" disabled data-tip="Malzeme (yakında)" aria-label="Malzeme"><svg class="i"><use href="#i-malz"/></svg></button>
       <button class="tb" disabled data-tip="Kütüphane (yakında)" aria-label="Kütüphane"><svg class="i"><use href="#i-kut"/></svg></button>
       <button class="tb" disabled data-tip="Aydınlatma (yakında)" aria-label="Aydınlatma"><svg class="i"><use href="#i-isik"/></svg></button>
@@ -873,13 +795,10 @@
   <div id="goruntu-pop" class="seg hidden" role="group" aria-label="Görüntü"></div>
   <div id="rail-tip"></div>
 
-  <!-- Kamera ve görünüm bölümü kalktı (Özcan 01.12): izleme Live logosunda, gölge ve zemin sağ kenarda,
-           kadraj hep SketchUp ile aynı, Tümünü göster Shift + Z, Sahneyi yeniden al Bilgi kartında. Kutular kod için gizli durur. -->
-      <div id="controls" style="display:none">
-        <input type="checkbox" id="c-follow" checked><input type="checkbox" id="c-frame" checked>
-        <input type="checkbox" id="c-shadows"><input type="checkbox" id="c-ground" checked>
-        <button id="b-fit" tabindex="-1"></button>
-      </div>
+  <!-- Durum kutuları: izleme (Live logosu), gölge ve zemin (Ayarlar şeridi) bunların durumunu tutar. -->
+  <div id="controls" hidden>
+    <input type="checkbox" id="c-follow" checked><input type="checkbox" id="c-shadows"><input type="checkbox" id="c-ground" checked>
+  </div>
 
   <!-- Bilgi kartı: sağ alttaki hapta, durum ışığının solundaki turuncu "i" ile açılır (Özcan 01.12). -->
   <!-- Test bulguları: hapın sağındaki yeşil ışık / fps ile açılır (Özcan 01.12). -->
