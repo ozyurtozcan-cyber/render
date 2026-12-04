@@ -34,6 +34,8 @@ const { chromium } = require('playwright');
     r.paneller[m] = { acik: await visible(), sagAlt: b[2] <= s[0] - 8 && b[3] === 704 && Math.abs((k[0] + k[2]) / 2 - 640) <= 1 && k[3] === 704 };
   }
   // Sağ kenar: Lens grupları düğmesi yok; en üstte tema tuşu + 12 yalnız ikonlu açma/kapama, FPS hapının üstünde.
+  // Açılışta il İstanbul, modelde başka il kayıtlı olsa da (Özcan 04.12 04:20).
+  r.ilIstanbul = await page.evaluate(() => window.lens.env.settings.city === 'İstanbul' && document.getElementById('e-city').value === 'İstanbul');
   r.sagKenar = await page.evaluate(() => {
     const rail = document.getElementById('rail').getBoundingClientRect(), k = document.getElementById('corner').getBoundingClientRect();
     const bs = [...document.querySelectorAll('#rail .rb:not(.pm):not(.saat):not(.hava)')], pm = [...document.querySelectorAll('#rail .rb.pm')].map((b) => b.dataset.mod);
@@ -374,7 +376,7 @@ const { chromium } = require('playwright');
   r.temaHatirlandi = await page.evaluate(() => document.documentElement.dataset.t);
   await page.evaluate(() => { localStorage.removeItem('lens.tema'); localStorage.removeItem('lens.kenar'); });
   const p = r.paneller;
-  const ok = errs.length === 0 && r.kareSinirOk && r.gokVarsayilan && r.ayarSerit && r.kenarlik && r.tekTus === 'kaydir,yok,dondur,sahne' && r.boyutOk && r.fare && r.ipucuKaybolur && r.cubuk[1] === 16 && r.acikBaslangic.length === 0 && r.ikonlar.every((i) => i.yazi === '' && i.ipucu) &&
+  const ok = errs.length === 0 && r.ilIstanbul && r.kareSinirOk && r.gokVarsayilan && r.ayarSerit && r.kenarlik && r.tekTus === 'kaydir,yok,dondur,sahne' && r.boyutOk && r.fare && r.ipucuKaybolur && r.cubuk[1] === 16 && r.acikBaslangic.length === 0 && r.ikonlar.every((i) => i.yazi === '' && i.ipucu) &&
     r.ortamYok && r.ipucuOk && r.degistiOk && r.sahneBoyOk && r.ipucuSahne.goster && r.ipucuSahne.yon === 'sag' && Math.abs(r.ipucuSahne.dy) <= 1 && !r.ipucuSahne.biner && r.temaVarsayilan === 'koyu' && r.temaAcik.t === 'acik' && /251, 249, 246/.test(r.temaAcik.bg) && r.temaHatirlandi === 'acik' && r.temaSirasiOk && r.temaKagitHatirlandi && r.temaBasaDoner &&
     Object.entries(p).every(([m, v]) => v.sagAlt && v.acik.length === 1 && v.acik[0] === `mod-${m}`) && r.ikinciBasinKapanir && Object.values(r.sagKenar).every(Boolean) &&
     Object.values(r.solAlt).every(Boolean) && r.sahnePaneliYok && r.duzlem &&

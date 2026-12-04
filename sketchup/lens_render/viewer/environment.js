@@ -21,7 +21,7 @@ const D2R = Math.PI / 180;
 // Tarih varsayılanı bugün (Özcan 02.12 "zaman da default bugün gelsin"); kaydedilmiş tarih varsa o geçerli.
 const TODAY = new Date();
 export const DEFAULTS = Object.freeze({
-  v: 2,
+  v: 3,
   follow: false,       // SketchUp Gölgeler panelini izle; varsayılan kapalı (Özcan 03.12 14:06)
   hour: 13,            // yerel saat (ondalık)
   month: TODAY.getMonth() + 1,
@@ -119,6 +119,9 @@ export function cleanSettings(raw) {
   for (const k of ['cloud', 'fog', 'rain', 'snow', 'wind', 'wet', 'birikme']) s[k] = clamp(s[k], 0, 1);
   // 0.3.7 ve öncesinde varsayılan fiziksel gökyüzüydü; o kayıtlar SketchUp renkleriyle açılsın.
   if (!(raw.v >= 2) && raw.sky === 'fiziksel' && !s.zaman) s.sky = 'sketchup';
+  // v3 (0.4.92): 03.12 öncesi kayıtlarda SketchUp'ı izle açık kalmıştı (eski varsayılan); konum ve saat SketchUp'tan
+  // gelmesin, Lens'in kendi ayarı (İstanbul) geçerli olsun (Özcan 04.12 04:21 "SketchUp'tan bir şey geliyor"). Sonra kaydedilen seçim korunur.
+  if (!(raw.v >= 3)) s.follow = false;
   s.v = DEFAULTS.v;
   if (!SKY_TYPES.includes(s.sky)) s.sky = DEFAULTS.sky;
   if (!(s.zaman in TIME_PRESETS)) s.zaman = '';

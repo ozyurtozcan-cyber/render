@@ -1969,7 +1969,8 @@ function handle(msg) {
       break;
     case 'env':
       // Lens her açıldığında tarih o günün tarihi; kayıtlı tarih olsa bile (Özcan 02.12 "ne zaman açarsak o gün"). Saat kayıttaki gibi.
-      { const t = new Date(); env.replace(cleanSettings({ ...msg.env, month: t.getMonth() + 1, day: t.getDate() })); }
+      // İl de her açılışta İstanbul (Özcan 04.12 04:20 "il default istanbul olacak"); modelde kayıtlı il açılışta gelmez.
+      { const t = new Date(); env.replace(cleanSettings({ ...msg.env, month: t.getMonth() + 1, day: t.getDate(), city: DEFAULTS.city, lat: DEFAULTS.lat, lon: DEFAULTS.lon, tz: DEFAULTS.tz })); }
       panel.refresh();
       // Modeldeki HDRI adı Lens kütüphanesinde varsa kendiliğinden yüklenir.
       if (env.settings.hdriName && !env.hdri) hdriFromLibrary(env.settings.hdriName, null, true);
