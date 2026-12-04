@@ -48,7 +48,7 @@ const { chromium } = require('playwright');
   await page.mouse.move(600, 300); await page.hover('#s-fps'); await page.waitForTimeout(400);
   r.fps = await page.evaluate(() => { const t = document.getElementById('rail-tip'), f = document.getElementById('s-fps'), c = document.getElementById('corner');
     return { yazi: t.textContent, ust: t.getBoundingClientRect().bottom <= c.getBoundingClientRect().top, kutu: getComputedStyle(f).backgroundColor !== 'rgba(0, 0, 0, 0)' }; });
-  r.fpsOk = /^Kare S[ıI]n[ıI]r[ıI] \d+$/i.test(r.fps.yazi) && r.fps.ust && r.fps.kutu;
+  r.fpsOk = /^Kare S[ıI]n[ıI]r[ıI]$/i.test(r.fps.yazi) && r.fps.ust && r.fps.kutu;
   await page.mouse.move(600, 300); await page.hover('#b-info'); await page.waitForTimeout(250);
   r.kural = await page.evaluate(() => { const w = (s) => getComputedStyle(document.querySelector(s + ' svg')).strokeWidth; return { ustunde: w('#b-info'), silik: w('#b-test'), renk: getComputedStyle(document.getElementById('b-test')).color === getComputedStyle(document.documentElement).getPropertyValue('--mut').trim().replace(/^#(..)(..)(..)$/, (m, a, b, c) => `rgb(${parseInt(a, 16)}, ${parseInt(b, 16)}, ${parseInt(c, 16)})`) }; });
   r.kuralOk = r.kural.ustunde === '2.75px' && r.kural.silik === '2px' && r.kural.renk;

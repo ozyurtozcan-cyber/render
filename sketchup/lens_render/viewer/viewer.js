@@ -57,7 +57,8 @@ function ipucuGoster(el, metin) {
   // Alt haptaki açıklamalar üstte çıkar (Özcan 04.12 10:10 "kare sınırı üstte çıksın").
   if (el.closest('#corner')) adaylar.unshift(adaylar.splice(2, 1)[0]);
   const ekranda = (k) => k.l >= 4 && k.r <= innerWidth - 4 && k.t >= 4 && k.b <= innerHeight - 4;
-  const digerleri = [...document.querySelectorAll('button, .rb')].filter((b) => b !== el && !el.contains(b) && !b.contains(el) && b.offsetParent).map((b) => b.getBoundingClientRect());
+  // Yazı hiçbir düğmeye, seçim ve giriş kutusuna binmez (Özcan 04.12 11:38 "gölgenin açıklaması şehrin üstüne geliyor").
+  const digerleri = [...document.querySelectorAll('button, .rb, select, input:not([type=hidden]):not([type=file]), [data-tip]')].filter((b) => b !== el && !el.contains(b) && !b.contains(el) && b.getClientRects().length && getComputedStyle(b).visibility !== 'hidden').map((b) => b.getBoundingClientRect());
   const biner = (k) => digerleri.some((r) => r.width && r.left < k.r && r.right > k.l && r.top < k.b && r.bottom > k.t);
   const sec = adaylar.find((a) => ekranda(a[3]) && !biner(a[3])) || adaylar.find((a) => ekranda(a[3])) || adaylar[0];
   if (sec[0]) tip.classList.add(sec[0]);
@@ -1725,34 +1726,40 @@ const POPS = {
         c.innerHTML = `<button title="${label}" aria-label="${label}"><svg class="i"><use href="#${icon}"/></svg></button>`;
         c.querySelector('button').addEventListener('click', onClick); pop.appendChild(c); return c;
       };
-      for (const [k, v] of Object.entries(KIPS)) item2(k, v.label, `i-k-${k}`, () => { setKip(k); goruntuMark(); });
-      const sp = document.createElement('div'); sp.className = 'psep'; pop.appendChild(sp);
-      for (const [k, label, icon] of [['sketchup', 'Renkler: SketchUp gibi', 'i-h-sketchup'], ['sinema', 'Renkler: Sinematik', 'i-klaket']]) {
-        item2(`r-${k}`, label, icon, () => { renkler.set(k); goruntuMark(); });
-      }
-      // Ön ayarlar (Özcan 02.12): Sinematik'ten sonra ayraç, Varsayılan; üstünde Yükle, altında Kaydet.
-      pop.appendChild(Object.assign(document.createElement('div'), { className: 'psep' }));
+      // Sıra (Özcan 04.12 11:47): en solda Varsayılan (üstünde Yükle, altında Kaydet), sonra tek Renk düğmesi (altında
+      // SketchUp ve Sinematik), sonra Keskin, Dengeli, Hızlı (Hızlı en sağda).
       const oa = item2('oa-varsayilan', 'Varsayılan', 'i-oa-ev', (e) => { e.stopPropagation(); onAyar.varsayilan(); });
       delete oa.dataset.v; // seçim işareti almaz
       onAyar.btnVars = oa;
-      const sub = (cls, label, icon, fn) => {
+      const sub = (ust, cls, label, icon, fn) => {
         const c = document.createElement('div'); c.className = `pi ${cls}`;
         c.innerHTML = `<button title="${label}" aria-label="${label}"><svg class="i"><use href="#${icon}"/></svg></button>`;
         c.querySelector('button').addEventListener('click', (ev) => { ev.stopPropagation(); fn(); });
-        oa.appendChild(c); return c;
+        ust.appendChild(c); return c;
       };
-      onAyar.btnYukle = sub('ust oa-yukle', 'Yükle', 'i-oa-yukle', () => onAyar.yukle());
+      onAyar.btnYukle = sub(oa, 'ust oa-yukle', 'Yükle', 'i-oa-yukle', () => onAyar.yukle());
       onAyar.btnYukle.querySelector('button').addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); onAyar.klasorSec(); });
-      onAyar.btnKaydet = sub('alt oa-kaydet', 'Kaydet', 'i-oa-kaydet', () => onAyar.kaydet());
+      onAyar.btnKaydet = sub(oa, 'alt oa-kaydet', 'Kaydet', 'i-oa-kaydet', () => onAyar.kaydet());
+      pop.appendChild(Object.assign(document.createElement('div'), { className: 'psep' }));
+      // Renk: tek düğme; basınca SketchUp ↔ Sinematik, altındaki iki düğme doğrudan seçer.
+      const renk = item2('renk', 'Renkler', 'i-renk', () => { renkler.set(renkler.v === 'sketchup' ? 'sinema' : 'sketchup'); goruntuMark(); });
+      delete renk.dataset.v; renk.classList.add('renk');
+      const renkSec = [['sketchup', 'alt', 'Renkler: SketchUp gibi', 'i-h-sketchup'], ['sinema', 'alt alt2', 'Renkler: Sinematik', 'i-klaket']]
+        .map(([k, cls, label, icon]) => [k, sub(renk, `${cls} r-${k}`, label, icon, () => { renkler.set(k); goruntuMark(); })]);
+      pop.appendChild(Object.assign(document.createElement('div'), { className: 'psep' }));
+      for (const k of ['keskin', 'dengeli', 'hizli']) if (KIPS[k]) item2(k, KIPS[k].label, `i-k-${k}`, () => { setKip(k); goruntuMark(); });
+      for (const [k, v] of Object.entries(KIPS)) if (!['keskin', 'dengeli', 'hizli'].includes(k)) item2(k, v.label, `i-k-${k}`, () => { setKip(k); goruntuMark(); });
       onAyar.yenile();
       goruntuMark = () => {
         const tone = renkler.v;
+        const isaret = (c, on) => { c.classList.toggle('on', on); c.querySelector('button').classList.toggle('on', on); };
         for (const c of pop.children) {
           if (!c.dataset.v) continue;
           // Varsayılan (Dengeli, SketchUp gibi) seçili görünmez; yalnız değişen renkli (Özcan 04.12 05:38 "görüntü seçilmeyecek").
-          const on = c.dataset.v.startsWith('r-') ? c.dataset.v === `r-${tone}` && tone !== 'sketchup' : c.dataset.v === kip && kip !== 'dengeli';
-          c.classList.toggle('on', on); c.querySelector('button').classList.toggle('on', on);
+          isaret(c, c.dataset.v === kip && kip !== 'dengeli');
         }
+        isaret(renk, tone !== 'sketchup');
+        for (const [k, c] of renkSec) isaret(c, k === tone && tone !== 'sketchup');
       };
       goruntuMark();
       const show = (on) => {
@@ -2171,12 +2178,12 @@ function ekranOlc(now) {
 const KARE_KADEME = [30, 60, 120, 240];
 let KARE_SINIR = 60;
 try { const v = Number(localStorage.getItem('lens.kareSinir')); if (KARE_KADEME.includes(v)) KARE_SINIR = v; } catch (e) { /* yok say */ }
-$('s-fps').title = `Kare sınırı ${KARE_SINIR}`; // yalnız sınır (Özcan 04.12 10:10)
+$('s-fps').title = 'Kare sınırı'; // yalnız sınır (Özcan 04.12 10:10)
 $('s-fps').addEventListener('click', () => {
   KARE_SINIR = KARE_KADEME[(KARE_KADEME.indexOf(KARE_SINIR) + 1) % KARE_KADEME.length];
   try { localStorage.setItem('lens.kareSinir', String(KARE_SINIR)); } catch (e) { /* yok say */ }
-  $('s-fps').title = `Kare sınırı ${KARE_SINIR}`; // yalnız sınır (Özcan 04.12 10:10)
-  ekran.ust = 0; ekran.alt = 0; showFps(); flash(`Kare sınırı ${KARE_SINIR} fps`);
+  $('s-fps').title = 'Kare sınırı'; // yalnız sınır (Özcan 04.12 10:10)
+  ekran.ust = 0; ekran.alt = 0; showFps(); // bildirim yok: değer zaten yazıda (Özcan 04.12 11:37)
 });
 let sonCizim = 0;
 const hedefHz = () => (KARE_SINIR > 0 ? Math.min(ekran.hz, KARE_SINIR) : ekran.hz);
