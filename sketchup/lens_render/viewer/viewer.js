@@ -56,6 +56,9 @@ function ipucuGoster(el, metin) {
   ];
   // Alt haptaki açıklamalar üstte çıkar (Özcan 04.12 10:10 "kare sınırı üstte çıksın").
   if (el.closest('#corner')) adaylar.unshift(adaylar.splice(2, 1)[0]);
+  // Bilgi açıklaması sola, Test açıklaması sağa açılır (Özcan 04.12 12:20).
+  if (el.id === 'b-info') adaylar.unshift(adaylar.splice(adaylar.findIndex((x) => x[0] === ''), 1)[0]);
+  if (el.id === 'b-test') adaylar.unshift(adaylar.splice(adaylar.findIndex((x) => x[0] === 'sag'), 1)[0]);
   const ekranda = (k) => k.l >= 4 && k.r <= innerWidth - 4 && k.t >= 4 && k.b <= innerHeight - 4;
   // Yazı hiçbir düğmeye, seçim ve giriş kutusuna binmez (Özcan 04.12 11:38 "gölgenin açıklaması şehrin üstüne geliyor").
   const digerleri = [...document.querySelectorAll('button, .rb, select, input:not([type=hidden]):not([type=file]), [data-tip]')].filter((b) => b !== el && !el.contains(b) && !b.contains(el) && b.getClientRects().length && getComputedStyle(b).visibility !== 'hidden').map((b) => b.getBoundingClientRect());
@@ -712,10 +715,10 @@ $('c-follow').addEventListener('change', (e) => showLive(e.target.checked));
 var nextLiveAnim;
 {
   const LIVE_KEY = 'lens.live';
-  const ANIMS = ['isik', 'kanat', 'parilti'];
-  let v = 'isik';
+  const ANIMS = ['parilti']; // tek hareket parıltı (Özcan 04.12 12:19 "tek hareketi parıltı olsun")
+  let v = 'parilti';
   try { v = localStorage.getItem(LIVE_KEY) || v; } catch (e) { /* yok say */ }
-  if (!ANIMS.includes(v)) v = 'isik';
+  if (!ANIMS.includes(v)) v = 'parilti';
   $('b-live').dataset.v = v;
   nextLiveAnim = () => {
     v = ANIMS[(ANIMS.indexOf(v) + 1) % ANIMS.length];
@@ -1741,10 +1744,10 @@ const POPS = {
       onAyar.btnYukle.querySelector('button').addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); onAyar.klasorSec(); });
       onAyar.btnKaydet = sub(oa, 'alt oa-kaydet', 'Kaydet', 'i-oa-kaydet', () => onAyar.kaydet());
       pop.appendChild(Object.assign(document.createElement('div'), { className: 'psep' }));
-      // Renk: tek düğme; basınca SketchUp ↔ Sinematik, altındaki iki düğme doğrudan seçer.
-      const renk = item2('renk', 'Renkler', 'i-renk', () => { renkler.set(renkler.v === 'sketchup' ? 'sinema' : 'sketchup'); goruntuMark(); });
+      // Ton (Özcan 04.12 12:13, Arka Plan > Renk ile karışmasın): tek düğme; basınca SketchUp ↔ Sinematik, altındaki iki düğme doğrudan seçer.
+      const renk = item2('renk', 'Ton', 'i-ton', () => { renkler.set(renkler.v === 'sketchup' ? 'sinema' : 'sketchup'); goruntuMark(); });
       delete renk.dataset.v; renk.classList.add('renk');
-      const renkSec = [['sketchup', 'alt', 'Renkler: SketchUp gibi', 'i-h-sketchup'], ['sinema', 'alt alt2', 'Renkler: Sinematik', 'i-klaket']]
+      const renkSec = [['sketchup', 'alt', 'Ton: SketchUp gibi', 'i-h-sketchup'], ['sinema', 'alt alt2', 'Ton: Sinematik', 'i-klaket']]
         .map(([k, cls, label, icon]) => [k, sub(renk, `${cls} r-${k}`, label, icon, () => { renkler.set(k); goruntuMark(); })]);
       pop.appendChild(Object.assign(document.createElement('div'), { className: 'psep' }));
       for (const k of ['keskin', 'dengeli', 'hizli']) if (KIPS[k]) item2(k, KIPS[k].label, `i-k-${k}`, () => { setKip(k); goruntuMark(); });
