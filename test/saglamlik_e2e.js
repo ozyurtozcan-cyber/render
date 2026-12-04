@@ -11,7 +11,7 @@ const { chromium } = require('playwright');
   const r = {};
 
   // 1) Gizli (etiketi kapalı) grubun yüzü imleci yakalamaz.
-  r.gizliSecim = await page.evaluate(() => {
+  r.gizliSecim = await page.evaluate(async () => {
     const L = window.lens, THREE = { Vector3: L.camera.position.constructor };
     L.setFollow?.(false);
     let hedef = null;
@@ -22,11 +22,28 @@ const { chromium } = require('playwright');
     const x = (p.x + 1) / 2 * innerWidth, y = (1 - p.y) / 2 * innerHeight;
     const once = L.pickAt(x, y);
     const icinde = (q) => !!q && hedef.b.clone().expandByScalar(0.01).containsPoint(q);
-    // Etiket kapatma gibi: grup gizli, içindeki yüzlerin kendi görünürlüğü açık kalır.
+    // Etiket kapatma gibi: grup gizli, içindeki yüzlerin kendi görünürlüğü açık kalır (applyTags gibi topluluk yeniden kurulur).
     hedef.g.visible = false;
+    const sonraIsin = L.nav.rayPickAt(x, y);
+    const b0 = L.batch.builds; L.batch.invalidate();
+    const t0 = performance.now();
+    while (L.batch.builds === b0 && performance.now() - t0 < 8000) await new Promise((res) => setTimeout(res, 50));
     const sonra = L.pickAt(x, y);
-    hedef.g.visible = true;
-    return { onceIcinde: icinde(once), sonraIcinde: icinde(sonra) };
+    hedef.g.visible = true; L.batch.invalidate();
+    return { onceIcinde: icinde(once), sonraIcinde: icinde(sonra), isinIcinde: icinde(sonraIsin) };
+  });
+
+  // 1b) Ekran kartıyla seçim ışınla aynı noktayı bulur (ızgarada 35 nokta), boşlukta null döner.
+  r.gpuSecim = await page.evaluate(() => {
+    const L = window.lens; let ayni = 0, iki = 0, fark = 0, enCok = 0, ms = 0;
+    for (let i = 1; i <= 7; i++) for (let j = 1; j <= 5; j++) {
+      const x = innerWidth * i / 8, y = innerHeight * j / 6;
+      const a = L.pickAt(x, y); ms = Math.max(ms, L.secim.ms); const b = L.nav.rayPickAt(x, y);
+      if (!a && !b) { ayni++; continue; }
+      if (a && b) { iki++; const d = a.distanceTo(b) / Math.max(1, L.camera.position.distanceTo(b)); enCok = Math.max(enCok, d); if (d < 0.01) ayni++; else fark++; } else fark++;
+    }
+    const L2 = window.lens.camera; const bos = (() => { const s = L.pickAt(5, 5); return s === null || s.z < 50; })();
+    return { ayni, iki, fark, enCok: +enCok.toFixed(4), enUzunMs: +ms.toFixed(2), gpu: L.secim.ok };
   });
 
   // 2) Taşınan alt parçanın matrisi tanım kaydına da yazılır.
@@ -86,7 +103,7 @@ const { chromium } = require('playwright');
   });
 
   r.hatalar = errs;
-  const ok = r.gizliSecim.onceIcinde && !r.gizliSecim.sonraIcinde && r.cocukMatris && r.golge.durgun <= 1 && r.golge.donunce >= 1
+  const ok = r.gizliSecim.onceIcinde && !r.gizliSecim.sonraIcinde && !r.gizliSecim.isinIcinde && r.gpuSecim.gpu && r.gpuSecim.iki >= 5 && r.gpuSecim.fark <= 2 && r.cocukMatris && r.golge.durgun <= 1 && r.golge.donunce >= 1
     && r.zemin.indi && r.sinir.eklenmedi && r.sinir.n === 200 && r.modelDegisti.sahneYok && r.modelDegisti.resimYok && errs.length === 0;
   console.log(JSON.stringify({ ...r, ok }, null, 1));
   await browser.close();

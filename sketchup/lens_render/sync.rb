@@ -54,6 +54,7 @@ module LensRender
       @all_edges = (Sketchup.read_default('LensRender', 'cizgi', false) == true) # Çizgiler: tüm kenarlar
       @dirty_defs = {}      # def_id => true (içerik değişti, yeniden gönderilecek)
       @dirty_mats = {}      # mat entityID => Material
+      @mat_msgs = {}        # mat entityID => mat mesajı (önbellek)
       @pending_xf = {}      # inst_id => matris
       @job_queue = []       # dışa aktarılacak def_id'ler
       @job = nil            # şu an çalışan SceneExporter::DefJob
@@ -113,6 +114,7 @@ module LensRender
       @oturum = (@oturum || 0) + 1
       @xf_cache.clear
       @def_cache.clear
+      @mat_msgs.clear
       @dirty_defs.clear
       @pending_xf.clear
       @job_queue.clear
@@ -369,9 +371,11 @@ module LensRender
       send_to(client, scenes) if scenes
       style = style_message
       send_to(client, style) if style
-      @model.materials.each { |m| send_to(client, SceneExporter.material_message(m)) }
       send_to(client, SceneExporter.tags_message(@model))
       d = client.data
+      # Malzemeler tek seferde değil, adım adım gider (0.4.98, Testçi: satış ofisinde açılışta ~1 sn donma;
+      # dokulu malzemede renk örneklemesi pahalı). Görüntüleyici gelmemiş malzemeye yer tutucu koyar.
+      d[:mats] = @model.materials.to_a
       d[:queue] = [SceneExporter::ROOT_ID]  # ilk gönderim sırası
       d[:updates] = []                      # değişen tanımlar (öncelikli)
       d[:seen] = { SceneExporter::ROOT_ID => true }
@@ -824,9 +828,26 @@ module LensRender
       return if @dirty_mats.empty?
       @dirty_mats.each_value do |mat|
         next if mat.respond_to?(:valid?) && !mat.valid?
-        broadcast(SceneExporter.material_message(mat))
+        @mat_msgs.delete(mat.entityID)
+        broadcast(material_msg(mat))
       end
       @dirty_mats.clear
+    end
+
+    # Malzeme mesajı önbellekte (0.4.98): dokulu malzemenin ortalama rengi bir kez hesaplanır,
+    # malzeme değişince yeniden (flush_materials önbelleği siler).
+    def material_msg(mat)
+      @mat_msgs[mat.entityID] ||= SceneExporter.material_message(mat)
+    end
+
+    def send_pending_materials(client, deadline)
+      q = client.data[:mats]
+      return if q.nil? || q.empty?
+      until q.empty?
+        mat = q.shift
+        send_to(client, material_msg(mat)) unless mat.respond_to?(:valid?) && !mat.valid?
+        break if now > deadline
+      end
     end
 
     # Etiket görünürlüğü yalnızca küçük bir harita olarak gider; geometri
@@ -1057,6 +1078,7 @@ module LensRender
       @server.websocket_clients.each do |c|
         d = c.data
         next if d[:queue].nil?
+        send_pending_materials(c, deadline)
         if d[:need_camera]
           send_to(c, camera_payload)
           d[:need_camera] = false
@@ -1083,7 +1105,7 @@ module LensRender
             break if now > deadline
           end
         end
-        finish_initial(c) if d[:initial] && d[:queue].empty? && d[:updates].empty?
+        finish_initial(c) if d[:initial] && d[:queue].empty? && d[:updates].empty? && (d[:mats].nil? || d[:mats].empty?)
       end
     end
 

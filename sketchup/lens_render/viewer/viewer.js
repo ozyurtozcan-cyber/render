@@ -1038,7 +1038,51 @@ function setFollow(v) {
 }
 
 // Kullanıcı görüntüleyicide kamerayı kendisi oynatırsa izlemeyi bırak.
-const nav = initNavigation({ canvas, controls, getCamera: () => camera, pickables: () => [world, ground], onFit: () => { setFollow(false); fitView(); },
+// Ekran kartıyla nokta seçimi (0.4.98, Testçi: satış ofisinde tekerlek tıkı başına ~34 ms ışın araması).
+// İmlecin altındaki tek piksel, kameranın o piksellik bölümüyle 1×1'lik kayan noktalı hedefe derinlik olarak
+// çizilir ve okunur. Yalnız model topluluğu ve zemin çizilir (gök, ışıklar, eksenler, yardımcılar kapalı);
+// görünmeyen etiket/malzeme zaten çizilmez. Topluluk henüz yoksa undefined döner (ışınla aranır).
+const secim = { rt: null, mat: null, buf: new Float32Array(4), ok: null, ms: 0 };
+function gpuPick(cx, cy, rect) {
+  const grp = batch.group;
+  if (!grp || !batch.enabled) return undefined;
+  if (secim.ok === null) secim.ok = renderer.capabilities.isWebGL2 && renderer.extensions.has('EXT_color_buffer_float');
+  if (!secim.ok) return undefined;
+  const t0 = performance.now();
+  if (!secim.rt) {
+    secim.rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.FloatType, depthBuffer: true, samples: 0 });
+    secim.mat = new THREE.MeshDepthMaterial({ depthPacking: THREE.BasicDepthPacking, side: THREE.DoubleSide });
+  }
+  const w = rect.width, h = rect.height, x = cx - rect.left, y = cy - rect.top;
+  const cam = camera.clone();
+  cam.setViewOffset(w, h, x - 0.5, y - 0.5, 1, 1);
+  const izinli = new Set([grp, ground]);
+  const gorunur = scene.children.map((c) => c.visible);
+  const wi = scene.children.indexOf(world);
+  if (wi >= 0) scene.children.splice(wi, 1); // ağır ağaç bu çizimde gezilmesin (topluluk aynı geometriyi taşır)
+  for (const c of scene.children) c.visible = c.visible && izinli.has(c);
+  const bg = scene.background, ov = scene.overrideMaterial, hedef = renderer.getRenderTarget();
+  const cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
+  try {
+    scene.background = null; scene.overrideMaterial = secim.mat;
+    renderer.setRenderTarget(secim.rt);
+    renderer.setClearColor(0x000000, 0);
+    renderer.clear();
+    renderer.render(scene, cam);
+    renderer.readRenderTargetPixels(secim.rt, 0, 0, 1, 1, secim.buf);
+  } finally {
+    scene.background = bg; scene.overrideMaterial = ov;
+    renderer.setRenderTarget(hedef);
+    renderer.setClearColor(cc, ca);
+    scene.children.forEach((c, i) => { c.visible = gorunur[wi >= 0 && i >= wi ? i + 1 : i]; });
+    if (wi >= 0) scene.children.splice(wi, 0, world);
+  }
+  secim.ms = performance.now() - t0;
+  if (!(secim.buf[3] > 0.5)) return null; // boşluk
+  const z = 1 - secim.buf[0]; // BasicDepthPacking: 1 - derinlik
+  return new THREE.Vector3((x / w) * 2 - 1, -(y / h) * 2 + 1, z * 2 - 1).unproject(camera);
+}
+const nav = initNavigation({ canvas, controls, getCamera: () => camera, pickables: () => [world, ground], gpuPick, onFit: () => { setFollow(false); fitView(); },
   // Fare "Güneş" (0.4.75): yatay sürükleme saati (pencere genişliği = 12 saat), dikey günü değiştirir
   // (yukarı ileri, aşağı geri; pencere yüksekliği = 6 ay). SketchUp gölgelerini izleme kapanır.
   // Sürükleme olayları birikir, karede bir kez uygulanır (gökyüzü/gölge yenilemesi ağır).
@@ -2516,4 +2560,4 @@ $('perf-run').addEventListener('click', () => perf.run());
 requestAnimationFrame(frame);
 
 // Test ve hata ayıklama için.
-window.lens = { effects, defaultMaterial, panel, nav, axes, setView, viewPad, stage, thumbs, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get golgeYenileme() { return golgeYenileme; }, cocukKaydi, get pixelRatio() { return pixelRatio; }, ekran, setResolution, batch, get suCam() { return lastCamMsg; }, get viewport() { return { ...viewport, suAspect, suFov, suScale2d, fov: perspCamera.fov }; } };
+window.lens = { effects, defaultMaterial, panel, nav, axes, setView, viewPad, stage, thumbs, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get golgeYenileme() { return golgeYenileme; }, cocukKaydi, gpuPick, secim, get pixelRatio() { return pixelRatio; }, ekran, setResolution, batch, get suCam() { return lastCamMsg; }, get viewport() { return { ...viewport, suAspect, suFov, suScale2d, fov: perspCamera.fov }; } };
