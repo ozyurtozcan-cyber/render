@@ -1159,7 +1159,7 @@ $('b-sahne').addEventListener('click', () => {
   setDock(open);
   if (open && viewPad.state === 'kapali') viewPad.set('acik'); // kapatılan görünüm paneli de geri gelir
 });
-try { setDock(localStorage.getItem(DOCK_KEY) !== '0'); } catch (e) { setDock(true); }
+setDock(false); // Sahne paneli her açılışta kapalı (Özcan 04.12 06:01 "sahne default kapalı gelsin")
 
 // Sütunun açısı (Özcan): 0.4.11'deki gibi sağa doğru daralan pano; üst kenar aşağı, alt kenar
 // yukarı, ikisi de aynı derecede (--dock-aci, CSS). Perspektif uzaklığı sütunun boyuna göre
@@ -1322,6 +1322,10 @@ const RAIL = [['Güneş', 'r-gunes', 'saat'], ['Hava', 'r-hava', 'hava'], ['Arka
   /* ['Zemin', 'zemin'], null, ['Fare', 'fare', 'fare'], null, ['Çizgiler', 'cizgi'], Ayarlar çarkının şeridine taşındı (Özcan 03.12) */
   ['Ayarlar', 'ayar', 'ayarlar']]; // en altta tek çark: Çizgi, Zemin, Fare buradan açılır (Özcan 03.12)
 const railBtns = [];
+// Varsayılanı açık olan aç/kapa düğmeleri açıkken de renksiz görünür; yalnız varsayılandan farklı seçim renklenir
+// (Özcan 04.12 06:01 "eğer seçimler default ise seçili buton kalmasın"). Durum aria-pressed'de kalır.
+const VARS_ACIK = new Set(['gölge', 'gölgeler', 'keskin gölge', 'keskin gölgeler', 'güneş tonları', 'eksen', 'zemin', 'kenarlık']);
+const renkliMi = (el, on) => on && !VARS_ACIK.has((el.getAttribute('aria-label') || '').toLocaleLowerCase('tr'));
 // Arayüz boyu (Özcan 03.12): Ayarlar şeridindeki düğme 40 → 50 → 60 → 40 döner; index.html :root[data-boy] yalnız
 // k/r/i kademelerini değiştirir. Seçim genel.json'da (Lens kütüphanesi) saklanır; açılışta önce tarayıcı kopyası, sonra Ruby'deki değer.
 const BOYUTLAR = ['40', '50', '60']; // 30 kalktı (Özcan 03.12 "30 seçeneğine gerek yok")
@@ -1493,7 +1497,7 @@ const POPS = {
     const isaretle = () => {
       const su = !!env.settings.follow;
       pop.classList.toggle('su-izle', su);
-      for (const [y, get] of ogeler) { const on = !!get(); y.classList.toggle('on', on); y.setAttribute('aria-pressed', String(on)); }
+      for (const [y, get] of ogeler) { const on = !!get(); y.classList.toggle('on', renkliMi(y, on)); y.setAttribute('aria-pressed', String(on)); }
       keskin.classList.toggle('pasif', !golgeIt.get());
       const z = zamanNe();
       sG.firstChild.querySelector('use').setAttribute('href', `#i-h-${z}`);
@@ -1753,7 +1757,7 @@ const POPS = {
       // Kenarlık (Özcan 03.12 12:58): kapların kenar çizgisi var/yok; bastıkça değişir, tercih saklanır. Varsayılan: var.
       { const x = document.createElement('button'); x.className = 'kenar'; x.title = 'Kenarlık'; x.setAttribute('aria-label', 'Kenarlık');
         x.innerHTML = '<svg class="i"><use href="#i-r-kenar"/></svg>';
-        const isaret = () => { const on = document.documentElement.dataset.kenar !== 'yok'; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); };
+        const isaret = () => { const on = document.documentElement.dataset.kenar !== 'yok'; x.classList.toggle('on', renkliMi(x, on)); x.setAttribute('aria-pressed', String(on)); };
         x.addEventListener('click', () => {
           const yok = document.documentElement.dataset.kenar !== 'yok';
           if (yok) document.documentElement.dataset.kenar = 'yok'; else delete document.documentElement.dataset.kenar;
@@ -1891,25 +1895,28 @@ const POPS = {
   // Basınca ipucu hemen kaybolur; menü açıkken o düğmede çıkmaz, fare çıkıp yeniden gelince normal (Özcan 03.12).
   for (const x of document.querySelectorAll('#rail .rb, #rail-alt .rb')) x.addEventListener('click', () => { tip.style.display = 'none'; });
 }
-function railRefresh() { for (const [b, it] of railBtns) { const on = !!it.get(); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); } }
+function railRefresh() { for (const [b, it] of railBtns) { const on = !!it.get(); b.classList.toggle('on', renkliMi(b, on)); b.setAttribute('aria-pressed', on ? 'true' : 'false'); } }
 { const r0 = groups.refresh; groups.refresh = () => { r0(); railRefresh(); degistiGuncelle(); }; }
 // Değişti işareti (Özcan 04.12 "turuncu olmasını niye istedim burda ayar yapılmış diye görebileyim"):
 // menüsünde varsayılandan farklı bir ayar varsa sütun düğmesi menü kapalıyken de turuncu kalır.
 // Arka Plan kendi kuralıyla (popDef.varsayilanMi) işaretlenir.
+// Açılış durumu (Özcan 04.12 06:01 "ayarlar ve güneş renkli kalmış"): modelin kuzeyi ve kişisel arayüz tercihleri
+// (kenarlık, boy, çizgi, zemin, fare) açılışta nasılsa o "değişmemiş" sayılır; turuncu yalnız sonradan değişince.
+const ACILIS = { north: 0, ayar: null };
+const ayarDurumu = () => {
+  const g = (l) => groups.groups.flatMap((x) => x.items).find((x) => x.label === l)?.get();
+  return JSON.stringify([document.documentElement.dataset.kenar === 'yok', document.documentElement.dataset.boy || '', !!g('Çizgiler'), g('Zemin') !== false, nav.mouse]);
+};
+function acilisKaydet() { ACILIS.north = env.settings.north || 0; ACILIS.ayar = ayarDurumu(); degistiGuncelle(); }
 const DEGISTI = {
   saat: () => {
     const s = env.settings, d = DEFAULTS, g = (l) => groups.groups.flatMap((x) => x.items).find((x) => x.label === l);
     return s.zaman !== d.zaman || !!s.follow || s.city !== d.city || s.month !== d.month || s.day !== d.day
-      || Math.abs(s.north || 0) > 0.5 || ['Gölgeler', 'Keskin gölgeler', 'Güneş tonları', 'Mesafe tonu'].some((l) => !!g(l)?.get() !== OA_GRUP[l]);
+      || Math.abs((s.north || 0) - ACILIS.north) > 0.5 || ['Gölgeler', 'Keskin gölgeler', 'Güneş tonları', 'Mesafe tonu'].some((l) => !!g(l)?.get() !== OA_GRUP[l]);
   },
   hava: () => { const s = env.settings, d = DEFAULTS; return !!s.hava || Math.abs(s.exposure - d.exposure) > 0.01 || Math.abs(s.wet - d.wet) > 0.005 || Math.abs(s.wind - d.wind) > 0.005 || Math.abs((s.birikme || 0) - d.birikme) > 0.005; },
   goruntu: () => kip !== 'dengeli' || renkler.v !== 'sketchup',
-  ayar: () => {
-    const g = (l) => groups.groups.flatMap((x) => x.items).find((x) => x.label === l)?.get();
-    const m = nav.mouse;
-    return document.documentElement.dataset.kenar === 'yok' || !!document.documentElement.dataset.boy || !!g('Çizgiler') || g('Zemin') === false
-      || Object.keys(MOUSE_DEFAULTS).some((k) => m[k] !== MOUSE_DEFAULTS[k]);
-  },
+  ayar: () => ACILIS.ayar !== null && ayarDurumu() !== ACILIS.ayar,
 };
 function degistiGuncelle() {
   for (const [k, f] of Object.entries(DEGISTI)) { const b = document.querySelector(`#rail .rb.${k}, #rail-alt .rb.${k}`); if (b) b.classList.toggle('degisti', !!f()); }
@@ -1918,6 +1925,7 @@ env.onChange(degistiGuncelle);
 for (const t of ['click', 'contextmenu', 'change']) document.addEventListener(t, () => requestAnimationFrame(degistiGuncelle), true);
 
 railRefresh(); degistiGuncelle();
+queueMicrotask(acilisKaydet);
 if (panel.compass) panel.setCompass(false); // büyük pusula yalnız Güneş şeridinde Pusula seçiliyken
 // Ortam ayarı SketchUp'a gönderilir; Lens onu bellekte tutar ve model kaydedilirken
 // .skp'ye yazar (Geri Al listesine adım eklemez).
@@ -1967,6 +1975,7 @@ function handle(msg) {
     case 'oa_durum':
       onAyar.durum(msg);
       if (msg.boyut) arayuzBoyu.ayarla(msg.boyut);
+      if (!ACILIS.boyGeldi) { ACILIS.boyGeldi = true; acilisKaydet(); } // kayıtlı arayüz boyu da açılış durumu
       break;
     case 'oa_ayar':
       onAyar.uygula(msg.ayar, msg.ad);
@@ -2046,7 +2055,7 @@ function handle(msg) {
         acilisAyari();
         const k = msg.env || {};
         if (Number.isFinite(k.north) || typeof k.northBadge === 'boolean') env.set({ ...(Number.isFinite(k.north) ? { north: k.north } : {}), ...(typeof k.northBadge === 'boolean' ? { northBadge: k.northBadge } : {}) });
-        panel.refresh();
+        panel.refresh(); acilisKaydet();
         break;
       }
       // Lens her açıldığında tarih o günün tarihi; kayıtlı tarih olsa bile (Özcan 02.12 "ne zaman açarsak o gün"). Saat kayıttaki gibi.

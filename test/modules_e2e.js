@@ -93,7 +93,7 @@ const { chromium } = require('playwright');
       && !document.querySelector('#rail .rb[aria-label="Zemin"], #rail .rb[aria-label="Çizgiler"], #rail .rb.fare');
   });
   // Kenarlık düğmesi (Özcan 03.12 12:58): bastıkça kap kenarı var/yok, kalınlık değişmez, tercih saklanır.
-  const kenar = () => page.evaluate(() => { const b = getComputedStyle(document.getElementById('rail')); return [b.borderTopColor, b.borderTopWidth, document.querySelector('#ayar-pop .kenar').classList.contains('on'), localStorage.getItem('lens.kenar')].join('/'); });
+  const kenar = () => page.evaluate(() => { const b = getComputedStyle(document.getElementById('rail')); return [b.borderTopColor, b.borderTopWidth, document.querySelector('#ayar-pop .kenar').getAttribute('aria-pressed') === 'true' && !document.querySelector('#ayar-pop .kenar').classList.contains('on') /* varsayılan açık: renksiz */, localStorage.getItem('lens.kenar')].join('/'); });
   const k0 = await kenar(); await page.click('#ayar-pop .kenar'); const k1 = await kenar(); await page.click('#ayar-pop .kenar'); const k2 = await kenar();
   r.kenarlik = k0.endsWith('/true/') && k1.startsWith('rgba(0, 0, 0, 0)/') && k1.split('/')[1] === k0.split('/')[1] && k1.endsWith('/false/yok') && k2.endsWith('/true/var') && k2.split('/')[0] === k0.split('/')[0];
   if (!r.kenarlik) console.error('kenar', k0, k1, k2);
@@ -134,6 +134,9 @@ const { chromium } = require('playwright');
   r.fare = r.fare && await page.evaluate(() => document.getElementById('fare-pop').classList.contains('hidden') && document.getElementById('ayar-pop').classList.contains('hidden') && !document.querySelector('#rail-alt .rb.ayar').classList.contains('on'));
   // Sol alt: Sahne düğmesi çubukta değil; sağda panel açılmaz. Üstten aşağı görünüm paneli,
   // etkin sahne kartı, ad listesi, Sahne düğmesi. Alttaki "Sahne ekle" yok; yerine panelde yeşil +.
+  // Sahne paneli her açılışta kapalı (Özcan 04.12 06:01); kapalı geldiğini denetle, sonra aç.
+  r.sahneKapaliGelir = await page.evaluate(() => document.getElementById('dock-body').classList.contains('hidden') && getComputedStyle(document.getElementById('b-sahne')).display !== 'none');
+  await page.click('#b-sahne'); await page.waitForTimeout(200);
   r.solAlt = await page.evaluate(() => {
     const y = (sel) => document.querySelector(sel).getBoundingClientRect().top;
     const d = document.getElementById('dock').getBoundingClientRect();
@@ -231,7 +234,7 @@ const { chromium } = require('playwright');
   await page.click('#ayar-pop button[aria-label="Zemin"]');
   r.zeminKapali = await page.evaluate(() => !window.lens.ground.visible && !document.getElementById('c-ground').checked && !document.querySelector('#ayar-pop button[aria-label="Zemin"]').classList.contains('on'));
   await page.click('#ayar-pop button[aria-label="Zemin"]');
-  r.zeminKapali = r.zeminKapali && await page.evaluate(() => window.lens.ground.visible && document.querySelector('#ayar-pop button[aria-label="Zemin"]').classList.contains('on'));
+  r.zeminKapali = r.zeminKapali && await page.evaluate(() => window.lens.ground.visible && document.querySelector('#ayar-pop button[aria-label="Zemin"]').getAttribute('aria-pressed') === 'true' && !document.querySelector('#ayar-pop button[aria-label="Zemin"]').classList.contains('on'));
   await page.click('#rail-alt .rb.ayar');
   // Pusula sağ sütundan kalktı; Güneş şeridinde kuzey listesi: Pusula, Rozet, Eksen (Özcan 03.12 gunes_seridi_v4).
   r.pusulaRaydaYok = await page.evaluate(() => !document.querySelector('#rail .rb[aria-label="Pusula"]'));
@@ -279,7 +282,7 @@ const { chromium } = require('playwright');
   await page.click('#saat-pop .gs.golge .gl button.su');
   r.kolSaati.suKapali = await page.evaluate(() => window.lens.env.settings.follow === false && window.lens.env.settings.zaman === 'aksam' && !document.getElementById('saat-pop').classList.contains('su-izle'));
   // Şeritteki Gölge düğmesi gölgeyi açıp kapatır (Özcan 03.12 12:52, listede ikinci Gölge yok).
-  const golge = () => page.evaluate(() => { const g = document.querySelector('#saat-pop .gs.golge'); return [window.lens.ground && document.getElementById('c-shadows').checked, g.classList.contains('acik'), g.firstChild.classList.contains('on')].join(); });
+  const golge = () => page.evaluate(() => { const g = document.querySelector('#saat-pop .gs.golge'); return [window.lens.ground && document.getElementById('c-shadows').checked, g.classList.contains('acik'), g.firstChild.getAttribute('aria-pressed') === 'true' && !g.firstChild.classList.contains('on')].join(); });
   const g0 = await golge();
   await page.click('#saat-pop .gs.golge > .ld');
   const g1 = await golge();
@@ -377,7 +380,7 @@ const { chromium } = require('playwright');
   r.temaHatirlandi = await page.evaluate(() => document.documentElement.dataset.t);
   await page.evaluate(() => { localStorage.removeItem('lens.tema'); localStorage.removeItem('lens.kenar'); });
   const p = r.paneller;
-  const ok = errs.length === 0 && r.ilIstanbul && r.kareSinirOk && r.gokVarsayilan && r.ayarSerit && r.kenarlik && r.tekTus === 'kaydir,yok,dondur,sahne' && r.boyutOk && r.fare && r.ipucuKaybolur && r.cubuk[1] === 16 && r.acikBaslangic.length === 0 && r.ikonlar.every((i) => i.yazi === '' && i.ipucu) &&
+  const ok = errs.length === 0 && r.ilIstanbul && r.sahneKapaliGelir && r.kareSinirOk && r.gokVarsayilan && r.ayarSerit && r.kenarlik && r.tekTus === 'kaydir,yok,dondur,sahne' && r.boyutOk && r.fare && r.ipucuKaybolur && r.cubuk[1] === 16 && r.acikBaslangic.length === 0 && r.ikonlar.every((i) => i.yazi === '' && i.ipucu) &&
     r.ortamYok && r.ipucuOk && r.degistiOk && r.sahneBoyOk && r.ipucuSahne.goster && r.ipucuSahne.yon === 'sag' && Math.abs(r.ipucuSahne.dy) <= 1 && !r.ipucuSahne.biner && r.temaVarsayilan === 'koyu' && r.temaAcik.t === 'acik' && /251, 249, 246/.test(r.temaAcik.bg) && r.temaHatirlandi === 'acik' && r.temaSirasiOk && r.temaKagitHatirlandi && r.temaBasaDoner &&
     Object.entries(p).every(([m, v]) => v.sagAlt && v.acik.length === 1 && v.acik[0] === `mod-${m}`) && r.ikinciBasinKapanir && Object.values(r.sagKenar).every(Boolean) &&
     Object.values(r.solAlt).every(Boolean) && r.sahnePaneliYok && r.duzlem &&

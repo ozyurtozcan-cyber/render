@@ -14,7 +14,7 @@ const { chromium } = require('playwright');
   await ac();
   const r = {};
   // Ayarları değiştir, SketchUp'a gitsin (800 ms), sonra yeniden aç.
-  await page.evaluate(() => { const e = window.lens.env; e.applyTime('aksam'); e.applyWeather('yagmur'); e.set({ exposure: 1, skyPower: 1.6, north: 25 }); });
+  await page.evaluate(() => { const e = window.lens.env; e.applyTime('aksam'); e.applyWeather('yagmur'); e.set({ exposure: 1, skyPower: 1.6, north: 25 }); localStorage.setItem('lens.kenar', 'yok'); });
   await page.waitForTimeout(1500);
   await ac();
   r.acilis = await page.evaluate(() => { const s = window.lens.env.settings; return { zaman: s.zaman, hava: s.hava, exposure: s.exposure, sky: s.sky, skyPower: s.skyPower, north: s.north, city: s.city,
@@ -23,7 +23,8 @@ const { chromium } = require('playwright');
     gorTuruncuDegil: !document.querySelector('#rail .rb.goruntu').classList.contains('degisti'), kip: window.lens.pixelRatio }));
   r.varsayilanOk = r.varsayilan.golge && r.varsayilan.gorSecimYok && r.varsayilan.gorTuruncuDegil;
   r.acilisOk = r.acilis.zaman === 'ogle' && r.acilis.hava === '' && r.acilis.exposure === 0 && r.acilis.sky === 'fiziksel' && r.acilis.skyPower === 1 && r.acilis.city === 'İstanbul'
-    && Math.round(r.acilis.north) === 25 /* modelin kuzeyi kalır */;
+    && Math.round(r.acilis.north) === 25 /* modelin kuzeyi kalır */ && r.acilis.turuncu.length === 0 /* açılışta hiçbir düğme turuncu değil (Özcan 04.12 06:01) */;
+  await page.evaluate(() => localStorage.removeItem('lens.kenar'));
   await page.evaluate(() => window.lens.env.set({ north: 0 }));
   // Ay ve İl listeleri
   await page.click('#rail .rb.saat'); await page.waitForTimeout(200);
