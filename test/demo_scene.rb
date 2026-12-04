@@ -87,6 +87,27 @@ module DemoScene
       model.entities.add_group_of(far, Geom::Transformation.translation(120 * M, 120 * M, 0))
     end
 
+    # DEMO_AGIR=N: yük ölçümü için iç içe bileşenli bina (N kat x 8 daire x 12 pencere + 20 sandalye),
+    # 60 malzeme. İlk yükleme takılmalarını ölçmek için.
+    n = ENV['DEMO_AGIR'].to_i
+    if n.positive?
+      mats = (0...60).map { |i| model.materials.add("Renk #{i}", [(i * 37) % 255, (i * 91) % 255, (i * 53) % 255]) }
+      cam = model.definitions.add('Pencere camı')
+      cam.entities.add_face([0, 0, 0], [0.8 * M, 0, 0], [0.8 * M, 0, 1.2 * M], [0, 0, 1.2 * M])
+      kasa = model.definitions.add('Pencere kasası')
+      kasa.entities.add_box(0.9 * M, 0.08 * M, 1.3 * M)
+      pen = model.definitions.add('Pencere')
+      pen.entities.add_group_of(kasa, Geom::Transformation.translation(0, 0, 0)).material = mats[1]
+      pen.entities.add_group_of(cam, Geom::Transformation.translation(0.05 * M, 0.1 * M, 0.05 * M)).material = glass
+      daire = model.definitions.add('Daire')
+      daire.entities.add_box(10 * M, 8 * M, 0.2 * M)
+      12.times { |k| daire.entities.add_instance(pen, Geom::Transformation.translation(k * 0.8 * M, -0.1 * M, 0.9 * M)).material = mats[k % 60] }
+      20.times { |k| daire.entities.add_instance(chair, Geom::Transformation.translation((k % 5) * 1.5 * M, (1 + k / 5) * 1.5 * M, 0.2 * M)).material = mats[(k * 7) % 60] }
+      kat = model.definitions.add('Kat')
+      8.times { |k| kat.entities.add_instance(daire, Geom::Transformation.translation((k % 4) * 11 * M, (k / 4) * 9 * M, 0)) }
+      n.times { |k| model.entities.add_instance(kat, Geom::Transformation.translation(10 * M, 10 * M, k * 3 * M)) }
+    end
+
     { model: model, cube: cube, red: red, chair: chair }
   end
 

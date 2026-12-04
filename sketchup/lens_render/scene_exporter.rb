@@ -391,6 +391,8 @@ module LensRender
     # ------------------------------------------------------------------
     class DefJob
       PART_TRIS = 60_000
+      # Yalnız örneklerden oluşan tanım (ör. DWG'den binlerce blok) tek parçada birikmesin (0.4.98).
+      PART_CHILDREN = 4000
 
       attr_reader :id, :frames, :child_defs, :tris, :edges
 
@@ -429,7 +431,7 @@ module LensRender
           e = @items[@pos]
           @pos += 1
           process(e, inv)
-          emit(false) if @buf_tris >= PART_TRIS
+          emit(false) if @buf_tris >= PART_TRIS || @children.length >= PART_CHILDREN
           count += 1
           next unless (count & 31).zero?
           break if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
@@ -474,7 +476,7 @@ module LensRender
           iid = SceneExporter.inst_id(e)
           # Yoldaki (açık) örneğin transformation'ı SketchUp'ta birim görünür.
           m = @context&.path_matrix(iid) || SceneExporter.local_matrix(e, inv)
-          @xf_cache[iid] = [m, SceneExporter.instance_signature(e), e]
+          @xf_cache[iid] = [m, SceneExporter.instance_signature(e), e, @id] # 4.: içinde durduğu tanım (silinince yenilenir)
           return if SceneExporter.hidden?(e)
           child = { id: iid, def: SceneExporter.def_id(defn), m: m }
           mid = SceneExporter.mat_id(e.material)

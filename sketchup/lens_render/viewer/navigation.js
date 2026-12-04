@@ -30,7 +30,7 @@ export function loadMouse() {
   return out;
 }
 
-export function initNavigation({ canvas, controls, getCamera, pickables, onFit, onSun, onScene }) {
+export function initNavigation({ canvas, controls, getCamera, pickables, gpuPick, onFit, onSun, onScene }) {
   let map = loadMouse();
   controls.mouseButtons = { LEFT: null, MIDDLE: null, RIGHT: null };
   controls.zoomToCursor = true; // dik görünümde (OrbitControls yakınlaştırması)
@@ -45,9 +45,21 @@ export function initNavigation({ canvas, controls, getCamera, pickables, onFit, 
   function pick(ev) {
     const r = canvas.getBoundingClientRect();
     ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+    // Önce ekran kartıyla (0.4.98): imlecin altındaki tek pikselin derinliği okunur; ağır modelde tüm parçaları
+    // tek tek taramaktan (satış ofisi ~34 ms/tık) çok hızlı. Kullanılamıyorsa (ilk kurulum sürerken) ışınla aranır.
+    if (gpuPick) { const p = gpuPick(ev.clientX, ev.clientY, r); if (p !== undefined) return p; }
+    return rayPick();
+  }
+  function rayPick() {
     raycaster.setFromCamera(ndc, getCamera());
-    const hits = raycaster.intersectObjects(pickables().filter((o) => o.visible), true);
-    const hit = hits.find((h) => h.object.visible && !h.object.isLine && !h.object.isPoints);
+    // Yalnız gerçekten görünen yüzler (0.4.98, Codex incelemesi): etiketi kapalı grubun altındaki yüzün kendi
+    // görünürlüğü açık kalır; three.js ışın sorgusu üst düğümlere bakmadığı için gizli yüz imleci yakalıyordu.
+    // Gizli alt ağaçlar hiç gezilmez (ağır modelde sorgu da kısalır).
+    const adaylar = [];
+    for (const kok of pickables()) {
+      if (kok.visible) kok.traverseVisible((o) => { if (o.isMesh && !o.isLine && !o.isPoints) adaylar.push(o); });
+    }
+    const hit = raycaster.intersectObjects(adaylar, false)[0];
     return hit ? hit.point.clone() : null;
   }
 
@@ -102,6 +114,7 @@ export function initNavigation({ canvas, controls, getCamera, pickables, onFit, 
     if (hit) return hit;
     const cam = getCamera();
     const depth = Math.max(cam.position.distanceTo(controls.target), 1);
+    raycaster.setFromCamera(ndc, cam); // ekran kartı seçimi ışını kurmaz
     return raycaster.ray.at(depth, new THREE.Vector3());
   }
 
@@ -329,5 +342,6 @@ export function initNavigation({ canvas, controls, getCamera, pickables, onFit, 
     },
     /** Test ve araçlar için: ekrandaki noktanın altındaki dünya noktası. */
     pickAt: (x, y) => pick({ clientX: x, clientY: y }),
+    rayPickAt: (x, y) => { const r = canvas.getBoundingClientRect(); ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1); return rayPick(); },
   };
 }

@@ -24,9 +24,12 @@ module LensRender
     ENV_KEY = 'env'
     LSCENES_KEY = 'scenes'      # Lens sahneleri (SketchUp sahnesi değil; 0.4.72)
     MAX_LSCENES_BYTES = 128 * 1024
+    MAX_LSCENES = 200 # Lens sahnesi üst sınırı (görüntüleyici de bu sınırı bilir)
     OLD_LENS_SCENE = /\ALens sahne \d+\z/ # 0.4.72 öncesi Lens'in SketchUp'a eklediği sahneler
     MAX_ENV_BYTES = 16 * 1024 # ortam ayarı JSON'u için üst sınır
     MAX_PENDING = 64 * 1024 * 1024 # istemci başına bekleyen veri sınırı
+    SWEEP_S = 30.0                # silinmiş örnek kayıtlarını bırakma taraması aralığı
+    MAT_BUDGET_S = 0.004          # ilk gönderimde malzemelere tik başına ayrı süre (geometrinin payından değil)
     SCENES_POLL_S = 0.5           # sahne listesi/seçili sahne denetim aralığı
     MAX_SCENE_NAME = 64
     STYLE_POLL_S = 0.5            # SketchUp stil renkleri (gökyüzü/zemin) denetim aralığı
@@ -52,6 +55,7 @@ module LensRender
       @all_edges = (Sketchup.read_default('LensRender', 'cizgi', false) == true) # Çizgiler: tüm kenarlar
       @dirty_defs = {}      # def_id => true (içerik değişti, yeniden gönderilecek)
       @dirty_mats = {}      # mat entityID => Material
+      @mat_msgs = {}        # mat entityID => mat mesajı (önbellek)
       @pending_xf = {}      # inst_id => matris
       @job_queue = []       # dışa aktarılacak def_id'ler
       @job = nil            # şu an çalışan SceneExporter::DefJob
@@ -106,8 +110,12 @@ module LensRender
       detach
       return if model.nil?
       @model = model
+      # Model oturumu (0.4.98, Codex incelemesi): görüntüleyici yeni modele geçildiğini anlar; eski modelin
+      # Lens sahneleri ve ortam ayarı yeni modele yazılmaz (oturumu eski olan mesaj yok sayılır).
+      @oturum = (@oturum || 0) + 1
       @xf_cache.clear
       @def_cache.clear
+      @mat_msgs.clear
       @dirty_defs.clear
       @pending_xf.clear
       @job_queue.clear
@@ -264,6 +272,26 @@ module LensRender
       attach_entities(defn.entities)
     end
 
+    # Tanım silindi (Kullanılmayanları temizle; 0.4.98): önbellek kayıtları ve gözlemci çifti bırakılır.
+    # Silinmiş tanımın Entities nesnesine dokunulmaz (gözlemci onunla birlikte gider).
+    def definition_removed(defn)
+      id = @def_index.find { |_, d| d.equal?(defn) }&.first
+      id ||= (SceneExporter.def_id(defn) rescue nil) # silinmiş nesnede okunamayabilir
+      return unless id
+      d = @def_index.delete(id)
+      @def_cache.delete(id)
+      @dirty_defs.delete(id)
+      @job_queue.delete(id) if @job_queue.respond_to?(:delete)
+      @job = nil if @job && @job.id == id
+      return unless d
+      ents = (d.entities rescue nil)
+      return unless ents
+      @observed.delete(ents.object_id)
+      @attached.reject! { |e, _| e.equal?(ents) }
+    rescue StandardError
+      nil
+    end
+
     def material_changed(mat)
       @dirty_mats[mat.entityID] = mat
     end
@@ -293,9 +321,16 @@ module LensRender
     # Geri al / yinele sonrası: bilinen tüm örnekleri tarayıp değişeni bul.
     def rescan_instances
       refresh_context
+      silinen = []
       @xf_cache.each do |id, entry|
         inst = entry[2]
-        next if inst.nil? || (inst.respond_to?(:valid?) && !inst.valid?)
+        next if inst.nil?
+        if inst.respond_to?(:valid?) && !inst.valid?
+          # Geri Al ile silinen örnek (0.4.98): içinde durduğu tanım yeniden gönderilir, kaydı bırakılır.
+          silinen << id
+          mark_def_dirty(entry[3]) if entry[3]
+          next
+        end
         parent = inst.parent
         owner = parent.is_a?(Sketchup::ComponentDefinition) ? SceneExporter.def_id(parent) : SceneExporter::ROOT_ID
         if SceneExporter.instance_signature(inst) != entry[1]
@@ -305,6 +340,7 @@ module LensRender
         next unless parent.respond_to?(:entities)
         update_instance_matrix(id, entry, instance_matrix(inst, parent.entities), owner)
       end
+      silinen.each { |id| @xf_cache.delete(id) }
     end
 
     # Açık yol değiştiyse bağlamı yeniden kurar. Yoldan çıkan örnekler artık
@@ -324,20 +360,23 @@ module LensRender
     # Yeni bağlanan görüntüleyiciye tüm sahneyi parça parça yollar.
     def start_initial_sync(client)
       return unless @model
-      send_to(client, t: 'hello', protocol: PROTOCOL, model: model_title, units: 'm', up: 'z', cizgi: @all_edges)
+      send_to(client, t: 'hello', protocol: PROTOCOL, model: model_title, units: 'm', up: 'z', cizgi: @all_edges, oturum: @oturum)
       send_to(client, t: 'reset')
       sun = SceneExporter.sun_message(@model)
       send_to(client, sun) if sun
-      send_env(client) if @env_json
-      send_lscenes(client) if @lscenes_json
+      # Boş olsa da gönderilir: yeni modelde eski modelin sahneleri/kuzeyi kalmasın.
+      send_env(client)
+      send_lscenes(client)
       send_onayar(client)
       scenes = scenes_message
       send_to(client, scenes) if scenes
       style = style_message
       send_to(client, style) if style
-      @model.materials.each { |m| send_to(client, SceneExporter.material_message(m)) }
       send_to(client, SceneExporter.tags_message(@model))
       d = client.data
+      # Malzemeler tek seferde değil, adım adım gider (0.4.98, Testçi: satış ofisinde açılışta ~1 sn donma;
+      # dokulu malzemede renk örneklemesi pahalı). Görüntüleyici gelmemiş malzemeye yer tutucu koyar.
+      d[:mats] = @model.materials.to_a
       d[:queue] = [SceneExporter::ROOT_ID]  # ilk gönderim sırası
       d[:updates] = []                      # değişen tanımlar (öncelikli)
       d[:seen] = { SceneExporter::ROOT_ID => true }
@@ -352,7 +391,7 @@ module LensRender
     # HDRI "Dosya aç": SketchUp'ın dosya penceresiyle seçilir, Lens kütüphanesine kopyalanır
     # (Özcan 02.12). Model başka zaman açılınca da aynı ad kütüphaneden yüklenir; .skp'ye yalnız ad yazılır.
     def pick_hdri(client)
-      path = UI.openpanel('HDRI seç', '', 'HDRI (*.hdr)|*.hdr||')
+      path = modal { UI.openpanel('HDRI seç', '', 'HDRI (*.hdr)|*.hdr||') }
       return if path.nil? || path.empty?
       name = File.basename(path)
       dir = File.join(LIB_DIR, 'hdri')
@@ -374,7 +413,8 @@ module LensRender
       @def_cache.clear
       @job_queue.clear
       @job = nil
-      start_initial_sync(client)
+      # Kenar verisi ortak önbellekte: açık bütün pencereler yeniden alır (0.4.98; ikinci pencere eski kenarla kalıyordu).
+      @server.websocket_clients.each { |c| start_initial_sync(c) }
       log("çizgiler #{on ? 'açık: tüm kenarlar' : 'kapalı: yalnız serbest kenarlar'}")
     end
 
@@ -418,7 +458,7 @@ module LensRender
     end
 
     def pick_onayar_folder(client)
-      dir = UI.select_directory(title: 'Lens ön ayar klasörü seç')
+      dir = modal { UI.select_directory(title: 'Lens ön ayar klasörü seç') }
       return if dir.nil? || dir.empty?
       FileUtils.mkdir_p(LIB_DIR)
       File.write(GENEL_FILE, JSON.pretty_generate(genel_ayar.merge('onayar_klasor' => dir)))
@@ -445,7 +485,7 @@ module LensRender
     def pick_onayar_file(client)
       folder = onayar_folder
       return unless folder
-      path = UI.openpanel('Lens ayarı yükle', folder + File::SEPARATOR, 'Lens ayarı (*.json)|*.json||')
+      path = modal { UI.openpanel('Lens ayarı yükle', folder + File::SEPARATOR, 'Lens ayarı (*.json)|*.json||') }
       return if path.nil? || path.empty? || !File.exist?(path)
       ayar = JSON.parse(File.read(path, encoding: 'UTF-8'))
       return unless ayar.is_a?(Hash)
@@ -475,6 +515,8 @@ module LensRender
 
     def handle_client_message(client, text)
       msg = JSON.parse(text)
+      # Başka bir model oturumunda yazılmış ayar bu modele geçmez.
+      return if %w[env lscenes].include?(msg['t']) && msg.key?('oturum') && msg['oturum'] != @oturum
       case msg['t']
       when 'resync' then start_initial_sync(client)
       when 'camera' then send_to(client, camera_payload) if @model
@@ -544,12 +586,17 @@ module LensRender
 
     def save_lscenes(client, list)
       return unless @model && list.is_a?(Array)
-      clean = list.first(200).filter_map do |it|
+      clean = list.first(MAX_LSCENES).filter_map do |it|
         next unless it.is_a?(Hash) && it['name'].is_a?(String) && it['cam'].is_a?(Hash) && valid_cam?(it['cam'])
         { 'name' => it['name'].strip[0, MAX_SCENE_NAME], 'cam' => it['cam'] }
       end
       json = JSON.generate(clean)
-      return if json.bytesize > MAX_LSCENES_BYTES || json == @lscenes_json
+      if list.length > MAX_LSCENES || json.bytesize > MAX_LSCENES_BYTES
+        # Sınır aşıldı: kayıtlı liste değişmez, isteyen pencere gerçek listeye döner (0.4.98).
+        send_lscenes(client)
+        return
+      end
+      return if json == @lscenes_json
       @lscenes_json = json
       @server.websocket_clients.each { |c| send_lscenes(c) unless c.equal?(client) }
       # 0.4.73 (Testçi 02.12): sahne ekleme/silme modeli "değişti" işaretlemiyordu; kaydetmeden
@@ -559,7 +606,7 @@ module LensRender
     end
 
     def send_lscenes(client)
-      @server.send_text(client, %({"t":"lscenes","list":#{@lscenes_json}}))
+      @server.send_text(client, %({"t":"lscenes","list":#{@lscenes_json || '[]'},"sinir":#{MAX_LSCENES}}))
     end
 
     def write_lscenes
@@ -672,7 +719,17 @@ module LensRender
       name
     end
 
+    # Dosya penceresi açıkken (0.4.98): Windows zamanlayıcıyı çalıştırmayı sürdürür; o arada gelen mesaj
+    # (sahne ekleme vb.) pencerenin ortasında model işlemi başlatmasın diye adımlar bekletilir.
+    def modal
+      @modal = true
+      yield
+    ensure
+      @modal = false
+    end
+
     def tick(budget_s = 0.020)
+      return if @modal
       @server.poll(0.006)
       return unless ensure_model
       refresh_context
@@ -690,6 +747,11 @@ module LensRender
       flush_sun
       flush_scenes
       flush_page_recheck
+      # Arada bir tüm bilinen örnekler taranır: silinmiş örneklerin kaydı bırakılır (0.4.98, bellek).
+      if @vis_scan.nil? && now > (@next_sweep ||= now + SWEEP_S)
+        @next_sweep = now + SWEEP_S
+        start_visibility_scan
+      end
       step_visibility_scan
       flush_tags
       flush_style
@@ -697,6 +759,10 @@ module LensRender
       flush_dirty_defs
       flush_xf
       flush_camera
+      # İlk gönderimde malzemeler kendi küçük payıyla (0.4.99): 0.4.98'de geometrinin payından yiyordu,
+      # dokulu malzemelerin rengi hesaplanırken tanımlar bekledi (satış ofisi 44 -> 53 sn, Testçi).
+      mat_deadline = now + MAT_BUDGET_S
+      @server.websocket_clients.each { |c| send_pending_materials(c, mat_deadline) }
       # Teslim et -> eksik tanımları dışa aktar -> tekrar teslim et; süre
       # bitene ya da yapılacak iş kalmayana kadar.
       loop do
@@ -767,9 +833,26 @@ module LensRender
       return if @dirty_mats.empty?
       @dirty_mats.each_value do |mat|
         next if mat.respond_to?(:valid?) && !mat.valid?
-        broadcast(SceneExporter.material_message(mat))
+        @mat_msgs.delete(mat.entityID)
+        broadcast(material_msg(mat))
       end
       @dirty_mats.clear
+    end
+
+    # Malzeme mesajı önbellekte (0.4.98): dokulu malzemenin ortalama rengi bir kez hesaplanır,
+    # malzeme değişince yeniden (flush_materials önbelleği siler).
+    def material_msg(mat)
+      @mat_msgs[mat.entityID] ||= SceneExporter.material_message(mat)
+    end
+
+    def send_pending_materials(client, deadline)
+      q = client.data[:mats]
+      return if q.nil? || q.empty?
+      until q.empty?
+        mat = q.shift
+        send_to(client, material_msg(mat)) unless mat.respond_to?(:valid?) && !mat.valid?
+        break if now > deadline
+      end
     end
 
     # Etiket görünürlüğü yalnızca küçük bir harita olarak gider; geometri
@@ -834,7 +917,11 @@ module LensRender
       entry = @xf_cache[id]
       return unless entry
       inst = entry[2]
-      return if inst.nil? || (inst.respond_to?(:valid?) && !inst.valid?)
+      return if inst.nil?
+      if inst.respond_to?(:valid?) && !inst.valid?
+        @xf_cache.delete(id) # silinmiş örnek: Ruby nesnesi bırakılır (içindeki tanım silinirken zaten yenilendi)
+        return
+      end
       return if SceneExporter.hidden?(inst) == entry[1][2]
       parent = inst.parent
       owner = parent.is_a?(Sketchup::ComponentDefinition) ? SceneExporter.def_id(parent) : SceneExporter::ROOT_ID
@@ -963,7 +1050,7 @@ module LensRender
     end
 
     def send_env(client)
-      @server.send_text(client, %({"t":"env","env":#{@env_json}}))
+      @server.send_text(client, %({"t":"env","env":#{@env_json || '{}'}}))
     end
 
     def flush_xf
@@ -1022,7 +1109,7 @@ module LensRender
             break if now > deadline
           end
         end
-        finish_initial(c) if d[:initial] && d[:queue].empty? && d[:updates].empty?
+        finish_initial(c) if d[:initial] && d[:queue].empty? && d[:updates].empty? && (d[:mats].nil? || d[:mats].empty?)
       end
     end
 
@@ -1127,6 +1214,10 @@ module LensRender
 
     def onComponentAdded(_definitions, definition)
       guard { @sync.definition_added(definition) }
+    end
+
+    def onComponentRemoved(_definitions, definition)
+      guard { @sync.definition_removed(definition) }
     end
   end
 

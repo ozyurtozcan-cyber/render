@@ -95,7 +95,8 @@ let resPct = 100;
 try { resPct = KIP_PCT[localStorage.getItem('lens.kip')] || 100; localStorage.removeItem('lens.cozunurluk.v2'); } catch (e) { /* yok say */ }
 // En çok 3 kat: dev tampon ekran kartını boğmasın.
 let pixelRatio = Math.min(3, BASE_PIXEL_RATIO * resPct / 100);
-renderer.setPixelRatio(pixelRatio);
+// İlk ayırmada da 4K tampon sınırı (0.4.98; bkz. tamponOrani).
+renderer.setPixelRatio(Math.min(pixelRatio, Math.sqrt(3840 * 2160 / Math.max(1, window.innerWidth * window.innerHeight))));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 // Ton eşleme Ayarlar > Renkler'e göre kurulur (aşağıda setTone).
@@ -142,6 +143,16 @@ sun.castShadow = true;
 sun.shadow.mapSize.set(4096, 4096);
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.02;
+// Yakın gölge haritası yalnız bir şey değişince yeniden çizilir (0.4.98, iki dış inceleme): güneş, gölge alanı
+// (kamera), model ya da görünürlük. Kamera dururken her karede 4096² çizim yapılmaz; görüntü aynıdır.
+// Güvenlik için en geç 2 sn'de bir yine yenilenir; hız testinde her karede yenilenir (ölçümler karşılaştırılabilir kalsın).
+sun.shadow.autoUpdate = false;
+let golgeSurum = 0; // model/görünürlük değişince artar
+let sonGolgeAnahtari = '', sonGolgeAt = 0, golgeYenileme = 0;
+function golgeAnahtari() {
+  const c = sun.shadow.camera, p = sun.position, t = sun.target.position;
+  return [golgeSurum, batch.builds, sun.castShadow, sun.shadow.mapSize.x, p.x, p.y, p.z, t.x, t.y, t.z, c.left, c.right, c.top, c.bottom, c.near, c.far].join();
+}
 scene.add(sun);
 scene.add(sun.target);
 
@@ -184,6 +195,9 @@ const batch = createBatcher({ scene, world });
 const defs = new Map();      // defId -> { meshes:[{geometry, mat}], children:[...] , tris }
 const defNodes = new Map();  // defId -> Set<Object3D>  (içeriği o tanım olan kapsayıcılar)
 const instNodes = new Map(); // instId -> Set<Object3D>
+// instId -> tanımdaki çocuk kaydı (0.4.98, Codex): taşınan alt parçanın yeni matrisi kayda da yazılır; üst grubun
+// sonradan eklenen kopyası parçayı eski yerde kurmaz.
+const cocukKaydi = new Map();
 const materials = new Map(); // matId -> THREE.Material
 const tagVisible = new Map(); // tagId -> bool
 const pendingParts = new Map(); // defId -> [parça başlıkları] (son parça gelene kadar)
@@ -229,6 +243,7 @@ function cizgiIste(on) {
 let totalExpected = 0;
 let follow = true;
 let boundsDirty = false;
+let xfAt = 0, sinirBekliyor = false; // son taşıma zamanı; taşıma bitince sınırlar yenilenir
 let lastBoundsAt = 0;
 
 function registry(map, key) {
@@ -261,13 +276,43 @@ function applyMaterial(msg) {
   m.depthWrite = a >= 0.999;
   m.name = msg.name || '';
   m.needsUpdate = true;
+  golgeSurum++; // saydamlık gölgeyi etkiler
 }
 
 // ---------------------------------------------------------------------------
 // Ağaç oluşturma
 // ---------------------------------------------------------------------------
 
+// İlk yüklemede çok kopyalı bir tanım gelince tüm kopyaların içi tek iletide kuruluyordu (satış ofisi:
+// 50-95 ms'lik takılmalar, Testçi 0.4.98). Kurulum dilimli (0.4.99): süre dolunca kalan kopyalar kuyruğa
+// girer, her çizilen karede KURULUM_MS kadar kurulur. kurulumSonu 0 iken sınır yok.
+const KURULUM_MS = 6;
+const kurulumKuyrugu = [];
+let kurulumSonu = 0;
+function kurulumDolu() { return kurulumSonu > 0 && performance.now() > kurulumSonu; }
+function kuyrugaAl(g, depth) {
+  if (g.userData.bekliyor) return;
+  g.userData.bekliyor = true;
+  g.userData.derinlik = depth;
+  kurulumKuyrugu.push(g);
+}
+function kurulumDilimi() {
+  if (!kurulumKuyrugu.length) return;
+  kurulumSonu = performance.now() + KURULUM_MS;
+  let i = 0;
+  while (i < kurulumKuyrugu.length && !kurulumDolu()) {
+    const g = kurulumKuyrugu[i++];
+    if (g.userData.bekliyor && !g.userData.olu) buildContent(g, g.userData.derinlik || 0);
+  }
+  kurulumKuyrugu.splice(0, i);
+  kurulumSonu = 0;
+  boundsDirty = true;
+  golgeSurum++;
+  batch.invalidate();
+}
+
 function buildContent(container, depth = 0) {
+  container.userData.bekliyor = false;
   const { defId, inheritMat } = container.userData;
   const def = defs.get(defId);
   if (!def || depth > 64) return;
@@ -292,12 +337,13 @@ function buildContent(container, depth = 0) {
     const g = new THREE.Group();
     g.matrixAutoUpdate = false;
     g.matrix.fromArray(c.m);
-    g.userData = { instId: c.id, defId: c.def, inheritMat: c.mat || inheritMat, tag: c.tag };
+    g.userData = { instId: c.id, defId: c.def, inheritMat: c.mat || inheritMat, tag: c.tag, derinlik: depth + 1 };
     if (c.tag) g.visible = tagVisible.get(c.tag) !== false;
     registry(instNodes, c.id).add(g);
     registry(defNodes, c.def).add(g);
     container.add(g);
-    buildContent(g, depth + 1);
+    if (kurulumDolu()) kuyrugaAl(g, depth + 1);
+    else buildContent(g, depth + 1);
   }
 }
 
@@ -305,6 +351,7 @@ function unregister(node) {
   node.traverse((o) => {
     if (o === node) return;
     const u = o.userData;
+    u.olu = true; // kurulum kuyruğunda bekliyorsa atlanır
     if (u.instId) instNodes.get(u.instId)?.delete(o);
     if (u.defId) defNodes.get(u.defId)?.delete(o);
   });
@@ -362,18 +409,24 @@ function receiveDefPart(header, body) {
       tris += m.ic / 3;
       meshes.push({ geometry: makeGeometry(m, p.body), mat: m.mat || null, tag: m.tag || null });
     }
-    children.push(...p.header.children);
+    for (const c of p.header.children) children.push(c); // tek çağrıya açmak binlerce çocukta argüman sınırını aşıyordu (0.4.98)
   }
   applyDef({ id: header.id, meshes, lines, children, tris });
 }
 
 function applyDef(msg) {
   const old = defs.get(msg.id);
+  if (old) for (const c of old.children) if (cocukKaydi.get(c.id) === c) cocukKaydi.delete(c.id);
+  for (const c of msg.children) cocukKaydi.set(c.id, c);
+  golgeSurum++;
   defs.set(msg.id, { meshes: msg.meshes, lines: msg.lines || [], children: msg.children, tris: msg.tris });
+  kurulumSonu = performance.now() + KURULUM_MS;
   for (const node of [...(defNodes.get(msg.id) || [])]) {
     clearContent(node);
-    buildContent(node);
+    if (kurulumDolu()) kuyrugaAl(node, node.userData.derinlik || 0);
+    else buildContent(node, node.userData.derinlik || 0);
   }
+  kurulumSonu = 0;
   if (old) for (const part of [...old.meshes, ...(old.lines || [])]) part.geometry.dispose();
   boundsDirty = true;
   batch.invalidate();
@@ -381,7 +434,9 @@ function applyDef(msg) {
 
 function removeDef(id) {
   const old = defs.get(id);
+  if (old) for (const c of old.children) if (cocukKaydi.get(c.id) === c) cocukKaydi.delete(c.id);
   defs.delete(id);
+  golgeSurum++;
   for (const node of [...(defNodes.get(id) || [])]) clearContent(node);
   if (old) for (const part of [...old.meshes, ...(old.lines || [])]) part.geometry.dispose();
   batch.invalidate();
@@ -394,6 +449,7 @@ function applyTags(items) {
     tagVisible.set(id, v);
   }
   if (!changed) return; // aynı görünürlük: hızlı çizim yeniden kurulmasın
+  golgeSurum++;
   world.traverse((o) => {
     const t = o.userData.tag;
     if (t) o.visible = tagVisible.get(t) !== false;
@@ -402,8 +458,12 @@ function applyTags(items) {
 }
 
 function applyTransform(id, m) {
+  const kayit = cocukKaydi.get(id);
+  if (kayit) kayit.m = m;
   const nodes = instNodes.get(id);
   if (!nodes) return;
+  // Zemin, gölge kutusu ve kırpma aralığı taşıma durulunca bir kez yenilenir (0.4.98; her adımda tüm modeli ölçmek ağır).
+  xfAt = performance.now(); sinirBekliyor = true; golgeSurum++;
   for (const g of nodes) {
     g.matrix.fromArray(m);
     g.matrixWorldNeedsUpdate = true;
@@ -416,8 +476,11 @@ function resetScene() {
   for (const d of defs.values()) for (const part of [...d.meshes, ...(d.lines || [])]) part.geometry.dispose();
   defs.clear();
   instNodes.clear();
+  cocukKaydi.clear();
+  golgeSurum++;
   defNodes.clear();
   pendingParts.clear();
+  kurulumKuyrugu.length = 0;
   registry(defNodes, 'root').add(world);
   totalExpected = 0;
   batch.invalidate();
@@ -436,13 +499,12 @@ let suAspect = 0;
 let suFov = 0;   // SketchUp'ın dikey görüş açısı (derece)
 let lastCamMsg = null;
 let suScale2d = 1; // SketchUp 2B yakınlaştırması (iki noktalı perspektifte), yoksa 1
-let matchFrame = true;
 const viewport = { w: window.innerWidth, h: window.innerHeight };
 
 /** SketchUp kadrajını pencereye sığdırmak için görüş alanı büyütme katsayısı. */
 function frameScale() {
   const a = viewport.w / viewport.h;
-  return matchFrame && suAspect > 0 && a < suAspect ? suAspect / a : 1;
+  return suAspect > 0 && a < suAspect ? suAspect / a : 1;
 }
 
 function applyFov() {
@@ -687,15 +749,14 @@ $('c-follow').addEventListener('change', (e) => {
   nav.stopInertia();
   if (follow) send({ t: 'camera' });
 });
-$('c-frame').addEventListener('change', (e) => { matchFrame = e.target.checked; layoutView(); });
 $('c-shadows').addEventListener('change', (e) => {
   shadowsOn = e.target.checked;
   env.setShadows(shadowsOn);
   world.traverse((o) => { if (o.isMesh) o.castShadow = shadowsOn; });
   batch.invalidate();
+  golgeSurum++;
 });
 $('c-ground').addEventListener('change', (e) => { ground.visible = e.target.checked; });
-$('b-fit').addEventListener('click', () => { setFollow(false); fitView(); });
 $('b-resync').addEventListener('click', () => send({ t: 'resync' }));
 // Hızlı çizim hep açık (Özcan 02.12: Görüntü üç kipe indi, düğmesi kalktı).
 batch.setEnabled(true);
@@ -1012,7 +1073,51 @@ function setFollow(v) {
 }
 
 // Kullanıcı görüntüleyicide kamerayı kendisi oynatırsa izlemeyi bırak.
-const nav = initNavigation({ canvas, controls, getCamera: () => camera, pickables: () => [world, ground], onFit: () => { setFollow(false); fitView(); },
+// Ekran kartıyla nokta seçimi (0.4.98, Testçi: satış ofisinde tekerlek tıkı başına ~34 ms ışın araması).
+// İmlecin altındaki tek piksel, kameranın o piksellik bölümüyle 1×1'lik kayan noktalı hedefe derinlik olarak
+// çizilir ve okunur. Yalnız model topluluğu ve zemin çizilir (gök, ışıklar, eksenler, yardımcılar kapalı);
+// görünmeyen etiket/malzeme zaten çizilmez. Topluluk henüz yoksa undefined döner (ışınla aranır).
+const secim = { rt: null, mat: null, buf: new Float32Array(4), ok: null, ms: 0 };
+function gpuPick(cx, cy, rect) {
+  const grp = batch.group;
+  if (!grp || !batch.enabled) return undefined;
+  if (secim.ok === null) secim.ok = renderer.capabilities.isWebGL2 && renderer.extensions.has('EXT_color_buffer_float');
+  if (!secim.ok) return undefined;
+  const t0 = performance.now();
+  if (!secim.rt) {
+    secim.rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.FloatType, depthBuffer: true, samples: 0 });
+    secim.mat = new THREE.MeshDepthMaterial({ depthPacking: THREE.BasicDepthPacking, side: THREE.DoubleSide });
+  }
+  const w = rect.width, h = rect.height, x = cx - rect.left, y = cy - rect.top;
+  const cam = camera.clone();
+  cam.setViewOffset(w, h, x - 0.5, y - 0.5, 1, 1);
+  const izinli = new Set([grp, ground]);
+  const gorunur = scene.children.map((c) => c.visible);
+  const wi = scene.children.indexOf(world);
+  if (wi >= 0) scene.children.splice(wi, 1); // ağır ağaç bu çizimde gezilmesin (topluluk aynı geometriyi taşır)
+  for (const c of scene.children) c.visible = c.visible && izinli.has(c);
+  const bg = scene.background, ov = scene.overrideMaterial, hedef = renderer.getRenderTarget();
+  const cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
+  try {
+    scene.background = null; scene.overrideMaterial = secim.mat;
+    renderer.setRenderTarget(secim.rt);
+    renderer.setClearColor(0x000000, 0);
+    renderer.clear();
+    renderer.render(scene, cam);
+    renderer.readRenderTargetPixels(secim.rt, 0, 0, 1, 1, secim.buf);
+  } finally {
+    scene.background = bg; scene.overrideMaterial = ov;
+    renderer.setRenderTarget(hedef);
+    renderer.setClearColor(cc, ca);
+    scene.children.forEach((c, i) => { c.visible = gorunur[wi >= 0 && i >= wi ? i + 1 : i]; });
+    if (wi >= 0) scene.children.splice(wi, 0, world);
+  }
+  secim.ms = performance.now() - t0;
+  if (!(secim.buf[3] > 0.5)) return null; // boşluk
+  const z = 1 - secim.buf[0]; // BasicDepthPacking: 1 - derinlik
+  return new THREE.Vector3((x / w) * 2 - 1, -(y / h) * 2 + 1, z * 2 - 1).unproject(camera);
+}
+const nav = initNavigation({ canvas, controls, getCamera: () => camera, pickables: () => [world, ground], gpuPick, onFit: () => { setFollow(false); fitView(); },
   // Fare "Güneş" (0.4.75): yatay sürükleme saati (pencere genişliği = 12 saat), dikey günü değiştirir
   // (yukarı ileri, aşağı geri; pencere yüksekliği = 6 ay). SketchUp gölgelerini izleme kapanır.
   // Sürükleme olayları birikir, karede bir kez uygulanır (gökyüzü/gölge yenilemesi ağır).
@@ -1089,6 +1194,9 @@ const thumbCanvas = document.createElement('canvas');
 thumbCanvas.width = 236;
 thumbCanvas.height = 140;
 function requestThumbs(all) {
+  // Silinen ya da adı değişen sahnenin resmi bırakılır (0.4.98, bellek).
+  const adlar = new Set(scenes.list.map((s) => s.name));
+  for (const ad of thumbs.keys()) if (!adlar.has(ad)) thumbs.delete(ad);
   for (const s of scenes.list) {
     if (!s.cam) continue;
     const sig = JSON.stringify(s.cam);
@@ -1323,11 +1431,6 @@ function acilirListe(sel) {
   return kapat;
 }
 const RAIL = [['Güneş', 'r-gunes', 'saat'], ['Hava', 'r-hava', 'hava'], ['Arka Plan', 'r-gok', 'gok'] /* ad: Özcan 02.12 "Arka Plan ok" */, ['Görüntü', 'ekran', 'goruntu'] /* ad: Özcan 02.12 */, null,
-  /* ['Görünüm paneli', 'gpanel'], kalktı: Özcan 01.12 "gereksiz" (view_pad.js IZGARA) */
-  /* ['Gölgeler', 'golge'], ['Keskin gölgeler', 'keskin'], ['Güneş tonları', 'gton'], ['Mesafe tonu', 'mesafe'], null,
-     hava menüsüne taşındılar: Gölge Güneş'in solunda, üstünde Keskin, altında Mesafe tonu; Güneş tonları SU'nun üstünde (Özcan 02.12) */
-  /* ['Yağmur damlaları', 'yagmur'], ['Kar taneleri', 'kar'], null, kalktı: yağış yalnız hava menüsünden (Özcan 01.12 22:16) */
-  /* ['Zemin', 'zemin'], null, ['Fare', 'fare', 'fare'], null, ['Çizgiler', 'cizgi'], Ayarlar çarkının şeridine taşındı (Özcan 03.12) */
   ['Ayarlar', 'ayar', 'ayarlar']]; // en altta tek çark: Çizgi, Zemin, Fare buradan açılır (Özcan 03.12)
 const railBtns = [];
 // Varsayılanı açık olan aç/kapa düğmeleri açıkken de renksiz görünür; yalnız varsayılandan farklı seçim renklenir
@@ -1529,7 +1632,7 @@ const POPS = {
       keskin.classList.toggle('pasif', !golgeIt.get());
       const z = zamanNe();
       sG.firstChild.querySelector('use').setAttribute('href', `#i-h-${z}`);
-      sG.firstChild.title = `Saat: ${ZAMAN.find((x) => x[0] === z)[1]}`;
+      sG.firstChild.title = ZAMAN.find((x) => x[0] === z)[1]; // ipucunda yalnız zamanın adı (Özcan 04.12 22:38: "Saat :" yazıyordu)
       if (!sG.classList.contains('acik')) zamanDiz(); // listede yalnız öbür zamanlar (Özcan 03.12 14:10)
       const n = Math.round(((env.info().north % 360) + 540) % 360 - 180);
       kG.querySelector('.ig').setAttribute('transform', `rotate(${n} 12 12)`);
@@ -1719,7 +1822,7 @@ const POPS = {
       box.appendChild(b);
       continue;
     }
-    if (r[2] === 'goruntu') { // Görüntü: üç kip + Renkler, hava menüsü dilinde (Özcan 02.12 "şimdilik üç kip"); eski panel gizli durur.
+    if (r[2] === 'goruntu') { // Görüntü: üç kip + Renkler, hava menüsü dilinde (Özcan 02.12 "şimdilik üç kip").
       const b = document.createElement('button');
       b.className = 'rb goruntu'; b.setAttribute('aria-label', r[0]);
       b.innerHTML = `<svg class="i"><use href="#i-${r[1]}"/></svg>`;
@@ -1751,7 +1854,6 @@ const POPS = {
         .map(([k, cls, label, icon]) => [k, sub(renk, `${cls} r-${k}`, label, icon, () => { renkler.set(k); goruntuMark(); })]);
       pop.appendChild(Object.assign(document.createElement('div'), { className: 'psep' }));
       for (const k of ['keskin', 'dengeli', 'hizli']) if (KIPS[k]) item2(k, KIPS[k].label, `i-k-${k}`, () => { setKip(k); goruntuMark(); });
-      for (const [k, v] of Object.entries(KIPS)) if (!['keskin', 'dengeli', 'hizli'].includes(k)) item2(k, v.label, `i-k-${k}`, () => { setKip(k); goruntuMark(); });
       onAyar.yenile();
       goruntuMark = () => {
         const tone = renkler.v;
@@ -1806,7 +1908,7 @@ const POPS = {
         x.addEventListener('click', () => { it.set(!it.get()); groups.refresh(); });
         serit.appendChild(x); railBtns.push([x, it]);
       }
-      // Fare: hava menüsü dilinde fare ikonları (Özcan 02.12 öneriyi onayladı); eski panel gizli durur.
+      // Fare: hava menüsü dilinde fare ikonları (Özcan 02.12 öneriyi onayladı).
       const b = document.createElement('button');
       b.className = 'fare'; b.title = 'Fare'; b.setAttribute('aria-label', 'Fare');
       b.innerHTML = '<svg class="i"><use href="#i-fare"/></svg>';
@@ -1966,7 +2068,7 @@ if (panel.compass) panel.setCompass(false); // büyük pusula yalnız Güneş ş
 // Açılış ayarı: varsayılan görüntü (Görüntü kipi, Renkler, ortam, gölge düğmeleri); bkz. onAyar.
 let ortamGeldi = false;
 function acilisAyari() { onAyar.uygula(onAyar.acilisVarsayilani()); }
-queueMicrotask(acilisAyari); // modül sonuna kadar beklenir (kip ayarı FPS yazısını da günceller)
+queueMicrotask(() => { acilisAyari(); clearTimeout(saveTimer); }); // modül sonuna kadar beklenir (kip ayarı FPS yazısını da günceller); açılış ayarı SketchUp'a gönderilmez
 let saveTimer = 0;
 env.onChange((settings, meta) => {
   if (meta?.fromSketchUp) return;
@@ -1982,7 +2084,9 @@ env.onChange((settings, meta) => {
 
 let ws = null;
 
+let oturum; // eklentinin model oturumu (hello)
 function send(obj) {
+  if (oturum !== undefined && (obj.t === 'env' || obj.t === 'lscenes')) obj = { ...obj, oturum };
   if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
 }
 
@@ -2004,6 +2108,15 @@ function handle(msg) {
   switch (msg.t) {
     case 'hello':
       modelName = msg.model || '-';
+      // Başka modele geçildi (0.4.98): açılış gibi davranılır; eski modelin sahneleri, küçük resimleri ve bekleyen
+      // ortam kaydı yeni modele taşınmaz.
+      if (msg.oturum !== undefined && oturum !== undefined && msg.oturum !== oturum) {
+        ortamGeldi = false; clearTimeout(saveTimer); scenes.setLens([]); thumbs.clear(); thumbQueue.length = 0;
+        // Eski modelin malzemeleri bırakılır (paylaşılan varsayılan malzeme kalır); yeni model kendi malzemelerini yollar.
+        for (const m of materials.values()) m.dispose();
+        materials.clear();
+      }
+      oturum = msg.oturum;
       if (typeof msg.cizgi === 'boolean') { cizgiSunucu = msg.cizgi; cizgiIste(lineMaterial.visible); }
       break;
     case 'oa_durum':
@@ -2055,7 +2168,7 @@ function handle(msg) {
       scenes.update(msg);
       break;
     case 'lscenes': // Lens sahneleri (.skp içinde saklı)
-      scenes.setLens(msg.list);
+      scenes.setLens(msg.list, msg.sinir);
       break;
     case 'scene_moved': // eski "Lens sahne N" SketchUp sahnesi Lens'e taşındı
       scenes.moved(msg.name, msg.cam);
@@ -2090,8 +2203,11 @@ function handle(msg) {
         const k = msg.env || {};
         if (Number.isFinite(k.north) || typeof k.northBadge === 'boolean') env.set({ ...(Number.isFinite(k.north) ? { north: k.north } : {}), ...(typeof k.northBadge === 'boolean' ? { northBadge: k.northBadge } : {}) });
         panel.refresh(); acilisKaydet();
+        // Açılış ayarı kullanıcı değişikliği değildir: SketchUp'a yazılmaz, öbür açık pencerelerin ayarını bozmaz (0.4.98).
+        clearTimeout(saveTimer);
         break;
       }
+      if (!msg.env || !Object.keys(msg.env).length) break; // modelde kayıt yok: o anki ayar kalır
       // Lens her açıldığında tarih o günün tarihi; kayıtlı tarih olsa bile (Özcan 02.12 "ne zaman açarsak o gün"). Saat kayıttaki gibi.
       // İl de her açılışta İstanbul (Özcan 04.12 04:20 "il default istanbul olacak"); modelde kayıtlı il açılışta gelmez.
       { const t = new Date(); env.replace(cleanSettings({ ...msg.env, month: t.getMonth() + 1, day: t.getDate(), city: DEFAULTS.city, lat: DEFAULTS.lat, lon: DEFAULTS.lon, tz: DEFAULTS.tz })); }
@@ -2259,8 +2375,78 @@ function viewMoved() {
   return moved;
 }
 function sceneBusy() {
-  return perf.on || nav.orbiting || batch.pending || thumbQueue.length > 0 || env.envDirty ||
+  return perf.on || nav.orbiting || batch.pending || kurulumKuyrugu.length > 0 || isinma.bekliyor || thumbQueue.length > 0 || env.envDirty ||
     env.rain.visible || env.snow.visible;
+}
+
+// Gölgelendirici ısıtma (0.4.99): ışık/ortam düzeni değişince (açılış, ortam gelince) tüm gölgelendiriciler
+// yeniden derlenir; three bunu ilk çizimde ana iş parçacığını kilitleyerek yapıyordu (satış ofisi açılışta
+// 738 ms). Düzen değişince sahne ve model malzemelerinin örnekleri ekran kartında arka planda derlenir
+// (KHR_parallel_shader_compile); bitene kadar (en çok 1,5 sn) yeni kare çizilmez, eski görüntü kalır.
+const isinma = { imza: '', bekliyor: false, at: 0, sahne: null };
+function isinmaSahnesi() {
+  if (isinma.sahne) return isinma.sahne;
+  const s = new THREE.Scene();
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(9), 3, true));
+  g.setIndex(new THREE.BufferAttribute(new Uint16Array([0, 1, 2]), 1));
+  // Model malzemelerinin üç türü: malzemesiz (arka yüz rengi), malzemeli, saydam (iki geçişli).
+  const yuzey = patchMaterial(new THREE.MeshStandardMaterial({ color: 0xcccccc, roughness: 0.75, side: THREE.DoubleSide }));
+  const saydam = patchMaterial(new THREE.MeshStandardMaterial({ color: 0xcccccc, roughness: 0.75, side: THREE.DoubleSide, transparent: true, opacity: 0.5, depthWrite: false }));
+  for (const m of [defaultMaterial, yuzey, saydam]) {
+    const mesh = new THREE.Mesh(g, m);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    s.add(mesh);
+    // Hızlı çizim çok kopyalı parçaları BatchedMesh ile çizer: ayrı gölgelendirici türü.
+    const b = new THREE.BatchedMesh(1, 3, 3, m);
+    b.addInstance(b.addGeometry(g));
+    b.castShadow = true;
+    b.receiveShadow = true;
+    b.frustumCulled = false;
+    s.add(b);
+  }
+  isinma.sahne = s;
+  return s;
+}
+function isinmaImzasi() {
+  const e = scene.environment;
+  let k = e ? `${e.mapping}:${e.image?.height ?? ''}` : '-';
+  for (const o of scene.children) if (o.isLight) k += `|${o.type}${o.visible ? 1 : 0}${o.castShadow ? 1 : 0}`;
+  return `${k}|${!!scene.fog}|${renderer.toneMapping}|${renderer.shadowMap.enabled}|${renderer.shadowMap.type}|${effects.active}`;
+}
+// Derlemenin bitip bitmediği kendimiz yoklanır (0.4.100): three'nin compileAsync'i, arada ortam değişip silinen
+// gölgelendiriciyi de soruyordu (konsolda GL_INVALID_VALUE, Testçi 0.4.99). Silinmiş program sorulmaz.
+function isinmaBittiMi() {
+  const ext = renderer.extensions.get('KHR_parallel_shader_compile');
+  if (!ext) return true;
+  const gl = renderer.getContext();
+  for (const p of renderer.info.programs || []) {
+    const g = p.program;
+    if (g && gl.isProgram(g) && !gl.getProgramParameter(g, ext.COMPLETION_STATUS_KHR)) return false;
+  }
+  return true;
+}
+function isinmaDenetle(now) {
+  if (isinma.bekliyor && isinmaBittiMi()) isinma.bekliyor = false;
+  const k = isinmaImzasi();
+  if (k === isinma.imza) return;
+  isinma.imza = k;
+  if (typeof renderer.compile !== 'function') return;
+  const once = renderer.getRenderTarget();
+  try {
+    renderer.setRenderTarget(effects.hedef());
+    renderer.compile(isinmaSahnesi(), camera, scene);
+    renderer.compile(scene, camera);
+    isinma.bekliyor = !isinmaBittiMi();
+    isinma.at = now;
+  } catch (e) {
+    isinma.bekliyor = false;
+  } finally {
+    renderer.setRenderTarget(once);
+  }
 }
 
 function frame(now) {
@@ -2272,6 +2458,7 @@ function frame(now) {
   if (perf.on) perf.tick(now);
   if (perf.mode === 'bos') { frames++; hitch.prev = 0; return; }
   if (!perf.on && KARE_SINIR > 0) { if (now - sonCizim < 1000 / KARE_SINIR - 2) return; sonCizim = now; }
+  kurulumDilimi();
   controls.update();
   if (viewMoved() || sceneBusy()) activeAt = now;
   const idle = now - activeAt > IDLE_AFTER_MS;
@@ -2285,6 +2472,7 @@ function frame(now) {
   env.update(Math.min(0.1, (now - lastFrame) / 1000), camera, viewport.h);
   north.update();
   lastFrame = now;
+  if (sinirBekliyor && now - xfAt > 400) { sinirBekliyor = false; boundsDirty = true; }
   if (boundsDirty && now - lastBoundsAt > 500) {
     boundsDirty = false;
     lastBoundsAt = now;
@@ -2303,6 +2491,8 @@ function frame(now) {
   }
   env.fitShadow(camera);
   const hid = batch.before();
+  isinmaDenetle(now);
+  { const k = golgeAnahtari(); if (perf.on || k !== sonGolgeAnahtari || now - sonGolgeAt > 2000) { sun.shadow.needsUpdate = true; sonGolgeAnahtari = k; sonGolgeAt = now; golgeYenileme++; } }
   const gl = perf.on ? renderer.getContext() : null;
   const timing = gl && gpuTimer.begin(gl);
   // Hız testinde çizimin parçaları ayrı ölçülür: sahne ağacı, gölge, toplu çizim hazırlığı.
@@ -2317,7 +2507,8 @@ function frame(now) {
   }
   const r0 = performance.now();
   updateDepthTone();
-  if (!batch.waiting) effects.render(scene, camera); // ilk hızlı çizim kurulumu sürüyor: görüntü bekler
+  const derleniyor = isinma.bekliyor && !perf.on && now - isinma.at < 1500;
+  if (!batch.waiting && !derleniyor) effects.render(scene, camera); // ilk hızlı çizim kurulumu sürüyor ya da gölgelendiriciler derleniyor: görüntü bekler
   const r1 = performance.now();
   // Boşta seyrek çizilen kareler ortalamaya girmez (boyutlanma başlayınca yanlış "ağır" sanılmasın).
   if (perf.on) scene.matrixWorldAutoUpdate = true;
@@ -2370,7 +2561,6 @@ const PERF_PHASES = [
   { id: 'golge', ad: 'Gölge haritası her karede yenilenmezse' },
   { id: 'cam', ad: 'Buzlu cam (blur) kapalıyken' },
   { id: 'yarim', ad: 'Çözünürlük %50 iken' },
-  { id: 'hizliKapali', ad: 'Hızlı çizim kapalıyken' },
   { id: 'hizli', ad: 'Hızlı çizim açıkken (birleşik)' },
   { id: 'camsiz', ad: 'Birleşik, saydam (cam) kopyalar gizli' },
   { id: 'hizliEski', ad: 'Hızlı çizim, eski yol (0.4.29)' },
@@ -2388,9 +2578,10 @@ const perf = {
     renderer.shadowMap.autoUpdate = id !== 'golge';
     renderer.shadowMap.needsUpdate = true;
     document.body.classList.toggle('perf-nocam', id === 'cam');
-    renderer.setPixelRatio(id === 'yarim' ? pixelRatio * 0.5 : pixelRatio);
-    // Hızlı çizim: kapalı aşamada kapalı, hizli/hizliEski'de açık, öbürlerinde kullanıcının ayarı.
-    const want = id === 'hizliKapali' ? false : (id === 'hizli' || id === 'hizliEski' || id === 'camsiz') ? true : this.fastWas;
+    // Normalde kullanılan sınırlı tampon (0.4.98): test sonrası ham oran tamponu 4K sınırının üstünde bırakıyordu.
+    renderer.setPixelRatio(id === 'yarim' ? tamponOrani() * 0.5 : tamponOrani());
+    // Hızlı çizim: hizli/hizliEski/camsiz'de açık, öbürlerinde kullanıcının ayarı (kapalı aşama 0.4.97'de kalktı: ağır modelde 1 fps).
+    const want = (id === 'hizli' || id === 'hizliEski' || id === 'camsiz') ? true : this.fastWas;
     batch.setTransparentVisible(id !== 'camsiz');
     batch.setMode(id === 'hizliEski' ? 'toplu' : 'birlesik');
     if (batch.enabled !== want) batch.setEnabled(want);
@@ -2477,4 +2668,4 @@ $('perf-run').addEventListener('click', () => perf.run());
 requestAnimationFrame(frame);
 
 // Test ve hata ayıklama için.
-window.lens = { effects, defaultMaterial, panel, nav, axes, setView, viewPad, stage, thumbs, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get pixelRatio() { return pixelRatio; }, ekran, setResolution, batch, get suCam() { return lastCamMsg; }, get viewport() { return { ...viewport, suAspect, suFov, suScale2d, fov: perspCamera.fov }; } };
+window.lens = { effects, defaultMaterial, panel, nav, axes, setView, viewPad, stage, thumbs, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get golgeYenileme() { return golgeYenileme; }, get kurulumKuyrugu() { return kurulumKuyrugu.length; }, isinma, cocukKaydi, gpuPick, secim, get pixelRatio() { return pixelRatio; }, ekran, setResolution, batch, get suCam() { return lastCamMsg; }, get viewport() { return { ...viewport, suAspect, suFov, suScale2d, fov: perspCamera.fov }; } };

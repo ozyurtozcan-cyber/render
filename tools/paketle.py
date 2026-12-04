@@ -15,10 +15,11 @@ out.parent.mkdir(exist_ok=True)
 
 with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
     z.write(src / "000_lens_render.rb", "000_lens_render.rb")
-    # Eski yükleyicinin yerine geçen boş dosya (eski sürümün üzerine kurulum için)
-    z.write(src / "lens_render.rb", "lens_render.rb")
     for f in sorted((src / "lens_render").rglob("*")):
-        if f.is_file():
-            z.write(f, f.relative_to(src).as_posix())
+        rel = f.relative_to(src / "lens_render").as_posix()
+        # Günlükler, deneme ekran görüntüleri ve hız testi dosyaları pakete girmez.
+        if not f.is_file() or rel.startswith(("veri/", "env-ekran/")) or rel.startswith("hiz_testi"):
+            continue
+        z.write(f, f.relative_to(src).as_posix())
 
 print(out)

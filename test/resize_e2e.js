@@ -34,6 +34,17 @@ const { chromium } = require('playwright');
   const kucuk = await page.evaluate(() => Number.isFinite(window.lens.camera.aspect) && window.lens.camera.aspect < 10);
   await page.setViewportSize({ width: 1280, height: 720 }); await page.waitForTimeout(500);
   const geri = await page.evaluate(() => Math.abs(window.lens.camera.aspect - 1280 / 720) < 0.01);
+  // 3b) Ayarlar şeridi ve Fare menüsü açıkken pencere boyutlanınca çarkın yanında kalır (Testçi 03.12, 04.12).
+  await page.click('#rail-alt .rb.ayar'); await page.waitForTimeout(200);
+  await page.click('#ayar-pop > button.fare'); await page.waitForTimeout(200);
+  const menuFark = () => page.evaluate(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); const g = r('#rail-alt .rb.ayar'), s = r('#ayar-pop'), f = r('#fare-pop');
+    return [Math.round(g.left - s.right), Math.round((g.top + g.bottom) / 2 - (s.top + s.bottom) / 2), Math.round(s.right - f.right), Math.round(s.top - f.bottom)]; });
+  const m0 = await menuFark();
+  await page.setViewportSize({ width: 1000, height: 600 }); await page.waitForTimeout(300);
+  const m1 = await menuFark();
+  await page.setViewportSize({ width: 1280, height: 720 }); await page.waitForTimeout(300);
+  const menuOk = JSON.stringify(m0) === JSON.stringify(m1);
+  await page.mouse.click(400, 300); await page.waitForTimeout(200);
   // 4) Ekran kartı bağlamı kaybolunca pencere kendini yeniler ve model yeniden gelir.
   const nav = page.waitForNavigation({ timeout: 8000 }).then(() => true, () => false);
   await page.evaluate(() => window.lens.renderer.getContext().getExtension('WEBGL_lose_context').loseContext());
@@ -42,7 +53,7 @@ const { chromium } = require('playwright');
   const out = {
     renderPenceresi: { olayda: r1 - r0, bitince: r2 - r1, boyut: size },
     sketchupPenceresi: { olayda: r3 - r2, bitince: r4 - r3 },
-    kucultme: { kucuk, geri }, baglamKaybi: { yenilendi, modelGeldi },
+    kucultme: { kucuk, geri }, menu: { m0, m1, menuOk }, baglamKaybi: { yenilendi, modelGeldi },
     errs,
   };
   console.log(JSON.stringify(out));
@@ -51,7 +62,7 @@ const { chromium } = require('playwright');
   // ortamında olaylar arasında 180 ms'den uzun boşluk olabildiği için birkaç kez sayılabilir.
   const b = size.buf; const c = size.css;
   const tamponDogru = Math.abs(b[0] - Math.floor(c[0] * size.oran)) <= 1 && Math.abs(b[1] - Math.floor(c[1] * size.oran)) <= 1;
-  const ok = out.renderPenceresi.olayda + out.renderPenceresi.bitince <= 3 && out.sketchupPenceresi.olayda === 0 && out.sketchupPenceresi.bitince <= 1 && tamponDogru && kucuk && geri && yenilendi && modelGeldi && errs.length === 0;
+  const ok = out.renderPenceresi.olayda + out.renderPenceresi.bitince <= 3 && out.sketchupPenceresi.olayda === 0 && out.sketchupPenceresi.bitince <= 1 && tamponDogru && kucuk && geri && menuOk && yenilendi && modelGeldi && errs.length === 0;
   console.log(JSON.stringify({ tamponDogru }));
   process.exit(ok ? 0 : 1);
 })();

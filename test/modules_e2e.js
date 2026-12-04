@@ -268,7 +268,7 @@ const { chromium } = require('playwright');
     return { ustte: document.querySelector('#rail .rb').classList.contains('saat'), sira: sira.join() === 'gun,ay,sehir,golge,kuzey,saat',
       uc: ['Sabah', 'Öğle', 'Akşam', 'Gece'].every((a) => p.querySelector(`.gs.saat .gl button[aria-label="${a}"]`)) && p.querySelectorAll('.gs.saat .gl button').length === 4,
       golge: [...p.querySelectorAll('.gs.golge .gl button')].map((b) => b.dataset.tip || b.title).join() === 'SketchUp Gölgesini İzle,Keskin Gölge,Güneş Tonları,Mesafe Tonu',
-      solda: q.right <= k.left, aksam: window.lens.env.settings.zaman === 'aksam' && p.querySelector('.gs.saat button[data-v="aksam"]').hidden && (p.querySelector('.gs.saat > .ld').dataset.tip || p.querySelector('.gs.saat > .ld').title) === 'Saat: Akşam' }; });
+      solda: q.right <= k.left, aksam: window.lens.env.settings.zaman === 'aksam' && p.querySelector('.gs.saat button[data-v="aksam"]').hidden && (p.querySelector('.gs.saat > .ld').dataset.tip || p.querySelector('.gs.saat > .ld').title) === 'Akşam' }; });
   // Dikey seçici (Özcan 03.12 14:10): Akşam seçiliyken Sabah, Öğle üstte; Gece altta.
   await page.click('#saat-pop .gs.saat > .ld');
   r.kolSaati.secici = await page.evaluate(() => { const g = document.querySelector('#saat-pop .gs.saat'), v = (l) => [...l.children].filter((y) => !y.hidden).map((y) => y.dataset.v).join(); const u = g.querySelector('.gl.yukari'), a = g.querySelector('.gl:not(.yukari)'); return v(u) === 'sabah,ogle' && v(a) === 'gece' && u.getBoundingClientRect().bottom <= g.getBoundingClientRect().top && a.getBoundingClientRect().top >= g.getBoundingClientRect().bottom; });
@@ -386,7 +386,7 @@ const { chromium } = require('playwright');
     Object.values(r.solAlt).every(Boolean) && r.sahnePaneliYok && r.duzlem &&
     r.sahneler.list[0] === NAME && /^Lens sahne \d+$/.test(r.sahneler.list[1]) && r.sahneler.secili === r.sahneler.list[1] && r.sahneler.lensAltta && r.sahneler.logo &&
     Object.values(r.kart).every(Boolean) && Object.values(r.uzerinde).every(Boolean) && r.seritSecim && r.ayrilinca &&
-    r.uzunListe.satirYuksekligi >= 20 && r.uzunListe.satirYuksekligi <= 24 && r.uzunListe.kayar && r.uzunListe.ustCubuguAsmaz && r.uzunListe.tamSatir &&
+    r.uzunListe.satirYuksekligi >= 20 && r.uzunListe.satirYuksekligi <= 26 && /* satır boyu listeyi tam satıra oturtmak için 24-25 px arası esner */ r.uzunListe.kayar && r.uzunListe.ustCubuguAsmaz && r.uzunListe.tamSatir &&
     Object.values(r.dugme).every(Boolean) &&
     r.zeminKapali && r.yardimcilarAcik && r.yagmurGizli && Object.values(r.bilgiKarti).every(Boolean) && Object.values(r.kolSaati).every(Boolean) && r.bilgiKapanir &&
     r.izlemeDoner.kapali && r.izlemeDoner.ayniKalir && r.izlemeDoner.dondu && r.izlemeDoner.konum.join() === '12,-4,7';

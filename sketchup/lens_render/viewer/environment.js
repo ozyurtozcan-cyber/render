@@ -972,7 +972,9 @@ export class Environment {
     const r = this.radius;
     const far = this.sunFar;
     // İkinci (uzak) harita yalnız keskin gölgeler açıkken.
-    const cascade = this.sun.castShadow && this.shadowFit !== false && !!camera && !!box && r > 0;
+    // Model kutusu henüz yokken de açık (0.4.99): ilk parça gelince gölge ışığı sayısı değişip tüm
+    // gölgelendiriciler yeniden derlenmesin (ilk yüklemede tam bir derleme turu, Testçi 0.4.98).
+    const cascade = this.sun.castShadow && this.shadowFit !== false && !!camera;
     if (far.castShadow !== cascade) { far.castShadow = cascade; far.shadow.needsUpdate = true; }
     if (this.sunMid.castShadow !== cascade) { this.sunMid.castShadow = cascade; this.sunMid.shadow.needsUpdate = true; }
     if (!this.sun.castShadow || !box || !(r > 0)) return;

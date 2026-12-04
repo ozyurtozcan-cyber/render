@@ -256,6 +256,8 @@ export class Effects {
   }
 
   get active() { return this.edges || this.ao || this.depthTone !== 0; }
+  /** Sahnenin çizildiği hedef (etkiler kapalıysa ekran, null): gölgelendirici ısıtma aynı hedefle derlesin. */
+  hedef() { if (!this.active) return null; this.ensureTargets(); return this.rt; }
 
   ensureTargets() {
     const s = this.renderer.getDrawingBufferSize(this.size);
