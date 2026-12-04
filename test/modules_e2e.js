@@ -53,6 +53,11 @@ const { chromium } = require('playwright');
   r.kareSinir = [];
   for (let i = 0; i < 4; i++) { await page.click('#s-fps'); r.kareSinir.push(await page.evaluate(() => (document.getElementById('s-fps').textContent.match(/\/(\d+)/) || [])[1] + ':' + localStorage.getItem('lens.kareSinir'))); }
   r.kareSinirOk = r.kareSinir.join() === '120:120,240:240,30:30,60:60';
+  // Arka Plan: varsayılanda (Fiziksel %100) sütun düğmesi renksiz, değişince turuncu (Özcan 03.12 23:58, 04.12 00:13).
+  r.gokVarsayilan = await page.evaluate(async () => { const e = window.lens.env, g = document.querySelector('#rail .rb.gok'), bg = () => getComputedStyle(g).backgroundColor;
+    e.set({ sky: 'fiziksel', skyPower: 1 }); await new Promise((r) => setTimeout(r, 50)); const a = !g.classList.contains('degisti') && bg();
+    e.set({ skyPower: 1.5 }); await new Promise((r) => setTimeout(r, 50)); const b = g.classList.contains('degisti') && bg();
+    e.set({ skyPower: 1 }); return !!a && !!b && a !== b && /255, 106, 61/.test(b); });
   r.fpsTiklamaKartAcmaz = await page.evaluate(() => document.getElementById('test-card').classList.contains('hidden'));
   await page.click('#b-test');
   r.fpsKarti = await page.evaluate(() => { const t = document.getElementById('test-card'); return !t.classList.contains('hidden') && !t.querySelector('#c-res-auto') && !!t.querySelector('#perf-run'); });
@@ -344,7 +349,7 @@ const { chromium } = require('playwright');
   r.temaHatirlandi = await page.evaluate(() => document.documentElement.dataset.t);
   await page.evaluate(() => { localStorage.removeItem('lens.tema'); localStorage.removeItem('lens.kenar'); });
   const p = r.paneller;
-  const ok = errs.length === 0 && r.kareSinirOk && r.ayarSerit && r.kenarlik && r.tekTus === 'kaydir,yok,dondur,sahne' && r.boyutOk && r.fare && r.ipucuKaybolur && r.cubuk[1] === 16 && r.acikBaslangic.length === 0 && r.ikonlar.every((i) => i.yazi === '' && i.ipucu) &&
+  const ok = errs.length === 0 && r.kareSinirOk && r.gokVarsayilan && r.ayarSerit && r.kenarlik && r.tekTus === 'kaydir,yok,dondur,sahne' && r.boyutOk && r.fare && r.ipucuKaybolur && r.cubuk[1] === 16 && r.acikBaslangic.length === 0 && r.ikonlar.every((i) => i.yazi === '' && i.ipucu) &&
     r.ortamYok && r.ipucuGorunur === '"Malzeme (yakında)"' && r.temaVarsayilan === 'koyu' && r.temaAcik.t === 'acik' && /251, 249, 246/.test(r.temaAcik.bg) && r.temaHatirlandi === 'acik' && r.temaSirasiOk && r.temaKagitHatirlandi && r.temaBasaDoner &&
     Object.entries(p).every(([m, v]) => v.sagAlt && v.acik.length === 1 && v.acik[0] === `mod-${m}`) && r.ikinciBasinKapanir && Object.values(r.sagKenar).every(Boolean) &&
     Object.values(r.solAlt).every(Boolean) && r.sahnePaneliYok && r.duzlem &&

@@ -297,7 +297,7 @@
     #rail .rb.gok.on { --ac-o: #F6A623; --ac-f: #FFD35A; --ac-g: #2ECC71; }
     /* Arka Plan varsayılandayken (Fiziksel %100) sütun düğmesi ve seçenekler renksiz; değişen renkli (Özcan 03.12 23:58). */
     #rail .rb.gok:not(.on):not(.degisti) { --ac-o: currentColor; --ac-f: none; --ac-g: currentColor; }
-    #rail .rb.gok.degisti { opacity: 1; color: var(--tx); }
+    #rail .rb.gok.degisti { opacity: 1; background: rgba(255,106,61,.16); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); --ac-o: #F6A623; --ac-f: #FFD35A; --ac-g: #2ECC71; } /* seçim varsa turuncu, açık düğme gibi (Özcan 04.12 00:13) */
     #gok-pop .pi:not(.on) > button { --ac-y: currentColor; --ac-b: currentColor; --ac-r: currentColor; }
     /* Gökyüzü seçeneklerinin altındaki HDRI dosyası ve renk kutusu */
     #gok-pop .gk-ek { display: flex; align-items: center; justify-content: center; max-width: 120px; font-size: var(--y4); font-weight: 600; background: rgba(28,27,30,.82); color: var(--tx); border: var(--ks) solid var(--bl); border-radius: 8px; padding: 3px 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
