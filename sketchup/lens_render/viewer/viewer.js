@@ -24,6 +24,33 @@ THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 // ---------------------------------------------------------------------------
 
 const canvas = document.getElementById('view');
+// Yazım Düzeni (Özcan 04.12 00:01 "tüm yazılar Yazım Düzeni olsun"): ipuçları, düğme adları ve kısa bildirimler
+// her kelimenin baş harfi büyük (Türkçe i → İ). Bağlaçlar ve birimler (fps, cm, px) olduğu gibi kalır;
+// kullanıcı içeriği (sahne/model adları) değişmez: yalnız title, aria-label, ipucu ve bildirim yazıları.
+const YD_KUCUK = new Set(['ve', 'ile', 'veya', 'ya', 'da', 'de', 'ki', 'fps', 'cm', 'px', 'ms', 'sn', 'mb', 'ev']);
+function yazimDuzeni(t) {
+  return String(t).split(/(\s+|\/|\(|-)/).map((w, i) => {
+    if (!w || /^\s+$/.test(w) || !/^[a-zçğıöşü]/.test(w) || (i > 0 && YD_KUCUK.has(w))) return w;
+    return w[0].toLocaleUpperCase('tr') + w.slice(1);
+  }).join('');
+}
+function ydUygula(el) {
+  for (const a of ['title', 'aria-label']) { const v = el.getAttribute?.(a); if (v) { const y = yazimDuzeni(v); if (y !== v) el.setAttribute(a, y); } }
+}
+{
+  const yaziKutulari = new Set(['rail-tip', 'flash']);
+  const metin = (el) => { for (const n of el.childNodes) if (n.nodeType === 3) { const y = yazimDuzeni(n.nodeValue); if (y !== n.nodeValue) n.nodeValue = y; } };
+  document.querySelectorAll('[title], [aria-label]').forEach(ydUygula);
+  new MutationObserver((ms) => {
+    for (const m of ms) {
+      if (m.type === 'attributes') ydUygula(m.target);
+      else for (const n of m.addedNodes) { if (n.nodeType === 1) { ydUygula(n); n.querySelectorAll?.('[title], [aria-label]').forEach(ydUygula); } }
+      const k = m.target.nodeType === 3 ? m.target.parentElement : m.target;
+      if (k && yaziKutulari.has(k.id)) metin(k);
+    }
+  }).observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['title', 'aria-label'] });
+}
+
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 // Çözünürlük çarpanı: ekranın piksel oranı (en çok 2) = %100. Yalnız Görüntü kipinden gelir ve sabit kalır:
 // Hızlı %75, Dengeli %100, Keskin %150. Ayrı çözünürlük göstergesi ve FPS'ye göre otomatik azaltma
@@ -1233,6 +1260,7 @@ const arayuzBoyu = {
 try { localStorage.removeItem('lens.boyut'); arayuzBoyu.ayarla(localStorage.getItem('lens.boyut2') || '50'); } catch (e) { /* yok say */ }
 // Gökyüzü Hava'nın altında (Özcan 02.12): SketchUp, Fiziksel, HDRI, Renk; seçilinin altında gökyüzü ışığı.
 const SKY_PRESETS = { sketchup: { label: 'SketchUp stili', skyPower: 1 }, fiziksel: { label: 'Fiziksel gökyüzü', skyPower: 1 }, hdri: { label: 'HDRI', skyPower: 1 }, renk: { label: 'Düz renk', skyPower: 1 } };
+const GOK_VARSAYILAN = 'fiziksel'; // Arka Plan varsayılanı (Özcan 03.12 23:58)
 const POPS = {
   // Etkin hava seçeneğinin altında şiddet göstergesi ve aşağı/yukarı düğmeleri (Özcan 01.12 22:01).
   // Seçili havaya yeniden basınca kapanır (Özcan 02.12 "tekrar basınca deaktif olsun, gölge gibi").
@@ -1241,7 +1269,16 @@ const POPS = {
     // Kar birikmesi Kar'ın hemen yanında (Özcan 01.12 23:24); Islak ve Rüzgar ayraçtan sonra.
     extras: { poz: { label: 'Pozlama', key: 'exposure', first: true }, birikme: { label: 'Kar birikmesi', key: 'birikme', above: 'kar' }, nem: { label: 'Islak', key: 'wet' }, ruzgar: { label: 'Rüzgar', key: 'wind' } } },
   gok: { presets: SKY_PRESETS, key: 'sky', icons: true, level: { sketchup: 'skyPower', fiziksel: 'skyPower', hdri: 'skyPower', renk: 'skyPower' },
-    apply: (k) => { if (k === 'hdri' && !env.hdri && !hdriPick()) $('e-hdri').click(); env.set({ sky: k }); } },
+    // Varsayılan (Fiziksel %100) iken hiçbir düğme renkli değil, gösterge kapalı; değişen seçenek renklenir.
+    // İlk tık seçer (varsayılan seçenekte göstergeyi açar), ikinci tık varsayılana döner (Özcan 03.12 23:58, Hava gibi).
+    varsayilanMi: () => env.settings.sky === GOK_VARSAYILAN && Math.abs((env.settings.skyPower ?? 1) - 1) < 0.005,
+    apply(k, acik) {
+      if (env.settings.sky === k && acik) { this.elle = null; env.set({ sky: GOK_VARSAYILAN, skyPower: 1 }); return; }
+      if (env.settings.sky === k) { this.elle = k; return; }
+      this.elle = null;
+      if (k === 'hdri' && !env.hdri && !hdriPick()) $('e-hdri').click();
+      env.set({ sky: k });
+    } },
 };
 {
   let box = $('rail'); const tip = $('rail-tip');
@@ -1415,7 +1452,7 @@ const POPS = {
       const mark = () => {
         for (const x of pop.querySelectorAll('[data-v]')) {
           const k = x.dataset.v; if (!k) continue;
-          const on = k in extras ? open.has(k) : k === env.settings[popDef.key];
+          const on = k in extras ? open.has(k) : k === env.settings[popDef.key] && (!popDef.varsayilanMi || !popDef.varsayilanMi() || popDef.elle === k);
           x.classList.toggle('on', on);
           x.querySelector('button')?.classList.toggle('on', on);
           if (on) fills[k]?.render();
@@ -1492,7 +1529,7 @@ const POPS = {
       const label = (x, k, v) => { if (popDef.icons) { x.innerHTML = `<svg class="i"><use href="#i-h-${k}"/></svg>`; x.title = v.label; x.setAttribute('aria-label', v.label); } else x.textContent = v.label; };
       for (const [k, v] of Object.entries(popDef.presets)) {
         const x = document.createElement('button'); label(x, k, v);
-        x.addEventListener('click', () => { popDef.apply(k); mark(); if (popDef.closeOnPick) show(false); });
+        x.addEventListener('click', () => { popDef.apply(k, x.parentElement?.classList.contains('on')); mark(); if (popDef.closeOnPick) show(false); });
         if (!popDef.level) { x.dataset.v = k; pop.appendChild(x); continue; }
         const col = document.createElement('div'); col.className = 'pi'; col.dataset.v = k; col.appendChild(x);
         if (lv[k]) gauge(col, k, lv[k], v.label, () => k, () => v[lv[k]] ?? (lv[k] === 'sunPower' ? 1 : 0));
@@ -1554,6 +1591,8 @@ const POPS = {
       b.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
       canvas.addEventListener('pointerdown', () => show(false));
       env.onChange(() => { if (!pop.classList.contains('hidden')) mark(); });
+      // Sütundaki düğme de değişiklik varsa renkli, varsayılanda renksiz (Arka Plan, Özcan 03.12 23:58).
+      if (popDef.varsayilanMi) { const d = () => b.classList.toggle('degisti', !popDef.varsayilanMi()); env.onChange(d); d(); }
       box.appendChild(b);
       continue;
     }

@@ -43,7 +43,7 @@ const { chromium } = require('playwright');
   r.ikinciBasinKapanir = (await visible()).length === 0;
   // Görüntü: Hızlı/Dengeli/Keskin + Renkler; çözünürlük yalnız kipten gelir (Hızlı %75), ayrı çözünürlük ayarı yok (Özcan 03.12).
   await page.click('#rail .rb.goruntu');
-  r.goruntu = await page.evaluate(() => [...document.querySelectorAll('#goruntu-pop button')].map((b) => b.getAttribute('aria-label')).join() === 'Hızlı,Dengeli,Keskin,Renkler: SketchUp gibi,Renkler: Sinematik,Varsayılan,Yükle,Kaydet');
+  r.goruntu = await page.evaluate(() => [...document.querySelectorAll('#goruntu-pop button')].map((b) => b.getAttribute('aria-label')).join() === 'Hızlı,Dengeli,Keskin,Renkler: SketchUp Gibi,Renkler: Sinematik,Varsayılan,Yükle,Kaydet');
   await page.click('#goruntu-pop .pi[data-v="hizli"] > button');
   r.goruntu = r.goruntu && await page.evaluate(() => Math.abs(window.lens.pixelRatio - Math.min(window.devicePixelRatio || 1, 2) * 0.75) < 1e-6);
   await page.click('#goruntu-pop .pi[data-v="dengeli"] > button');
@@ -63,7 +63,7 @@ const { chromium } = require('playwright');
   r.ayarSerit = await page.evaluate(() => {
     const g = document.querySelector('#rail-alt .rb.ayar'), s = document.getElementById('ayar-pop'), q = s.getBoundingClientRect(), k = document.getElementById('rail').getBoundingClientRect();
     return !s.classList.contains('hidden') && g.classList.contains('on') && g === document.querySelector('#rail-alt .rb') && !document.querySelector('#rail .rb.ayar')
-      && [...s.children].map((b) => b.getAttribute('aria-label')).join() === 'Kenarlık,Çizgiler,Zemin,Fare,Arayüz boyu' && Math.round(q.height) === 50 && Math.round(k.left - q.right) === 4
+      && [...s.children].map((b) => b.getAttribute('aria-label')).join() === 'Kenarlık,Çizgiler,Zemin,Fare,Arayüz Boyu' && Math.round(q.height) === 50 && Math.round(k.left - q.right) === 4
       && !document.querySelector('#rail .rb[aria-label="Zemin"], #rail .rb[aria-label="Çizgiler"], #rail .rb.fare');
   });
   // Kenarlık düğmesi (Özcan 03.12 12:58): bastıkça kap kenarı var/yok, kalınlık değişmez, tercih saklanır.
@@ -90,7 +90,7 @@ const { chromium } = require('playwright');
   r.fare = await page.evaluate(() => { const p = document.getElementById('fare-pop'); return !p.classList.contains('hidden') && [...p.querySelectorAll('.fi > button:not(.fb)')].map((x) => x.dataset.v).join() === 'sahne,yok,dondur,kaydir' && [...p.querySelectorAll('.fi > .fb')].map((x) => x.title).join() === 'Sahne,Boş,Orbit,Pan' && !p.querySelector('.fi span'); });
   // Liste fareye basınca üstte açılır; Boş öğesi yok, seçili işleve yeniden basınca tuş boşalır (Özcan 02.12).
   await page.evaluate(() => document.querySelector('#fare-pop .fi[data-btn="sol"] > button').click());
-  r.fare = r.fare && await page.evaluate(() => { const l = document.querySelector('#fare-pop .fl'); return !l.classList.contains('hidden') && l.classList.contains('yukari') && [...l.querySelectorAll('button')].map((x) => x.title).join() === 'Orbit,Pan,Zoom,Etrafa bak,Güneş,Sahne' && !l.querySelector('button.on'); });
+  r.fare = r.fare && await page.evaluate(() => { const l = document.querySelector('#fare-pop .fl'); return !l.classList.contains('hidden') && l.classList.contains('yukari') && [...l.querySelectorAll('button')].map((x) => x.title).join() === 'Orbit,Pan,Zoom,Etrafa Bak,Güneş,Sahne' && !l.querySelector('button.on'); });
   await page.evaluate(() => document.querySelector('#fare-pop .fl button[data-v="zoom"]').click());
   r.fare = r.fare && await page.evaluate(() => document.querySelector('#fare-pop .fi[data-btn="sol"] > button').dataset.v === 'zoom' && document.querySelector('#fare-pop .fi[data-btn="sol"] > .fb').classList.contains('on') && document.querySelector('#fare-pop .fl').classList.contains('hidden'));
   await page.evaluate(() => document.querySelector('#fare-pop .fi[data-btn="sol"] > .fb').click());
@@ -116,7 +116,7 @@ const { chromium } = require('playwright');
       baslikYok: document.querySelector('#stage .vp-t').textContent.trim() === '',
       acikkenDugmeYok: getComputedStyle(document.getElementById('b-sahne')).display === 'none', ucgenYok: !document.querySelector('#b-sahne .chev'),
       gorunumDugmeleriVar: getComputedStyle(document.querySelector('#vpad .vp-grid')).display !== 'none',
-      raydaGorunumYok: ![...document.querySelectorAll('#rail button')].some((b) => b.getAttribute('aria-label') === 'Görünüm paneli'),
+      raydaGorunumYok: ![...document.querySelectorAll('#rail button')].some((b) => b.getAttribute('aria-label') === 'Görünüm Paneli'),
       yesilArti: getComputedStyle(document.querySelector('#stage .vp-add')).color === 'rgb(46, 204, 113)',
       kirmiziCarpi: getComputedStyle(document.querySelector('#stage .vp-x')).color === 'rgb(255, 74, 61)',
       artiEnAltta: y('#stage .vp-head') > y('#vpad .vp-grid') && y('#stage .vp-head') > y('#stage .stage-list') };
@@ -232,7 +232,7 @@ const { chromium } = require('playwright');
     const sira = [...p.querySelectorAll('.sk, .gs')].filter((x) => !x.parentElement.classList.contains('sk')).map((x) => x.querySelector('#e-day') ? 'gun' : x.querySelector('#e-month') ? 'ay' : x.querySelector('#e-city') ? 'sehir' : x.classList.contains('gs') ? x.classList[1] : x.querySelector('.gs')?.classList[1]);
     return { ustte: document.querySelector('#rail .rb').classList.contains('saat'), sira: sira.join() === 'gun,ay,sehir,golge,kuzey,saat',
       uc: ['Sabah', 'Öğle', 'Akşam', 'Gece'].every((a) => p.querySelector(`.gs.saat .gl button[aria-label="${a}"]`)) && p.querySelectorAll('.gs.saat .gl button').length === 4,
-      golge: [...p.querySelectorAll('.gs.golge .gl button')].map((b) => b.title).join() === 'SketchUp gölgesini izle,Keskin gölge,Güneş tonları,Mesafe tonu',
+      golge: [...p.querySelectorAll('.gs.golge .gl button')].map((b) => b.title).join() === 'SketchUp Gölgesini İzle,Keskin Gölge,Güneş Tonları,Mesafe Tonu',
       solda: q.right <= k.left, aksam: window.lens.env.settings.zaman === 'aksam' && p.querySelector('.gs.saat button[data-v="aksam"]').hidden && p.querySelector('.gs.saat > .ld').title === 'Saat: Akşam' }; });
   // Dikey seçici (Özcan 03.12 14:10): Akşam seçiliyken Sabah, Öğle üstte; Gece altta.
   await page.click('#saat-pop .gs.saat > .ld');
@@ -264,7 +264,7 @@ const { chromium } = require('playwright');
   await page.click('#hava-pop .pi[data-v="yagmur"] > button');
   await page.mouse.move(5, 5); await page.waitForTimeout(400); // üstüne gelme büyütmesi ve açılış hareketi bitsin
   r.hava = await page.evaluate(() => { const p = document.getElementById('hava-pop'), q = p.getBoundingClientRect(), k = document.getElementById('rail').getBoundingClientRect(), rb = [...document.querySelectorAll('#rail .rb')];
-    return { saatAltinda: rb[1].classList.contains('hava'), bes: [...p.querySelectorAll('.pi > button')].map((b) => b.getAttribute('aria-label')).join() === 'Pozlama,Güneş,Bulutlu,Yağmur,Kar,Kar birikmesi,Sis,Islak,Rüzgar' && p.querySelector('.pi > button').offsetWidth === 42 && new Set([...p.querySelectorAll(':scope > .pi > button')].map((b) => b.offsetWidth).filter(Boolean)).size === 1 && [...p.querySelectorAll('.pi:is(.ust, .alt) > button')].every((b) => !b.offsetWidth || b.offsetWidth === 50), solda: q.right <= k.left,
+    return { saatAltinda: rb[1].classList.contains('hava'), bes: [...p.querySelectorAll('.pi > button')].map((b) => b.getAttribute('aria-label')).join() === 'Pozlama,Güneş,Bulutlu,Yağmur,Kar,Kar Birikmesi,Sis,Islak,Rüzgar' && p.querySelector('.pi > button').offsetWidth === 42 && new Set([...p.querySelectorAll(':scope > .pi > button')].map((b) => b.offsetWidth).filter(Boolean)).size === 1 && [...p.querySelectorAll('.pi:is(.ust, .alt) > button')].every((b) => !b.offsetWidth || b.offsetWidth === 50), solda: q.right <= k.left,
       saatKapandi: document.getElementById('saat-pop').classList.contains('hidden'), yagmur: window.lens.env.settings.hava === 'yagmur' && p.querySelector('.pi.on[data-v]')?.dataset.v === 'yagmur',
       ortamdaYok: !document.getElementById('mod-ortam') }; }); // eski Ortam paneli kalktı (temizlik 03.12)
   { const g = await page.evaluate(() => { const q = document.querySelector('#hava-pop .pi.on .gauge').getBoundingClientRect(); return [q.left + q.width / 2, q.top + q.height * 0.2]; });

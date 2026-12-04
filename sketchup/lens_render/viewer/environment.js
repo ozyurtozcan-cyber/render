@@ -33,7 +33,7 @@ export const DEFAULTS = Object.freeze({
   north: 0,            // kuzey: yeşil eksenden saat yönünde derece
   northBadge: false,   // modelin yanında kalıcı kuzey rozeti
   sunPower: 1,
-  sky: 'sketchup',     // sketchup (stilin renkleri) | fiziksel | hdri | renk
+  sky: 'fiziksel',     // sketchup (stilin renkleri) | fiziksel | hdri | renk; varsayılan Fiziksel (Özcan 03.12 23:58)
   skyPower: 1,
   color: '#c9d6e3',
   hdriName: '',
@@ -118,7 +118,7 @@ export function cleanSettings(raw) {
   if (typeof raw.birikme !== 'number' && s.snowCover) s.birikme = smoothstep(0.05, 0.6, s.snow);
   for (const k of ['cloud', 'fog', 'rain', 'snow', 'wind', 'wet', 'birikme']) s[k] = clamp(s[k], 0, 1);
   // 0.3.7 ve öncesinde varsayılan fiziksel gökyüzüydü; o kayıtlar SketchUp renkleriyle açılsın.
-  if (!(raw.v >= 2) && s.sky === 'fiziksel' && !s.zaman) s.sky = 'sketchup';
+  if (!(raw.v >= 2) && raw.sky === 'fiziksel' && !s.zaman) s.sky = 'sketchup';
   s.v = DEFAULTS.v;
   if (!SKY_TYPES.includes(s.sky)) s.sky = DEFAULTS.sky;
   if (!(s.zaman in TIME_PRESETS)) s.zaman = '';

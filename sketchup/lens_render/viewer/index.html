@@ -295,6 +295,10 @@
     #b-tema svg.i { width: var(--i1); height: var(--i1); } /* ikon standardı 60 → 40 (Özcan 02.12) */
     #b-tema:hover { background: var(--fld, var(--bg)); }
     #rail .rb.gok.on { --ac-o: #F6A623; --ac-f: #FFD35A; --ac-g: #2ECC71; }
+    /* Arka Plan varsayılandayken (Fiziksel %100) sütun düğmesi ve seçenekler renksiz; değişen renkli (Özcan 03.12 23:58). */
+    #rail .rb.gok:not(.on):not(.degisti) { --ac-o: currentColor; --ac-f: none; --ac-g: currentColor; }
+    #rail .rb.gok.degisti { opacity: 1; color: var(--tx); }
+    #gok-pop .pi:not(.on) > button { --ac-y: currentColor; --ac-b: currentColor; --ac-r: currentColor; }
     /* Gökyüzü seçeneklerinin altındaki HDRI dosyası ve renk kutusu */
     #gok-pop .gk-ek { display: flex; align-items: center; justify-content: center; max-width: 120px; font-size: var(--y4); font-weight: 600; background: rgba(28,27,30,.82); color: var(--tx); border: var(--ks) solid var(--bl); border-radius: 8px; padding: 3px 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
     #gok-pop .gk-ek input[type=file] { display: none; }
@@ -767,7 +771,7 @@
     <!-- SketchUp gölgelerini izle (Özcan 02.12 seçimi A): SU harflerinin arkasında dolu güneş, yerde harflerin gölgesi. -->
     <!-- Gökyüzü (Özcan 02.12 örneğine benzer özgün çizim): ortada güneş, çevresinde 2 büyük 2 küçük bulut. -->
     <path id="gk-bulut" d="M1.6 5h6.6a1.9 1.9 0 0 0 .1-3.8A3 3 0 0 0 2.6 1.6 1.7 1.7 0 0 0 1.6 5z" vector-effect="non-scaling-stroke"/>
-    <!-- Arka Plan: çerçeve içinde manzara (Özcan 02.12 "arka plana başka bişi bul") --><symbol id="i-r-gok" viewBox="0 0 24 24"><rect x="3.2" y="4.8" width="17.6" height="14.4" rx="2.4" vector-effect="non-scaling-stroke"/><path style="stroke:#2ECC71" d="M3.6 17.2l5.2-5.4 4.1 4.2 2.6-2.6 4.9 4.9" vector-effect="non-scaling-stroke"/><circle style="fill:var(--ac-f,#FFD35A);stroke:var(--ac-o,#F6A623)" cx="15.6" cy="9.4" r="1.8" vector-effect="non-scaling-stroke"/></symbol>
+    <!-- Arka Plan: çerçeve içinde manzara (Özcan 02.12 "arka plana başka bişi bul") --><symbol id="i-r-gok" viewBox="0 0 24 24"><rect x="3.2" y="4.8" width="17.6" height="14.4" rx="2.4" vector-effect="non-scaling-stroke"/><path style="stroke:var(--ac-g,#2ECC71)" d="M3.6 17.2l5.2-5.4 4.1 4.2 2.6-2.6 4.9 4.9" vector-effect="non-scaling-stroke"/><circle style="fill:var(--ac-f,#FFD35A);stroke:var(--ac-o,#F6A623)" cx="15.6" cy="9.4" r="1.8" vector-effect="non-scaling-stroke"/></symbol>
     <symbol id="i-h-sketchup" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3" vector-effect="non-scaling-stroke"/><path d="M4 13h16" style="stroke:var(--ac-b,currentColor)" vector-effect="non-scaling-stroke"/><text x="12" y="11" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-size="6.5" font-weight="800" style="fill:currentColor;stroke:none">SU</text></symbol>
     <symbol id="i-h-fiziksel" viewBox="0 0 24 24"><mask id="mk-fiz" maskUnits="userSpaceOnUse" x="-2" y="-2" width="28" height="28"><rect x="-2" y="-2" width="28" height="28" fill="#fff"/><path d="M6.6 19.5h9.8a3.7 3.7 0 0 0 .5-7.4 5.1 5.1 0 0 0-9.9 1 3.2 3.2 0 0 0-.4 6.4z" transform="translate(14.2 14.6) scale(0.8) translate(-12 -12)" style="fill:#000;stroke:#000;stroke-width:4.4" vector-effect="non-scaling-stroke"/></mask><g mask="url(#mk-fiz)" style="stroke:var(--ac-y,#FFC83A)"><g transform="translate(9 9) scale(0.72) translate(-12 -12)"><circle cx="12" cy="12" r="4" vector-effect="non-scaling-stroke"/><path d="M18.60 12.00L21.00 12.00M16.67 16.67L18.36 18.36M12.00 18.60L12.00 21.00M7.33 16.67L5.64 18.36M5.40 12.00L3.00 12.00M7.33 7.33L5.64 5.64M12.00 5.40L12.00 3.00M16.67 7.33L18.36 5.64" vector-effect="non-scaling-stroke"/></g></g><use href="#n-bulut" transform="translate(14.2 14.6) scale(0.8) translate(-12 -12)"/></symbol>
     <symbol id="i-h-hdri" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" vector-effect="non-scaling-stroke"/><ellipse style="stroke:var(--ac-b,currentColor)" cx="12" cy="12" rx="3.6" ry="8" vector-effect="non-scaling-stroke"/><path d="M4 12h16M5.5 8h13M5.5 16h13" vector-effect="non-scaling-stroke"/></symbol>
@@ -849,22 +853,22 @@
 
   <!-- Bilgi kartı: sağ alttaki hapta, durum ışığının solundaki turuncu "i" ile açılır (Özcan 01.12). -->
   <!-- Test bulguları: hapın sağındaki yeşil ışık / fps ile açılır (Özcan 01.12). -->
-  <section id="test-card" class="hidden" role="dialog" aria-label="Test bulguları">
+  <section id="test-card" class="hidden" role="dialog" aria-label="Test Bulguları">
     <div class="row">FPS <b id="t-fps">-</b></div>
-    <div class="row">Kare süresi <b id="t-ms">-</b></div>
-    <div class="row">Çizim çağrısı <b id="t-calls">-</b></div>
+    <div class="row">Kare Süresi <b id="t-ms">-</b></div>
+    <div class="row">Çizim Çağrısı <b id="t-calls">-</b></div>
     <div class="row">Üçgen <b id="t-tris">-</b></div>
     <div class="row">Bellek <b id="t-mem">-</b></div>
     <div class="row">Takılma <b id="t-hitch">-</b></div>
-    <button id="perf-run" class="btn">Hız testi</button>
+    <button id="perf-run" class="btn">Hız Testi</button>
     <div id="perf-out"></div>
   </section>
 
   <!-- "Sahneyi yeniden al" Bilgi kartından tamamen çıktı (Testçi 02.12); sahne panelindeki Lens logosu (Yenile) bu gizli düğmeyi çalıştırır. -->
-  <button id="b-resync" hidden style="display:none" aria-hidden="true" tabindex="-1">Sahneyi yeniden al</button>
+  <button id="b-resync" hidden style="display:none" aria-hidden="true" tabindex="-1">Sahneyi Yeniden Al</button>
   <section id="info-card" class="hidden" role="dialog" aria-label="Bilgi">
     <div class="row">Model <b id="s-model">-</b></div>
-    <div class="row">Tanım / örnek <b id="s-objects">0 / 0</b></div>
+    <div class="row">Tanım / Örnek <b id="s-objects">0 / 0</b></div>
     <div class="row">Üçgen <b id="s-tris">0</b></div>
     <div class="row">Gecikme <b id="s-latency">-</b></div>
     <div class="row">Güneş <b id="s-sun">-</b></div>
@@ -875,7 +879,7 @@
   <!-- Ortam paneli kalktı (temizlik 03.12): yalnız menülere taşınan alanlar burada doğar; viewer.js yerlerine taşır. -->
   <div id="env-alanlar" hidden>
     <input type="number" id="e-day" min="1" max="31" aria-label="Gün"><select id="e-month" aria-label="Ay"></select><select id="e-city" aria-label="Şehir"></select>
-    <label class="file" id="e-hdri-l"><input type="file" id="e-hdri" accept=".hdr"><span id="v-hdri">HDRI dosyası seç (.hdr)…</span></label>
+    <label class="file" id="e-hdri-l"><input type="file" id="e-hdri" accept=".hdr"><span id="v-hdri">HDRI Dosyası Seç (.hdr)…</span></label>
     <input type="color" id="e-color">
   </div>
 
