@@ -27,7 +27,7 @@ const canvas = document.getElementById('view');
 // Yazım Düzeni (Özcan 04.12 00:01 "tüm yazılar Yazım Düzeni olsun"): ipuçları, düğme adları ve kısa bildirimler
 // her kelimenin baş harfi büyük (Türkçe i → İ). Bağlaçlar ve birimler (fps, cm, px) olduğu gibi kalır;
 // kullanıcı içeriği (sahne/model adları) değişmez: yalnız title, aria-label, ipucu ve bildirim yazıları.
-const YD_KUCUK = new Set(['ve', 'ile', 'veya', 'ya', 'da', 'de', 'ki', 'fps', 'cm', 'px', 'ms', 'sn', 'mb', 'ev']);
+const YD_KUCUK = new Set(['ve', 'ile', 'veya', 'ya', 'da', 'de', 'ki', 'cm', 'px', 'ms', 'sn', 'mb', 'ev']);
 function yazimDuzeni(t) {
   return String(t).split(/(\s+|\/|\(|-)/).map((w, i) => {
     if (!w || /^\s+$/.test(w) || !/^[a-zçğıöşü]/.test(w) || (i > 0 && YD_KUCUK.has(w))) return w;
@@ -2219,7 +2219,7 @@ function frame(now) {
 // FPS alt ortada.
 let lastFps = null;
 function showFps() {
-  $('s-fps').innerHTML = `<span class="n">${lastFps == null ? '-' : Math.round(lastFps)}</span><small>/${KARE_SINIR}</small> fps`;
+  $('s-fps').innerHTML = `<span class="n">${lastFps == null ? '-' : Math.round(lastFps)}</span><small>/${KARE_SINIR}</small> Fps`;
   // FPS dairesi: 60 fps ve üstü tam boy yeşil; düştükçe küçülür, sarıdan kırmızıya döner (Özcan 02.12).
   const f = lastFps == null ? 0 : Math.min(1, lastFps / 60);
   $('status').style.setProperty('--f', String(f));
