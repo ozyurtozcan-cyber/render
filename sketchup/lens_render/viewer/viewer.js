@@ -36,7 +36,33 @@ function yazimDuzeni(t) {
 }
 function ydUygula(el) {
   for (const a of ['title', 'aria-label']) { const v = el.getAttribute?.(a); if (v) { const y = yazimDuzeni(v); if (y !== v) el.setAttribute(a, y); } }
+  // Tarayıcının kendi ipucu yerine Lens ipucu (düğmenin dikey ortasından sağa): title → data-tip (Özcan 04.12 00:32).
+  const t = el.getAttribute?.('title');
+  if (t && !(el instanceof SVGElement)) { el.dataset.tip = t; el.removeAttribute('title'); if (!el.hasAttribute('aria-label')) el.setAttribute('aria-label', t); }
 }
+// İpucu yeri: önce düğmenin sağında, dikey ortada; başka bir düğmenin üstüne biniyorsa solda, sonra üstte, sonra altta.
+function ipucuGoster(el, metin) {
+  const tip = document.getElementById('rail-tip');
+  if (!tip || !metin) return;
+  tip.textContent = yazimDuzeni(metin); tip.classList.remove('ust', 'sag', 'alt'); tip.style.display = 'block';
+  const q = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight, ara = 8, my = q.top + q.height / 2;
+  const adaylar = [
+    ['sag', q.right + ara, my, { l: q.right + ara, t: my - h / 2, r: q.right + ara + w, b: my + h / 2 }],
+    ['', q.left - ara, my, { l: q.left - ara - w, t: my - h / 2, r: q.left - ara, b: my + h / 2 }],
+    ['ust', q.left + q.width / 2, q.top - ara, { l: q.left + q.width / 2 - w / 2, t: q.top - ara - h, r: q.left + q.width / 2 + w / 2, b: q.top - ara }],
+    ['alt', q.left + q.width / 2, q.bottom + ara, { l: q.left + q.width / 2 - w / 2, t: q.bottom + ara, r: q.left + q.width / 2 + w / 2, b: q.bottom + ara + h }],
+  ];
+  const ekranda = (k) => k.l >= 4 && k.r <= innerWidth - 4 && k.t >= 4 && k.b <= innerHeight - 4;
+  const digerleri = [...document.querySelectorAll('button, .rb')].filter((b) => b !== el && !el.contains(b) && !b.contains(el) && b.offsetParent).map((b) => b.getBoundingClientRect());
+  const biner = (k) => digerleri.some((r) => r.width && r.left < k.r && r.right > k.l && r.top < k.b && r.bottom > k.t);
+  const sec = adaylar.find((a) => ekranda(a[3]) && !biner(a[3])) || adaylar.find((a) => ekranda(a[3])) || adaylar[0];
+  if (sec[0]) tip.classList.add(sec[0]);
+  tip.style.left = `${sec[1]}px`; tip.style.top = `${sec[2]}px`;
+}
+function ipucuKapat() { const tip = document.getElementById('rail-tip'); if (tip) { tip.style.display = 'none'; tip.classList.remove('ust', 'sag', 'alt'); } }
+document.addEventListener('mouseover', (e) => { const el = e.target.closest?.('[data-tip]'); if (el && !el.contains(e.relatedTarget)) ipucuGoster(el, el.dataset.tip); });
+document.addEventListener('mouseout', (e) => { const el = e.target.closest?.('[data-tip]'); if (el && !el.contains(e.relatedTarget)) ipucuKapat(); });
+document.addEventListener('pointerdown', () => ipucuKapat(), true);
 {
   const yaziKutulari = new Set(['rail-tip', 'flash']);
   const metin = (el) => { for (const n of el.childNodes) if (n.nodeType === 3) { const y = yazimDuzeni(n.nodeValue); if (y !== n.nodeValue) n.nodeValue = y; } };
@@ -1283,7 +1309,7 @@ const POPS = {
 {
   let box = $('rail'); const tip = $('rail-tip');
   const item = (label) => { for (const g of groups.groups) for (const it of g.items) if (it.label === label) return it; return null; };
-  const showTip = (b) => { const q = b.getBoundingClientRect(); tip.textContent = b.getAttribute('aria-label'); tip.style.left = `${q.left - 10}px`; tip.style.top = `${q.top + q.height / 2}px`; tip.style.display = 'block'; };
+  const showTip = (b) => ipucuGoster(b, b.getAttribute('aria-label'));
   // Tema tuşu pencerenin sağ üst köşesinde, tek başına (Özcan 01.12 23:35 "Tema burda olsun").
   themeBtn = $('b-tema');
   themeBtn.addEventListener('click', () => { setTheme(nextTheme()); showTip(themeBtn); });
@@ -1299,8 +1325,8 @@ const POPS = {
     b.innerHTML = `<svg class="i"><use href="#i-${r[1]}"/></svg>`;
     const pop = $('saat-pop');
     const SK = "SketchUp'tan geliyor";
-    const ustTip = (el, t) => { const q = el.getBoundingClientRect(); tip.textContent = t; tip.classList.add('ust'); tip.style.left = `${q.left + q.width / 2}px`; tip.style.top = `${q.top - 8}px`; tip.style.display = 'block'; };
-    const tipKapat = () => { tip.style.display = 'none'; tip.classList.remove('ust'); };
+    const ustTip = (el, t) => ipucuGoster(el, t);
+    const tipKapat = ipucuKapat;
     const sk = (...els) => {
       const w = document.createElement('div'); w.className = 'sk'; w.append(...els); pop.appendChild(w);
       w.addEventListener('mouseenter', () => { if (env.settings.follow) ustTip(w, SK); });
@@ -1791,7 +1817,7 @@ const POPS = {
     b.className = 'rb'; b.setAttribute('aria-label', r[0]);
     b.innerHTML = `<svg class="i"><use href="#i-r-${r[1]}"/></svg>`;
     b.addEventListener('click', () => { it.set(!it.get()); groups.refresh(); });
-    b.addEventListener('mouseenter', () => { const q = b.getBoundingClientRect(); tip.textContent = r[0]; tip.style.left = `${q.left - 10}px`; tip.style.top = `${q.top + q.height / 2}px`; tip.style.display = 'block'; });
+    b.addEventListener('mouseenter', () => ipucuGoster(b, r[0]));
     b.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
     box.appendChild(b);
     railBtns.push([b, it]);
@@ -1800,9 +1826,32 @@ const POPS = {
   for (const x of document.querySelectorAll('#rail .rb, #rail-alt .rb')) x.addEventListener('click', () => { tip.style.display = 'none'; });
 }
 function railRefresh() { for (const [b, it] of railBtns) { const on = !!it.get(); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); } }
-{ const r0 = groups.refresh; groups.refresh = () => { r0(); railRefresh(); }; }
+{ const r0 = groups.refresh; groups.refresh = () => { r0(); railRefresh(); degistiGuncelle(); }; }
+// Değişti işareti (Özcan 04.12 "turuncu olmasını niye istedim burda ayar yapılmış diye görebileyim"):
+// menüsünde varsayılandan farklı bir ayar varsa sütun düğmesi menü kapalıyken de turuncu kalır.
+// Arka Plan kendi kuralıyla (popDef.varsayilanMi) işaretlenir.
+const DEGISTI = {
+  saat: () => {
+    const s = env.settings, d = DEFAULTS, g = (l) => groups.groups.flatMap((x) => x.items).find((x) => x.label === l);
+    return s.zaman !== d.zaman || !!s.follow || s.city !== d.city || s.month !== d.month || s.day !== d.day
+      || Math.abs(s.north || 0) > 0.5 || ['Gölgeler', 'Keskin gölgeler', 'Güneş tonları', 'Mesafe tonu'].some((l) => !!g(l)?.get() !== OA_GRUP[l]);
+  },
+  hava: () => { const s = env.settings, d = DEFAULTS; return !!s.hava || Math.abs(s.exposure - d.exposure) > 0.01 || Math.abs(s.wet - d.wet) > 0.005 || Math.abs(s.wind - d.wind) > 0.005 || Math.abs((s.birikme || 0) - d.birikme) > 0.005; },
+  goruntu: () => kip !== 'dengeli' || renkler.v !== 'sketchup',
+  ayar: () => {
+    const g = (l) => groups.groups.flatMap((x) => x.items).find((x) => x.label === l)?.get();
+    const m = nav.mouse;
+    return document.documentElement.dataset.kenar === 'yok' || !!document.documentElement.dataset.boy || !!g('Çizgiler') || g('Zemin') === false
+      || Object.keys(MOUSE_DEFAULTS).some((k) => m[k] !== MOUSE_DEFAULTS[k]);
+  },
+};
+function degistiGuncelle() {
+  for (const [k, f] of Object.entries(DEGISTI)) { const b = document.querySelector(`#rail .rb.${k}, #rail-alt .rb.${k}`); if (b) b.classList.toggle('degisti', !!f()); }
+}
+env.onChange(degistiGuncelle);
+for (const t of ['click', 'contextmenu', 'change']) document.addEventListener(t, () => requestAnimationFrame(degistiGuncelle), true);
 
-railRefresh();
+railRefresh(); degistiGuncelle();
 if (panel.compass) panel.setCompass(false); // büyük pusula yalnız Güneş şeridinde Pusula seçiliyken
 // Ortam ayarı SketchUp'a gönderilir; Lens onu bellekte tutar ve model kaydedilirken
 // .skp'ye yazar (Geri Al listesine adım eklemez).

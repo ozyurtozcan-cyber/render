@@ -58,6 +58,25 @@ const { chromium } = require('playwright');
     e.set({ sky: 'fiziksel', skyPower: 1 }); await new Promise((r) => setTimeout(r, 50)); const a = !g.classList.contains('degisti') && bg();
     e.set({ skyPower: 1.5 }); await new Promise((r) => setTimeout(r, 50)); const b = g.classList.contains('degisti') && bg();
     e.set({ skyPower: 1 }); return !!a && !!b && a !== b && /255, 106, 61/.test(b); });
+  // Değişti işareti tüm sütun düğmelerinde (Özcan 04.12 00:32): menüde ayar varsa kapalıyken de turuncu.
+  r.degisti = await page.evaluate(async () => { const e = window.lens.env, bek = () => new Promise((r) => setTimeout(r, 60)), d = (k) => document.querySelector(`#rail .rb.${k}, #rail-alt .rb.${k}`).classList.contains('degisti');
+    const h0 = { exposure: e.settings.exposure, north: e.settings.north, wet: e.settings.wet, wind: e.settings.wind };
+    e.clearWeather(); e.set({ exposure: 0, wet: 0, wind: 0.3 }); await bek(); const a = !d('hava');
+    e.set({ exposure: 1 }); await bek(); const b = d('hava');
+    e.set({ exposure: 0, north: 30 }); await bek(); const c = d('saat');
+    e.set(h0); await bek();
+    document.documentElement.dataset.kenar = 'yok'; e.set({ exposure: h0.exposure }); await bek(); const f = d('ayar');
+    delete document.documentElement.dataset.kenar; e.set({ exposure: h0.exposure }); await bek(); const g = !d('ayar');
+    return { a, b, c, f, g }; });
+  r.degistiOk = Object.values(r.degisti).every(Boolean);
+  const ipucu = async (sel) => { await page.hover(sel); await page.waitForTimeout(80); return page.evaluate((sel) => { const t = document.getElementById('rail-tip'), q = t.getBoundingClientRect(), b = document.querySelector(sel).getBoundingClientRect();
+    const biner = [...document.querySelectorAll('button, .rb')].filter((x) => x !== document.querySelector(sel) && x.offsetParent).some((x) => { const r = x.getBoundingClientRect(); return r.width && r.left < q.right && r.right > q.left && r.top < q.bottom && r.bottom > q.top; });
+    return { goster: getComputedStyle(t).display === 'block', yon: ['sag', 'ust', 'alt'].find((k) => t.classList.contains(k)) || 'sol', dy: Math.round((q.top + q.height / 2) - (b.top + b.height / 2)), biner, ekranda: q.left >= 0 && q.right <= innerWidth, yazi: t.textContent }; }, sel); };
+  r.ipucuRay = await ipucu('#rail .rb.hava');
+  r.ipucuBar = await ipucu('#bar button[aria-label="Malzeme"]');
+  await page.mouse.move(600, 400);
+  r.ipucuOk = r.ipucuRay.goster && Math.abs(r.ipucuRay.dy) <= 1 && !r.ipucuRay.biner && r.ipucuRay.ekranda
+    && r.ipucuBar.goster && !r.ipucuBar.biner && r.ipucuBar.ekranda && r.ipucuBar.yazi === 'Malzeme (Yakında)';
   r.fpsTiklamaKartAcmaz = await page.evaluate(() => document.getElementById('test-card').classList.contains('hidden'));
   await page.click('#b-test');
   r.fpsKarti = await page.evaluate(() => { const t = document.getElementById('test-card'); return !t.classList.contains('hidden') && !t.querySelector('#c-res-auto') && !!t.querySelector('#perf-run'); });
@@ -92,10 +111,10 @@ const { chromium } = require('playwright');
     return !p.classList.contains('hidden') && !document.getElementById('ayar-pop').classList.contains('hidden') && Math.round(s.top - q.bottom) === 4 && Math.round(q.top - fbAlt) === 4 && fbAlt < fare && Math.round(q.right) === Math.round(s.right)
       && document.querySelector('#ayar-pop .fare').classList.contains('on');
   });
-  r.fare = await page.evaluate(() => { const p = document.getElementById('fare-pop'); return !p.classList.contains('hidden') && [...p.querySelectorAll('.fi > button:not(.fb)')].map((x) => x.dataset.v).join() === 'sahne,yok,dondur,kaydir' && [...p.querySelectorAll('.fi > .fb')].map((x) => x.title).join() === 'Sahne,Boş,Orbit,Pan' && !p.querySelector('.fi span'); });
+  r.fare = await page.evaluate(() => { const p = document.getElementById('fare-pop'); return !p.classList.contains('hidden') && [...p.querySelectorAll('.fi > button:not(.fb)')].map((x) => x.dataset.v).join() === 'sahne,yok,dondur,kaydir' && [...p.querySelectorAll('.fi > .fb')].map((x) => x.dataset.tip || x.title).join() === 'Sahne,Boş,Orbit,Pan' && !p.querySelector('.fi span'); });
   // Liste fareye basınca üstte açılır; Boş öğesi yok, seçili işleve yeniden basınca tuş boşalır (Özcan 02.12).
   await page.evaluate(() => document.querySelector('#fare-pop .fi[data-btn="sol"] > button').click());
-  r.fare = r.fare && await page.evaluate(() => { const l = document.querySelector('#fare-pop .fl'); return !l.classList.contains('hidden') && l.classList.contains('yukari') && [...l.querySelectorAll('button')].map((x) => x.title).join() === 'Orbit,Pan,Zoom,Etrafa Bak,Güneş,Sahne' && !l.querySelector('button.on'); });
+  r.fare = r.fare && await page.evaluate(() => { const l = document.querySelector('#fare-pop .fl'); return !l.classList.contains('hidden') && l.classList.contains('yukari') && [...l.querySelectorAll('button')].map((x) => x.dataset.tip || x.title).join() === 'Orbit,Pan,Zoom,Etrafa Bak,Güneş,Sahne' && !l.querySelector('button.on'); });
   await page.evaluate(() => document.querySelector('#fare-pop .fl button[data-v="zoom"]').click());
   r.fare = r.fare && await page.evaluate(() => document.querySelector('#fare-pop .fi[data-btn="sol"] > button').dataset.v === 'zoom' && document.querySelector('#fare-pop .fi[data-btn="sol"] > .fb').classList.contains('on') && document.querySelector('#fare-pop .fl').classList.contains('hidden'));
   await page.evaluate(() => document.querySelector('#fare-pop .fi[data-btn="sol"] > .fb').click());
@@ -181,6 +200,12 @@ const { chromium } = require('playwright');
   // × bütün bölümü kapatır, Sahne düğmesi gelir; düğme yeniden açar ve kaybolur.
   await page.click('#stage .vp-x');
   const bolumKapali = await page.evaluate(() => document.getElementById('dock-body').classList.contains('hidden') && getComputedStyle(document.getElementById('b-sahne')).display !== 'none');
+  // Sahne düğmesi: adı Sahne, boyu Ayarlar kabıyla aynı; ipucu düğmenin dikey ortasından sağa (Özcan 04.12 00:32).
+  r.sahneBoy = await page.evaluate(() => { const s = document.getElementById('b-sahne'), a = document.getElementById('rail-alt'); // sahne bloğu eğik (perspektif): CSS boyu karşılaştırılır
+    return { w: s.offsetWidth, h: s.offsetHeight, aw: a.offsetWidth, ah: a.offsetHeight, ad: document.getElementById('b-sahne').getAttribute('aria-label') }; });
+  r.sahneBoyOk = r.sahneBoy.w === r.sahneBoy.aw && r.sahneBoy.h === r.sahneBoy.ah && r.sahneBoy.ad === 'Sahne';
+  r.ipucuSahne = await ipucu('#b-sahne');
+  await page.mouse.move(600, 400);
   await page.click('#b-sahne');
   r.dugme = { bolumKapali, geriAcik: await page.evaluate(() => !document.getElementById('dock-body').classList.contains('hidden') && window.lens.viewPad.state === 'acik'
     && getComputedStyle(document.getElementById('b-sahne')).display === 'none') };
@@ -214,13 +239,13 @@ const { chromium } = require('playwright');
   // Basınca ipucu kaybolur, şerit açıkken düğmenin üstüne gelince de çıkmaz (Özcan 03.12 "butona basınca kaybolmuyor").
   await page.mouse.move(600, 400); await page.hover('#rail .rb.saat');
   r.ipucuKaybolur = await page.evaluate(() => getComputedStyle(document.getElementById('rail-tip')).display === 'none');
-  r.kuzeyListe = await page.evaluate(() => [...document.querySelectorAll('#saat-pop .gs.kuzey .gl button')].map((b) => b.title).join() === 'Pusula,Rozet,Eksen');
-  await page.click('#saat-pop .gs.kuzey .gl button[title="Pusula"]');
+  r.kuzeyListe = await page.evaluate(() => [...document.querySelectorAll('#saat-pop .gs.kuzey .gl button')].map((b) => b.dataset.tip || b.title).join() === 'Pusula,Rozet,Eksen');
+  await page.click('#saat-pop .gs.kuzey .gl button[data-tip="Pusula"]');
   r.kuzeyKapanir = await page.evaluate(() => !document.querySelector('#saat-pop .gs.kuzey').classList.contains('acik')); // seçince liste kapanır (Özcan 03.12 13:18)
-  await page.evaluate(() => { const b = document.querySelector('#saat-pop .gs.kuzey .gl button[title="Rozet"]'); if (!b.classList.contains('on')) b.click(); });
+  await page.evaluate(() => { const b = document.querySelector('#saat-pop .gs.kuzey .gl button[data-tip="Rozet"]'); if (!b.classList.contains('on')) b.click(); });
   r.yardimcilarAcik = await page.evaluate(() => window.lens.ground.visible && window.lens.env.settings.northBadge && window.lens.north.pinned
-    && document.querySelector('#saat-pop .gs.kuzey .gl button[title="Pusula"]').classList.contains('on') && !document.querySelector('#saat-pop .gs.kuzey .aci') && !!document.querySelector('#saat-pop .gs.kuzey .ig[transform]')); // düğmede yalnız ok, derece yok (Özcan 03.12 14:12)
-  await page.evaluate(() => document.querySelector('#saat-pop .gs.kuzey .gl button[title="Pusula"]').click());
+    && document.querySelector('#saat-pop .gs.kuzey .gl button[data-tip="Pusula"]').classList.contains('on') && !document.querySelector('#saat-pop .gs.kuzey .aci') && !!document.querySelector('#saat-pop .gs.kuzey .ig[transform]')); // düğmede yalnız ok, derece yok (Özcan 03.12 14:12)
+  await page.evaluate(() => document.querySelector('#saat-pop .gs.kuzey .gl button[data-tip="Pusula"]').click());
   r.yardimcilarAcik = r.yardimcilarAcik && await page.evaluate(() => !window.lens.north.pinned);
   await page.click('#rail .rb.saat');
   await page.evaluate(() => window.lens.env.set({ rain: 0.7 }));
@@ -237,8 +262,8 @@ const { chromium } = require('playwright');
     const sira = [...p.querySelectorAll('.sk, .gs')].filter((x) => !x.parentElement.classList.contains('sk')).map((x) => x.querySelector('#e-day') ? 'gun' : x.querySelector('#e-month') ? 'ay' : x.querySelector('#e-city') ? 'sehir' : x.classList.contains('gs') ? x.classList[1] : x.querySelector('.gs')?.classList[1]);
     return { ustte: document.querySelector('#rail .rb').classList.contains('saat'), sira: sira.join() === 'gun,ay,sehir,golge,kuzey,saat',
       uc: ['Sabah', 'Öğle', 'Akşam', 'Gece'].every((a) => p.querySelector(`.gs.saat .gl button[aria-label="${a}"]`)) && p.querySelectorAll('.gs.saat .gl button').length === 4,
-      golge: [...p.querySelectorAll('.gs.golge .gl button')].map((b) => b.title).join() === 'SketchUp Gölgesini İzle,Keskin Gölge,Güneş Tonları,Mesafe Tonu',
-      solda: q.right <= k.left, aksam: window.lens.env.settings.zaman === 'aksam' && p.querySelector('.gs.saat button[data-v="aksam"]').hidden && p.querySelector('.gs.saat > .ld').title === 'Saat: Akşam' }; });
+      golge: [...p.querySelectorAll('.gs.golge .gl button')].map((b) => b.dataset.tip || b.title).join() === 'SketchUp Gölgesini İzle,Keskin Gölge,Güneş Tonları,Mesafe Tonu',
+      solda: q.right <= k.left, aksam: window.lens.env.settings.zaman === 'aksam' && p.querySelector('.gs.saat button[data-v="aksam"]').hidden && (p.querySelector('.gs.saat > .ld').dataset.tip || p.querySelector('.gs.saat > .ld').title) === 'Saat: Akşam' }; });
   // Dikey seçici (Özcan 03.12 14:10): Akşam seçiliyken Sabah, Öğle üstte; Gece altta.
   await page.click('#saat-pop .gs.saat > .ld');
   r.kolSaati.secici = await page.evaluate(() => { const g = document.querySelector('#saat-pop .gs.saat'), v = (l) => [...l.children].filter((y) => !y.hidden).map((y) => y.dataset.v).join(); const u = g.querySelector('.gl.yukari'), a = g.querySelector('.gl:not(.yukari)'); return v(u) === 'sabah,ogle' && v(a) === 'gece' && u.getBoundingClientRect().bottom <= g.getBoundingClientRect().top && a.getBoundingClientRect().top >= g.getBoundingClientRect().bottom; });
@@ -314,7 +339,7 @@ const { chromium } = require('playwright');
     && !!document.querySelector('#saat-pop #e-city') && !document.getElementById('e-lat'));
   await page.click('#b-info');
   r.bilgiKarti = await page.evaluate(() => { const c = document.getElementById('info-card');
-    return { acik: !c.classList.contains('hidden'), varsayilan: !c.querySelector('#env-reset'), yenidenAlYok: getComputedStyle(document.getElementById('b-resync')).display === 'none' && document.querySelector('#stage .vp-logo-b')?.title === 'Yenile', panelBilgiYok: !document.querySelector('section.mod'), // eski gizli paneller kalktı
+    return { acik: !c.classList.contains('hidden'), varsayilan: !c.querySelector('#env-reset'), yenidenAlYok: getComputedStyle(document.getElementById('b-resync')).display === 'none' && document.querySelector('#stage .vp-logo-b')?.dataset.tip === 'Yenile', panelBilgiYok: !document.querySelector('section.mod'), // eski gizli paneller kalktı
        gunesYonu: /^(K|KD|D|GD|G|GB|B|KB) \d+° · \d/.test(document.getElementById('s-sun').textContent) }; });
   r.bilgiDugmesi = await page.evaluate(() => { const i = document.getElementById('b-info'), d = document.querySelector('#status i');
     return !!i.closest('#corner') && i.getBoundingClientRect().right <= d.getBoundingClientRect().left; });
@@ -350,7 +375,7 @@ const { chromium } = require('playwright');
   await page.evaluate(() => { localStorage.removeItem('lens.tema'); localStorage.removeItem('lens.kenar'); });
   const p = r.paneller;
   const ok = errs.length === 0 && r.kareSinirOk && r.gokVarsayilan && r.ayarSerit && r.kenarlik && r.tekTus === 'kaydir,yok,dondur,sahne' && r.boyutOk && r.fare && r.ipucuKaybolur && r.cubuk[1] === 16 && r.acikBaslangic.length === 0 && r.ikonlar.every((i) => i.yazi === '' && i.ipucu) &&
-    r.ortamYok && r.ipucuGorunur === '"Malzeme (yakında)"' && r.temaVarsayilan === 'koyu' && r.temaAcik.t === 'acik' && /251, 249, 246/.test(r.temaAcik.bg) && r.temaHatirlandi === 'acik' && r.temaSirasiOk && r.temaKagitHatirlandi && r.temaBasaDoner &&
+    r.ortamYok && r.ipucuOk && r.degistiOk && r.sahneBoyOk && r.ipucuSahne.goster && r.ipucuSahne.yon === 'sag' && Math.abs(r.ipucuSahne.dy) <= 1 && !r.ipucuSahne.biner && r.temaVarsayilan === 'koyu' && r.temaAcik.t === 'acik' && /251, 249, 246/.test(r.temaAcik.bg) && r.temaHatirlandi === 'acik' && r.temaSirasiOk && r.temaKagitHatirlandi && r.temaBasaDoner &&
     Object.entries(p).every(([m, v]) => v.sagAlt && v.acik.length === 1 && v.acik[0] === `mod-${m}`) && r.ikinciBasinKapanir && Object.values(r.sagKenar).every(Boolean) &&
     Object.values(r.solAlt).every(Boolean) && r.sahnePaneliYok && r.duzlem &&
     r.sahneler.list[0] === NAME && /^Lens sahne \d+$/.test(r.sahneler.list[1]) && r.sahneler.secili === r.sahneler.list[1] && r.sahneler.lensAltta && r.sahneler.logo &&

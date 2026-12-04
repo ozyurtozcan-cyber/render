@@ -113,9 +113,7 @@
     .tb.ib { width: var(--k2); height: var(--k2); border-radius: var(--r2); }
     .tb.ib.on, .tb.ib.on:hover:not(:disabled) { background: var(--hov); color: var(--acc); }
     /* Fare üstüne gelince ipucu (ikonların altında yazı yok) */
-    .tb[data-tip]:hover::after { content: attr(data-tip); position: absolute; top: calc(100% + 10px); left: 50%; transform: translateX(-50%);
-      background: var(--tipbg); color: var(--tiptx); font-size: var(--y3); font-weight: 500; white-space: nowrap; height: 32px; line-height: 32px; box-sizing: border-box; padding: 0 12px;
-      border-radius: 10px; pointer-events: none; box-shadow: 0 4px 14px rgba(0,0,0,.25); z-index: 20; }
+    /* İpucu tek yerden: #rail-tip, düğmenin dikey ortasından sağa; sığmazsa sola, üste, alta (Özcan 04.12 00:32). */
     .sep { width: 1px; height: 22px; background: var(--line); flex: none; margin-right: -1px; } /* ayraç dahil grup arası 8 (Testçi 0.4.80) */
     #status { display: flex; align-items: center; gap: calc(7px * var(--o)); color: var(--mut); font-size: var(--y3); /* boyla büyür (Özcan 03.12 13:08) */ white-space: nowrap; font-variant-numeric: tabular-nums; padding: 0 2px; }
     #status i { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); box-shadow: 0 0 0 3px rgba(245,185,66,.18); flex: none; }
@@ -132,7 +130,6 @@
     body.perf-nocam #bar, body.perf-nocam #corner, body.perf-nocam #vpad, body.perf-nocam #b-sahne, body.perf-nocam #stage .stage-list, body.perf-nocam #stage .stage-pv { backdrop-filter: none !important; }
     #perf-run { width: 100%; margin: 6px 0 4px; }
     #perf-out .row { font-size: var(--y4); margin: 3px 0; white-space: nowrap; }
-    #corner .tb[data-tip]:hover::after { top: auto; bottom: calc(100% + 10px); left: auto; right: 0; transform: none; }
     #progress { position: absolute; left: 18px; right: 18px; bottom: 2px; height: 2px; border-radius: 2px; overflow: hidden; pointer-events: none; }
     #progress div { height: 100%; width: 0; background: var(--fill); transition: width .2s; }
 
@@ -297,7 +294,7 @@
     #rail .rb.gok.on { --ac-o: #F6A623; --ac-f: #FFD35A; --ac-g: #2ECC71; }
     /* Arka Plan varsayılandayken (Fiziksel %100) sütun düğmesi ve seçenekler renksiz; değişen renkli (Özcan 03.12 23:58). */
     #rail .rb.gok:not(.on):not(.degisti) { --ac-o: currentColor; --ac-f: none; --ac-g: currentColor; }
-    #rail .rb.gok.degisti { opacity: 1; background: rgba(255,106,61,.16); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); --ac-o: #F6A623; --ac-f: #FFD35A; --ac-g: #2ECC71; } /* seçim varsa turuncu, açık düğme gibi (Özcan 04.12 00:13) */
+    #rail .rb.gok.degisti { --ac-o: #F6A623; --ac-f: #FFD35A; --ac-g: #2ECC71; } /* seçim varsa turuncu, açık düğme gibi (Özcan 04.12 00:13) */
     #gok-pop .pi:not(.on) > button { --ac-y: currentColor; --ac-b: currentColor; --ac-r: currentColor; }
     /* Gökyüzü seçeneklerinin altındaki HDRI dosyası ve renk kutusu */
     #gok-pop .gk-ek { display: flex; align-items: center; justify-content: center; max-width: 120px; font-size: var(--y4); font-weight: 600; background: rgba(28,27,30,.82); color: var(--tx); border: var(--ks) solid var(--bl); border-radius: 8px; padding: 3px 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
@@ -341,10 +338,11 @@
     #gok-pop .pi[data-v="renk"].on > button svg.i { visibility: hidden; }
     body.pipet-modu #view { cursor: crosshair; }
     #gok-pop .gk-ek input[type=color] { width: 34px; height: 20px; border: 0; padding: 0; background: none; cursor: pointer; }
-    :is(#rail, #rail-alt) .rb.on { opacity: 1; background: rgba(255,106,61,.16); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
+    :is(#rail, #rail-alt) .rb:is(.on, .degisti) { opacity: 1; background: rgba(255,106,61,.16); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); } /* .degisti: menüde varsayılandan farklı ayar var, kapalıyken de turuncu (Özcan 04.12 00:20) */
     #rail .rsep { height: 1px; margin: 0 7px -1px; background: var(--line); flex: none; }
     #rail-tip { position: fixed; z-index: 21; pointer-events: none; background: var(--tipbg); color: var(--tiptx); font-size: var(--y3); font-weight: 500;
       white-space: nowrap; height: 32px; line-height: 32px; box-sizing: border-box; padding: 0 12px; border-radius: 10px; box-shadow: 0 4px 14px rgba(0,0,0,.25); transform: translate(-100%, -50%); display: none; }
+    #rail-tip.sag { transform: translate(0, -50%); } /* düğmenin dikey ortasından sağa (Özcan 04.12 00:32) */
     body.perf-nocam :is(#rail, #rail-alt) { backdrop-filter: none !important; }
     
     
@@ -469,6 +467,7 @@
     #saat-pop .gl.yukari { top: auto; bottom: calc(100% + var(--ks) + var(--ga)); }
     #saat-pop .gl > button.on { --ac-o: #F6A623; --ac-y: #FFC83A; --ac-yf: rgba(255,200,58,.35); --ac-h: #FF8A5F; --ac-r2: #F07A2C; --ac-n: #A9C1FF; --ac-nf: rgba(169,193,255,.25); --ac-s2: #FFE27A; }
     #rail-tip.ust { transform: translate(-50%, -100%); }
+    #rail-tip.alt { transform: translate(-50%, 0); }
     #rail .rb.saat svg.i { overflow: visible; } /* güneş ışınları ikon kutusunu yarım birim aşar */
     /* Gün kutusunda ok yok, tıklayınca elle yazılır; ay kutusunda ok yok, en uzun ay adı kadar dar (Özcan 02.12). */
     
@@ -580,7 +579,8 @@
     #b-sahne { display: flex; padding: var(--pk1); border-radius: var(--r1); border: var(--kn) solid var(--bl); background: var(--sbg); color: var(--mut);
       font: inherit; cursor: pointer; box-shadow: var(--sh); }
     #b-sahne .tbi { display: grid; place-items: center; width: var(--k2); height: var(--k2); border-radius: var(--r2); } /* düğme 60×60 (Özcan 02.12) */
-    #b-sahne .tbi svg.i { width: var(--i1); height: var(--i1); }
+    #b-sahne { width: var(--k1); height: var(--k1); box-sizing: border-box; padding: 0; flex: none; align-items: center; justify-content: center; } /* Ayarlar kabıyla aynı boy (Özcan 04.12 00:32) */
+    #b-sahne .tbi svg.i { width: var(--i2); height: var(--i2); }
     #b-sahne:hover .tbi { background: var(--hov); color: var(--tx); }
     #b-sahne.hidden { display: none; } /* bölüm açıkken düğme yok; × kapatır */
     #dock > *, #dock-body > * { pointer-events: auto; }
@@ -779,7 +779,7 @@
     <symbol id="i-h-poz" viewBox="0 0 24 24"><g style="--hf:var(--ac-o,#F6A623)"><use href="#n-yarim" transform="translate(12 12) scale(1.0) translate(-12 -12)" /></g><path d="M5.4 8.6h3M6.9 7.1v3M15 15.4h3" vector-effect="non-scaling-stroke"/></symbol>
     <symbol id="i-h-sugolge" viewBox="0 0 24 24"><mask id="mk-su2" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><rect width="24" height="24" fill="#fff" vector-effect="non-scaling-stroke"/><text x="12" y="16.5" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-weight="800" font-size="10.5" style="fill:#000;stroke:#000;stroke-width:2.4">SU</text></mask><g mask="url(#mk-su2)" style="color:var(--ac-y,#FFD35A)"><g transform="translate(18.4 5.6) scale(0.52) translate(-12 -12)"><circle cx="12" cy="12" r="4" vector-effect="non-scaling-stroke"/><path d="M18.60 12.00L21.00 12.00M16.67 16.67L18.36 18.36M12.00 18.60L12.00 21.00M7.33 16.67L5.64 18.36M5.40 12.00L3.00 12.00M7.33 7.33L5.64 5.64M12.00 5.40L12.00 3.00M16.67 7.33L18.36 5.64" vector-effect="non-scaling-stroke"/></g></g><path d="M3 16.5h20l-2 5.5H1z" style="fill:#6E6E76;stroke:none" vector-effect="non-scaling-stroke"/><g transform="translate(12 16.5) skewX(-38) scale(1 -.38) translate(-12 -16.5)"><text x="12" y="16.5" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-weight="800" font-size="10.5" style="fill:#26262A;stroke:none">SU</text></g><text x="12" y="16.5" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-weight="800" font-size="10.5" style="fill:#fff;stroke:none">SU</text></symbol>
     <symbol id="i-h-birikme" viewBox="0 0 24 24"><!-- kardan adam: kırmızı atkı, havuç sola (Özcan 02.12 03:52) --><circle cx="12" cy="15.6" r="4.6" vector-effect="non-scaling-stroke"/><circle cx="12" cy="7.6" r="3" vector-effect="non-scaling-stroke"/><path style="stroke:var(--ac-o,currentColor)" d="M11.4 7.7 8.6 8.6l2.9.4" vector-effect="non-scaling-stroke"/><path style="stroke:var(--ac-r,currentColor)" d="M9.2 10.4c1.9.8 3.7.8 5.6 0M13.9 10.8l.7 2.6" vector-effect="non-scaling-stroke"/><path d="M7.6 14 4.6 12M16.4 14l3-2" vector-effect="non-scaling-stroke"/><path style="stroke:var(--ac-lb,currentColor)" d="M3 21.4c3-1.4 6-1.4 9 0s6 1.4 9 0" vector-effect="non-scaling-stroke"/></symbol>
-    <symbol id="i-test" viewBox="0 0 24 24"><path d="M3.8 17.5A9 9 0 1 1 20.2 17.5" vector-effect="non-scaling-stroke"/><path d="M12 14.5l4.3-4.6" vector-effect="non-scaling-stroke"/><circle cx="12" cy="14.5" r="1.4" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-test" viewBox="0 0 24 24"><g transform="translate(0 0.85)"><path d="M3.8 17.5A9 9 0 1 1 20.2 17.5" vector-effect="non-scaling-stroke"/><path d="M12 14.5l4.3-4.6" vector-effect="non-scaling-stroke"/><circle cx="12" cy="14.5" r="1.4" vector-effect="non-scaling-stroke"/></g></symbol><!-- yay 4,8-17,5 arası: 0,85 aşağı, tam ortada (Özcan 04.12 00:32) -->
     <symbol id="i-r-hava" viewBox="0 0 24 24"><mask id="mk-hava" maskUnits="userSpaceOnUse" x="-2" y="-2" width="28" height="28"><rect x="-2" y="-2" width="28" height="28" fill="#fff" vector-effect="non-scaling-stroke"/><g style="fill:#000;stroke:#000;stroke-width:4.4"><path d="M6.6 19.5h9.8a3.7 3.7 0 0 0 .5-7.4 5.1 5.1 0 0 0-9.9 1 3.2 3.2 0 0 0-.4 6.4z" transform="translate(13.4 9.8) scale(0.82) translate(-12 -12)" vector-effect="non-scaling-stroke"/></g></mask><g mask="url(#mk-hava)"><g transform="translate(6.0 4.8) scale(0.58) translate(-12 -12)"><circle cx="12" cy="12" r="4" vector-effect="non-scaling-stroke"/><path d="M18.60 12.00L21.00 12.00M12.00 18.60L12.00 21.00M7.33 16.67L5.64 18.36M5.40 12.00L3.00 12.00M7.33 7.33L5.64 5.64M12.00 5.40L12.00 3.00M16.67 7.33L18.36 5.64" vector-effect="non-scaling-stroke"/></g></g><use href="#n-bulut" transform="translate(13.4 9.8) scale(0.82) translate(-12 -12)" /><path d="M11.2 18.6l-.9 2.6M14.2 18.6l-.9 2.6M17.2 18.6l-.9 2.6" style="stroke:var(--ac-b,currentColor)" vector-effect="non-scaling-stroke"/></symbol>
     <symbol id="i-r-gunes" viewBox="0 0 24 24" style="overflow:visible"> <ellipse cx="12" cy="17" rx="9" ry="3.2" vector-effect="non-scaling-stroke"/> <path d="M12 17 L3.8 15.2 L4.4 17.6z" style="fill:currentColor;fill-opacity:.75;stroke:none"/> <path d="M12 17V8.5l4 8.5z" style="fill:currentColor;fill-opacity:.3;stroke-linejoin:round" vector-effect="non-scaling-stroke"/> <g style="stroke:#FFC83A" vector-effect="non-scaling-stroke"> <circle cx="19.2" cy="4.4" r="2.15" style="fill:rgba(255,200,58,.35)" vector-effect="non-scaling-stroke"/> <path d="M22.75 4.40L24.05 4.40M21.71 6.91L22.62 7.82M19.20 7.95L19.20 9.25M16.69 6.91L15.78 7.82M15.65 4.40L14.35 4.40M16.69 1.89L15.78 0.98M19.20 0.85L19.20 -0.45M21.71 1.89L22.62 0.98" vector-effect="non-scaling-stroke"/> </g> </symbol> <!-- Güneş saati v2 (Özcan 03.12 15:10, F; ışınlar kenarı aşar: overflow görünür) -->
     <symbol id="i-r-saat" viewBox="0 0 24 24"><path d="M9 6.6 9.6 2.8h4.8l.6 3.8M9 17.4l.6 3.8h4.8l.6-3.8" vector-effect="non-scaling-stroke"/><circle cx="12" cy="12" r="5.6" vector-effect="non-scaling-stroke"/><path d="M12 9.3V12l1.9 1.3" vector-effect="non-scaling-stroke"/></symbol>
@@ -885,7 +885,7 @@
 
   <!-- Sahne yelpazesi: sol altta sahne yığını -->
   <div id="dock"><div id="dock-body"><div id="vpad"></div><div id="stage"></div></div>
-    <button id="b-sahne" type="button" title="Sahneler" aria-label="Sahneler"><span class="tbi"><svg class="i"><use href="#i-klaket"/></svg></span></button></div>
+    <button id="b-sahne" type="button" title="Sahne" aria-label="Sahne"><span class="tbi"><svg class="i"><use href="#i-klaket"/></svg></span></button></div>
 
   <div id="flash"></div>
 
