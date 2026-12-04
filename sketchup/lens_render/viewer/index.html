@@ -35,13 +35,13 @@
     :root[data-boy="60"] { --o: 1.1; --kb: 60px; --kn: 5px; --rb: 18px; }
     :root[data-boy="40"] { --o: .85; --kb: 40px; --kn: 3px; --rb: 12px; }
     :root, [data-t=koyu] { --tx: #F4F1EC; --mut: #A7A29A; --bg: rgba(28,27,30,.58); --line: rgba(255,255,255,.08); --chip: rgba(255,255,255,.06);
-      --hov: rgba(255,255,255,.08); --trk: rgba(255,255,255,.14); --fld: rgba(255,255,255,.06); --segon: #F4F1EC; --segtx: #1C1B1E;
+      --hov: rgba(255,255,255,.17); /* kenarlıktan (.08) ayrı dursun: vurgu kenarlığa kadar, üstüne binmiş görünmez (Özcan 04.12 10:55) */ --trk: rgba(255,255,255,.14); --fld: rgba(255,255,255,.06); --segon: #F4F1EC; --segtx: #1C1B1E;
       --sh: 0 18px 50px rgba(0,0,0,.45); --tipbg: #F4F1EC; --tiptx: #1C1B1E; color-scheme: dark; }
     /* Kap kenarlığı (Özcan 03.12 12:58): Ayarlar şeridindeki düğmeyle açılır/kapanır; kapalıyken kalınlık kalır, yalnız renk saydam (düzen kaymaz). */
     :root { --bl: var(--line); }
     :root[data-kenar=yok] { --bl: transparent; }
     [data-t=acik] { --tx: #22201D; --mut: #7A746B; --bg: rgba(251,249,246,.62); --line: rgba(34,32,29,.08); --chip: rgba(34,32,29,.05);
-      --hov: rgba(34,32,29,.06); --trk: rgba(34,32,29,.12); --fld: rgba(34,32,29,.05); --segon: #22201D; --segtx: #fff;
+      --hov: rgba(34,32,29,.13); --trk: rgba(34,32,29,.12); --fld: rgba(34,32,29,.05); --segon: #22201D; --segtx: #fff;
       --sh: 0 18px 50px rgba(40,30,20,.22); --tipbg: #22201D; --tiptx: #fff; color-scheme: light; }
     /* Üç yeni tema (Özcan 03.12, tema_secenekleri): tema tuşuna bastıkça Koyu → Açık → Cam → Pafta → Kâğıt. */
     /* Cam: yarı saydam beyaz degrade + parlak kenar; bulanıklık öbür temalarla aynı (ek yük yok). */
@@ -51,7 +51,7 @@
       --tipbg: rgba(255,255,255,.92); --tiptx: #1C1B1E; --koyu2: rgba(255,255,255,.22); color-scheme: dark; text-shadow: 0 1px 2px rgba(0,0,0,.28); }
     /* Pafta: lacivert teknik çizim kâğıdı. */
     [data-t=pafta] { --tx: #E9EEF9; --mut: #8D9AB7; --bg: rgba(20,26,43,.88); --line: rgba(140,170,255,.20); --chip: rgba(140,170,255,.07);
-      --hov: rgba(140,170,255,.14); --trk: rgba(140,170,255,.22); --fld: rgba(140,170,255,.08); --segon: #E9EEF9; --segtx: #141A2B;
+      --hov: rgba(140,170,255,.32); --trk: rgba(140,170,255,.22); --fld: rgba(140,170,255,.08); --segon: #E9EEF9; --segtx: #141A2B;
       --sh: 0 18px 50px rgba(5,8,20,.5); --tipbg: #E9EEF9; --tiptx: #141A2B; --koyu2: rgba(20,26,43,.92); color-scheme: dark; }
     /* Kâğıt: sıcak kâğıt, opak; bulanıklık hiç yok (en hafif tema). */
     [data-t=kagit] { --tx: #2A2520; --mut: #857B6E; --bg: #F4EFE6; --line: rgba(42,37,32,.18); --chip: #EBE4D8;
@@ -692,7 +692,7 @@
     #stage .sn i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--mut); opacity: .6; }
     #stage .sn.hov { background: var(--hov); color: #FF8A5F; }
     #stage .sn.hov i { background: #FF8A5F; opacity: 1; }
-    #stage .stage-pv { position: absolute; left: 198px; width: 150px; margin-top: -43px; border-radius: 10px; overflow: hidden; border: var(--kn) solid var(--bl); background: var(--sbg);
+    #stage .stage-pv { position: absolute; left: 198px; width: 150px; margin-top: -43px; border-radius: 10px; overflow: hidden; border: 0; /* bordürsüz (Özcan 04.12 10:57; 0.4.84 ölçü standardıyla gelmişti) */ background: var(--sbg);
       box-shadow: 0 14px 30px rgba(0,0,0,.45); pointer-events: none; opacity: 0; transition: opacity .12s; }
     #stage .stage-pv.show { opacity: 1; }
     #stage .stage-pv img, #stage .stage-pv .ph { display: block; width: 100%; height: 84px; object-fit: cover; }
@@ -706,10 +706,10 @@
     /* Düğme kuralı (Özcan 04.12 07:32): seçili değilken silik; üstüne gelince ikonun çizgisi kalınlaşır; seçilince renklenir
        ve kalın kalır. Kalınlık yalnız çizgide (ekranda 2 → 2,75 px, non-scaling-stroke): ikonun boyu ve yeri oynamaz. */
     :root { --cz-k: 2.75px; }
-    html body :is(#corner .ib, #ayar-pop > button, #fare-pop .fi > button, #fare-pop .fl > button, #saat-pop .gs button, #saat-pop .gl > button, #hava-pop .pi > button, #gok-pop .pi > button, #goruntu-pop .pi > button, #b-tema, #vpad .vp-b):not(.on):not([aria-pressed="true"]) { color: var(--mut); }
-    html body :is(#corner .ib, #ayar-pop > button, #fare-pop .fi > button, #fare-pop .fl > button, #saat-pop .gs button, #saat-pop .gl > button, #hava-pop .pi > button, #gok-pop .pi > button, #goruntu-pop .pi > button, #b-tema, #vpad .vp-b):not(.on):not([aria-pressed="true"]):hover { color: var(--tx); }
-    html body :is(#rail .rb, #rail-alt .rb, #corner .ib, #bar .tb, #ayar-pop > button, #fare-pop .fi > button, #fare-pop .fl > button, #saat-pop .gs button, #saat-pop .gl > button, #hava-pop .pi > button, #gok-pop .pi > button, #goruntu-pop .pi > button, #b-tema, #b-sahne, #vpad .vp-b, #stage .vp-head button):is(:hover, .on, .degisti, [aria-pressed="true"]) svg { stroke-width: var(--cz-k); }
-    html body :is(#rail .rb, #rail-alt .rb, #corner .ib, #bar .tb, #ayar-pop > button, #fare-pop .fi > button, #fare-pop .fl > button, #saat-pop .gs button, #saat-pop .gl > button, #hava-pop .pi > button, #gok-pop .pi > button, #goruntu-pop .pi > button, #b-tema, #vpad .vp-b):is(.on, .degisti, [aria-pressed="true"]) { font-weight: 800; }
+    html body :is(#corner .ib, #ayar-pop > button, #fare-pop .fi > button, #fare-pop .fl > button, #saat-pop .gs button, #saat-pop .gl > button, #hava-pop .pi > button, #gok-pop .pi > button, #goruntu-pop .pi > button, #b-tema, #vpad .vp-b):not(.on):not(.ib[aria-pressed="true"]) { color: var(--mut); }
+    html body :is(#corner .ib, #ayar-pop > button, #fare-pop .fi > button, #fare-pop .fl > button, #saat-pop .gs button, #saat-pop .gl > button, #hava-pop .pi > button, #gok-pop .pi > button, #goruntu-pop .pi > button, #b-tema, #vpad .vp-b):not(.on):not(.ib[aria-pressed="true"]):hover { color: var(--tx); }
+    html body :is(#rail .rb, #rail-alt .rb, #corner .ib, #bar .tb, #ayar-pop > button, #fare-pop .fi > button, #fare-pop .fl > button, #saat-pop .gs button, #saat-pop .gl > button, #hava-pop .pi > button, #gok-pop .pi > button, #goruntu-pop .pi > button, #b-tema, #b-sahne, #vpad .vp-b, #stage .vp-head button):is(:hover, .on, .degisti, .ib[aria-pressed="true"]) svg { stroke-width: var(--cz-k); }
+    html body :is(#rail .rb, #rail-alt .rb, #corner .ib, #bar .tb, #ayar-pop > button, #fare-pop .fi > button, #fare-pop .fl > button, #saat-pop .gs button, #saat-pop .gl > button, #hava-pop .pi > button, #gok-pop .pi > button, #goruntu-pop .pi > button, #b-tema, #vpad .vp-b):is(.on, .degisti, .ib[aria-pressed="true"]) { font-weight: 800; }
   </style>
   <script type="importmap">
     { "imports": { "three": "./vendor/three.module.min.js" } }
@@ -749,7 +749,7 @@
     <symbol id="i-t-cam" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4" vector-effect="non-scaling-stroke"/><path d="M8 13l5-5M8 17l9-9" vector-effect="non-scaling-stroke"/></symbol>
     <symbol id="i-t-pafta" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2" vector-effect="non-scaling-stroke"/><path d="M4 9.3h16M4 14.7h16M9.3 4v16M14.7 4v16" vector-effect="non-scaling-stroke" style="opacity:.55"/></symbol>
     <symbol id="i-t-kagit" viewBox="0 0 24 24"><path d="M6 3h8.5L19 7.5V21H6z" vector-effect="non-scaling-stroke"/><path d="M14.5 3v4.5H19M9 12h7M9 15.5h7" vector-effect="non-scaling-stroke"/></symbol>
-    <symbol id="i-r-kenar" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4.5" vector-effect="non-scaling-stroke"/><rect x="8" y="8" width="8" height="8" rx="2" vector-effect="non-scaling-stroke" style="opacity:.45"/></symbol>
+    <symbol id="i-r-kenar" viewBox="0 0 24 24"><path d="M8 2.5h8A5.5 5.5 0 0 1 21.5 8v8a5.5 5.5 0 0 1-5.5 5.5H8A5.5 5.5 0 0 1 2.5 16V8A5.5 5.5 0 0 1 8 2.5zM8.4 6A2.4 2.4 0 0 0 6 8.4v7.2A2.4 2.4 0 0 0 8.4 18h7.2a2.4 2.4 0 0 0 2.4-2.4V8.4A2.4 2.4 0 0 0 15.6 6z" fill="currentColor" fill-rule="evenodd" stroke="none"/><rect x="9.6" y="9.6" width="4.8" height="4.8" rx="1.2" vector-effect="non-scaling-stroke" style="opacity:.45"/></symbol><!-- dış çerçeve kalın bant: kenarlık gibi dursun (Özcan 04.12 10:54) -->
     <symbol id="i-tema" viewBox="0 0 24 24"><path d="M19.5 14.6A8 8 0 0 1 9.4 4.5a8 8 0 1 0 10.1 10.1z" vector-effect="non-scaling-stroke"/></symbol>
     <symbol id="i-hedef" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5" vector-effect="non-scaling-stroke"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4" vector-effect="non-scaling-stroke"/><circle cx="12" cy="12" r="1.2" vector-effect="non-scaling-stroke"/></symbol>
     <symbol id="i-rozet" viewBox="0 0 24 24"><path d="M12 3c3 3.5 5 6.4 5 9.5a5 5 0 0 1-10 0C7 9.4 9 6.5 12 3z" vector-effect="non-scaling-stroke"/></symbol>
