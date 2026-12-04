@@ -645,6 +645,89 @@ class SyncTest < Minitest::Test
     Sketchup.defaults.clear
   end
 
+  # 0.4.98 (Codex incelemesi): başka modele geçince eski modelin Lens sahneleri yeni modele yazılmaz.
+  def test_switching_model_sends_empty_scene_list_and_ignores_old_session
+    a = @server.websocket_clients.first
+    @server.receive(a, t: 'lscenes', list: [{ 'name' => 'A sahnesi', 'cam' => { 'eye' => [1, 2, 3], 'target' => [0, 0, 0], 'up' => [0, 0, 1] } }])
+    eski = @initial.find { |m| m['t'] == 'hello' }['oturum']
+    refute_nil @model.get_attribute('LensRender', 'scenes')
+    yeni = DemoScene.build[:model]
+    @sync.attach(yeni)
+    out = @server.take
+    hello = out.find { |m| m['t'] == 'hello' }
+    refute_equal eski, hello['oturum'], 'yeni model yeni oturum'
+    ls = out.find { |m| m['t'] == 'lscenes' }
+    assert_equal [], ls['list'], 'kayıtlı sahnesi olmayan modelde boş liste gelir'
+    assert_equal 200, ls['sinir']
+    env = out.find { |m| m['t'] == 'env' }
+    assert_equal({}, env['env'], 'kayıtlı ortamı yoksa boş ortam gelir')
+    # Eski oturumdan gecikmiş gelen liste yeni modele yazılmaz.
+    @server.receive(a, t: 'lscenes', oturum: eski, list: [{ 'name' => 'A sahnesi', 'cam' => { 'eye' => [1, 2, 3], 'target' => [0, 0, 0], 'up' => [0, 0, 1] } }])
+    assert_nil yeni.get_attribute('LensRender', 'scenes')
+    @server.receive(a, t: 'lscenes', oturum: hello['oturum'], list: [{ 'name' => 'B sahnesi', 'cam' => { 'eye' => [1, 2, 3], 'target' => [0, 0, 0], 'up' => [0, 0, 1] } }])
+    assert_equal ['B sahnesi'], JSON.parse(yeni.get_attribute('LensRender', 'scenes')).map { |x| x['name'] }
+  end
+
+  def test_scene_limit_is_refused_and_window_gets_real_list
+    a = @server.websocket_clients.first
+    cam = { 'eye' => [1, 2, 3], 'target' => [0, 0, 0], 'up' => [0, 0, 1] }
+    @server.receive(a, t: 'lscenes', list: (1..200).map { |i| { 'name' => "S#{i}", 'cam' => cam } })
+    assert_equal 200, JSON.parse(@model.get_attribute('LensRender', 'scenes')).size
+    @server.sent_to.clear
+    @server.receive(a, t: 'lscenes', list: (1..201).map { |i| { 'name' => "S#{i}", 'cam' => cam } })
+    assert_equal 200, JSON.parse(@model.get_attribute('LensRender', 'scenes')).size, 'sınır aşılınca kayıt değişmez'
+    geri = @server.sent_to.select { |c, m| c.equal?(a) && m['t'] == 'lscenes' }
+    assert_equal 1, geri.size, 'isteyen pencere kayıtlı listeye döner'
+    assert_equal 200, geri[0][1]['list'].size
+  end
+
+  def test_undo_removed_instance_resends_its_parent_and_is_released
+    id = "i#{@scene[:cube].entityID}"
+    @scene[:cube].erase!
+    @sync.rescan_instances
+    10.times { @sync.tick }
+    out = @server.take
+    assert(defs_in(out).any? { |m| m['id'] == 'root' }, 'içinde durduğu tanım yeniden gönderilir')
+    refute @sync.instance_variable_get(:@xf_cache).key?(id), 'silinen örneğin kaydı bırakılır'
+  end
+
+  def test_removed_definition_is_forgotten
+    d = @model.definitions.add('Silinecek')
+    d.entities.add_face([0, 0, 0], [M, 0, 0], [M, M, 0], [0, M, 0])
+    @model.definitions.notify(:onComponentAdded, @model.definitions, d)
+    idx = @sync.instance_variable_get(:@def_index)
+    assert idx.key?("d#{d.entityID}")
+    n = @sync.instance_variable_get(:@attached).size
+    @model.definitions.notify(:onComponentRemoved, @model.definitions, d)
+    refute idx.key?("d#{d.entityID}")
+    assert_equal n - 1, @sync.instance_variable_get(:@attached).size
+  end
+
+  def test_definition_with_many_instances_is_split_by_child_count
+    leaf = @model.definitions.add('Blok')
+    leaf.entities.add_face([0, 0, 0], [M, 0, 0], [M, M, 0], [0, M, 0])
+    holder = @model.definitions.add('Bloklar')
+    9000.times { |i| holder.entities.add_instance(leaf, Geom::Transformation.translation(i * M, 0, 0)) }
+    @model.entities.add_instance(holder, Geom::Transformation.new)
+    200.times { @sync.tick }
+    parts = defs_in(@server.take).select { |m| m['id'] == "d#{holder.entityID}" }
+    assert_operator parts.size, :>=, 3, 'yalnız örnekli tanım çocuk sayısıyla bölünür'
+    assert_equal 9000, parts.sum { |p| p['children'].size }
+    assert parts.all? { |p| p['children'].size <= 4000 }
+  end
+
+  def test_line_toggle_resyncs_every_window
+    a = @server.websocket_clients.first
+    b = @server.connect
+    20.times { @sync.tick }
+    @server.sent_to.clear
+    @server.receive(a, t: 'cizgi', on: true)
+    hellos = @server.sent_to.select { |_, m| m['t'] == 'hello' }.map(&:first)
+    assert(hellos.any? { |c| c.equal?(a) } && hellos.any? { |c| c.equal?(b) }, 'iki pencere de yeniden alır')
+  ensure
+    Sketchup.defaults.clear
+  end
+
   # Görüntü ön ayarları (Özcan 02.12): klasörde ayar başına .json, klasör yolu Lens kütüphanesinde.
   def test_onayar_save_load_default
     require 'tmpdir'

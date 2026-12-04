@@ -95,7 +95,8 @@ let resPct = 100;
 try { resPct = KIP_PCT[localStorage.getItem('lens.kip')] || 100; localStorage.removeItem('lens.cozunurluk.v2'); } catch (e) { /* yok say */ }
 // En çok 3 kat: dev tampon ekran kartını boğmasın.
 let pixelRatio = Math.min(3, BASE_PIXEL_RATIO * resPct / 100);
-renderer.setPixelRatio(pixelRatio);
+// İlk ayırmada da 4K tampon sınırı (0.4.98; bkz. tamponOrani).
+renderer.setPixelRatio(Math.min(pixelRatio, Math.sqrt(3840 * 2160 / Math.max(1, window.innerWidth * window.innerHeight))));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 // Ton eşleme Ayarlar > Renkler'e göre kurulur (aşağıda setTone).
@@ -142,6 +143,16 @@ sun.castShadow = true;
 sun.shadow.mapSize.set(4096, 4096);
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.02;
+// Yakın gölge haritası yalnız bir şey değişince yeniden çizilir (0.4.98, iki dış inceleme): güneş, gölge alanı
+// (kamera), model ya da görünürlük. Kamera dururken her karede 4096² çizim yapılmaz; görüntü aynıdır.
+// Güvenlik için en geç 2 sn'de bir yine yenilenir; hız testinde her karede yenilenir (ölçümler karşılaştırılabilir kalsın).
+sun.shadow.autoUpdate = false;
+let golgeSurum = 0; // model/görünürlük değişince artar
+let sonGolgeAnahtari = '', sonGolgeAt = 0, golgeYenileme = 0;
+function golgeAnahtari() {
+  const c = sun.shadow.camera, p = sun.position, t = sun.target.position;
+  return [golgeSurum, batch.builds, sun.castShadow, sun.shadow.mapSize.x, p.x, p.y, p.z, t.x, t.y, t.z, c.left, c.right, c.top, c.bottom, c.near, c.far].join();
+}
 scene.add(sun);
 scene.add(sun.target);
 
@@ -184,6 +195,9 @@ const batch = createBatcher({ scene, world });
 const defs = new Map();      // defId -> { meshes:[{geometry, mat}], children:[...] , tris }
 const defNodes = new Map();  // defId -> Set<Object3D>  (içeriği o tanım olan kapsayıcılar)
 const instNodes = new Map(); // instId -> Set<Object3D>
+// instId -> tanımdaki çocuk kaydı (0.4.98, Codex): taşınan alt parçanın yeni matrisi kayda da yazılır; üst grubun
+// sonradan eklenen kopyası parçayı eski yerde kurmaz.
+const cocukKaydi = new Map();
 const materials = new Map(); // matId -> THREE.Material
 const tagVisible = new Map(); // tagId -> bool
 const pendingParts = new Map(); // defId -> [parça başlıkları] (son parça gelene kadar)
@@ -229,6 +243,7 @@ function cizgiIste(on) {
 let totalExpected = 0;
 let follow = true;
 let boundsDirty = false;
+let xfAt = 0, sinirBekliyor = false; // son taşıma zamanı; taşıma bitince sınırlar yenilenir
 let lastBoundsAt = 0;
 
 function registry(map, key) {
@@ -261,6 +276,7 @@ function applyMaterial(msg) {
   m.depthWrite = a >= 0.999;
   m.name = msg.name || '';
   m.needsUpdate = true;
+  golgeSurum++; // saydamlık gölgeyi etkiler
 }
 
 // ---------------------------------------------------------------------------
@@ -362,13 +378,16 @@ function receiveDefPart(header, body) {
       tris += m.ic / 3;
       meshes.push({ geometry: makeGeometry(m, p.body), mat: m.mat || null, tag: m.tag || null });
     }
-    children.push(...p.header.children);
+    for (const c of p.header.children) children.push(c); // tek çağrıya açmak binlerce çocukta argüman sınırını aşıyordu (0.4.98)
   }
   applyDef({ id: header.id, meshes, lines, children, tris });
 }
 
 function applyDef(msg) {
   const old = defs.get(msg.id);
+  if (old) for (const c of old.children) if (cocukKaydi.get(c.id) === c) cocukKaydi.delete(c.id);
+  for (const c of msg.children) cocukKaydi.set(c.id, c);
+  golgeSurum++;
   defs.set(msg.id, { meshes: msg.meshes, lines: msg.lines || [], children: msg.children, tris: msg.tris });
   for (const node of [...(defNodes.get(msg.id) || [])]) {
     clearContent(node);
@@ -381,7 +400,9 @@ function applyDef(msg) {
 
 function removeDef(id) {
   const old = defs.get(id);
+  if (old) for (const c of old.children) if (cocukKaydi.get(c.id) === c) cocukKaydi.delete(c.id);
   defs.delete(id);
+  golgeSurum++;
   for (const node of [...(defNodes.get(id) || [])]) clearContent(node);
   if (old) for (const part of [...old.meshes, ...(old.lines || [])]) part.geometry.dispose();
   batch.invalidate();
@@ -394,6 +415,7 @@ function applyTags(items) {
     tagVisible.set(id, v);
   }
   if (!changed) return; // aynı görünürlük: hızlı çizim yeniden kurulmasın
+  golgeSurum++;
   world.traverse((o) => {
     const t = o.userData.tag;
     if (t) o.visible = tagVisible.get(t) !== false;
@@ -402,8 +424,12 @@ function applyTags(items) {
 }
 
 function applyTransform(id, m) {
+  const kayit = cocukKaydi.get(id);
+  if (kayit) kayit.m = m;
   const nodes = instNodes.get(id);
   if (!nodes) return;
+  // Zemin, gölge kutusu ve kırpma aralığı taşıma durulunca bir kez yenilenir (0.4.98; her adımda tüm modeli ölçmek ağır).
+  xfAt = performance.now(); sinirBekliyor = true; golgeSurum++;
   for (const g of nodes) {
     g.matrix.fromArray(m);
     g.matrixWorldNeedsUpdate = true;
@@ -416,6 +442,8 @@ function resetScene() {
   for (const d of defs.values()) for (const part of [...d.meshes, ...(d.lines || [])]) part.geometry.dispose();
   defs.clear();
   instNodes.clear();
+  cocukKaydi.clear();
+  golgeSurum++;
   defNodes.clear();
   pendingParts.clear();
   registry(defNodes, 'root').add(world);
@@ -691,6 +719,7 @@ $('c-shadows').addEventListener('change', (e) => {
   env.setShadows(shadowsOn);
   world.traverse((o) => { if (o.isMesh) o.castShadow = shadowsOn; });
   batch.invalidate();
+  golgeSurum++;
 });
 $('c-ground').addEventListener('change', (e) => { ground.visible = e.target.checked; });
 $('b-resync').addEventListener('click', () => send({ t: 'resync' }));
@@ -1086,6 +1115,9 @@ const thumbCanvas = document.createElement('canvas');
 thumbCanvas.width = 236;
 thumbCanvas.height = 140;
 function requestThumbs(all) {
+  // Silinen ya da adı değişen sahnenin resmi bırakılır (0.4.98, bellek).
+  const adlar = new Set(scenes.list.map((s) => s.name));
+  for (const ad of thumbs.keys()) if (!adlar.has(ad)) thumbs.delete(ad);
   for (const s of scenes.list) {
     if (!s.cam) continue;
     const sig = JSON.stringify(s.cam);
@@ -1957,7 +1989,7 @@ if (panel.compass) panel.setCompass(false); // büyük pusula yalnız Güneş ş
 // Açılış ayarı: varsayılan görüntü (Görüntü kipi, Renkler, ortam, gölge düğmeleri); bkz. onAyar.
 let ortamGeldi = false;
 function acilisAyari() { onAyar.uygula(onAyar.acilisVarsayilani()); }
-queueMicrotask(acilisAyari); // modül sonuna kadar beklenir (kip ayarı FPS yazısını da günceller)
+queueMicrotask(() => { acilisAyari(); clearTimeout(saveTimer); }); // modül sonuna kadar beklenir (kip ayarı FPS yazısını da günceller); açılış ayarı SketchUp'a gönderilmez
 let saveTimer = 0;
 env.onChange((settings, meta) => {
   if (meta?.fromSketchUp) return;
@@ -1973,7 +2005,9 @@ env.onChange((settings, meta) => {
 
 let ws = null;
 
+let oturum; // eklentinin model oturumu (hello)
 function send(obj) {
+  if (oturum !== undefined && (obj.t === 'env' || obj.t === 'lscenes')) obj = { ...obj, oturum };
   if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
 }
 
@@ -1995,6 +2029,15 @@ function handle(msg) {
   switch (msg.t) {
     case 'hello':
       modelName = msg.model || '-';
+      // Başka modele geçildi (0.4.98): açılış gibi davranılır; eski modelin sahneleri, küçük resimleri ve bekleyen
+      // ortam kaydı yeni modele taşınmaz.
+      if (msg.oturum !== undefined && oturum !== undefined && msg.oturum !== oturum) {
+        ortamGeldi = false; clearTimeout(saveTimer); scenes.setLens([]); thumbs.clear(); thumbQueue.length = 0;
+        // Eski modelin malzemeleri bırakılır (paylaşılan varsayılan malzeme kalır); yeni model kendi malzemelerini yollar.
+        for (const m of materials.values()) m.dispose();
+        materials.clear();
+      }
+      oturum = msg.oturum;
       if (typeof msg.cizgi === 'boolean') { cizgiSunucu = msg.cizgi; cizgiIste(lineMaterial.visible); }
       break;
     case 'oa_durum':
@@ -2046,7 +2089,7 @@ function handle(msg) {
       scenes.update(msg);
       break;
     case 'lscenes': // Lens sahneleri (.skp içinde saklı)
-      scenes.setLens(msg.list);
+      scenes.setLens(msg.list, msg.sinir);
       break;
     case 'scene_moved': // eski "Lens sahne N" SketchUp sahnesi Lens'e taşındı
       scenes.moved(msg.name, msg.cam);
@@ -2081,8 +2124,11 @@ function handle(msg) {
         const k = msg.env || {};
         if (Number.isFinite(k.north) || typeof k.northBadge === 'boolean') env.set({ ...(Number.isFinite(k.north) ? { north: k.north } : {}), ...(typeof k.northBadge === 'boolean' ? { northBadge: k.northBadge } : {}) });
         panel.refresh(); acilisKaydet();
+        // Açılış ayarı kullanıcı değişikliği değildir: SketchUp'a yazılmaz, öbür açık pencerelerin ayarını bozmaz (0.4.98).
+        clearTimeout(saveTimer);
         break;
       }
+      if (!msg.env || !Object.keys(msg.env).length) break; // modelde kayıt yok: o anki ayar kalır
       // Lens her açıldığında tarih o günün tarihi; kayıtlı tarih olsa bile (Özcan 02.12 "ne zaman açarsak o gün"). Saat kayıttaki gibi.
       // İl de her açılışta İstanbul (Özcan 04.12 04:20 "il default istanbul olacak"); modelde kayıtlı il açılışta gelmez.
       { const t = new Date(); env.replace(cleanSettings({ ...msg.env, month: t.getMonth() + 1, day: t.getDate(), city: DEFAULTS.city, lat: DEFAULTS.lat, lon: DEFAULTS.lon, tz: DEFAULTS.tz })); }
@@ -2276,6 +2322,7 @@ function frame(now) {
   env.update(Math.min(0.1, (now - lastFrame) / 1000), camera, viewport.h);
   north.update();
   lastFrame = now;
+  if (sinirBekliyor && now - xfAt > 400) { sinirBekliyor = false; boundsDirty = true; }
   if (boundsDirty && now - lastBoundsAt > 500) {
     boundsDirty = false;
     lastBoundsAt = now;
@@ -2294,6 +2341,7 @@ function frame(now) {
   }
   env.fitShadow(camera);
   const hid = batch.before();
+  { const k = golgeAnahtari(); if (perf.on || k !== sonGolgeAnahtari || now - sonGolgeAt > 2000) { sun.shadow.needsUpdate = true; sonGolgeAnahtari = k; sonGolgeAt = now; golgeYenileme++; } }
   const gl = perf.on ? renderer.getContext() : null;
   const timing = gl && gpuTimer.begin(gl);
   // Hız testinde çizimin parçaları ayrı ölçülür: sahne ağacı, gölge, toplu çizim hazırlığı.
@@ -2378,7 +2426,8 @@ const perf = {
     renderer.shadowMap.autoUpdate = id !== 'golge';
     renderer.shadowMap.needsUpdate = true;
     document.body.classList.toggle('perf-nocam', id === 'cam');
-    renderer.setPixelRatio(id === 'yarim' ? pixelRatio * 0.5 : pixelRatio);
+    // Normalde kullanılan sınırlı tampon (0.4.98): test sonrası ham oran tamponu 4K sınırının üstünde bırakıyordu.
+    renderer.setPixelRatio(id === 'yarim' ? tamponOrani() * 0.5 : tamponOrani());
     // Hızlı çizim: hizli/hizliEski/camsiz'de açık, öbürlerinde kullanıcının ayarı (kapalı aşama 0.4.97'de kalktı: ağır modelde 1 fps).
     const want = (id === 'hizli' || id === 'hizliEski' || id === 'camsiz') ? true : this.fastWas;
     batch.setTransparentVisible(id !== 'camsiz');
@@ -2467,4 +2516,4 @@ $('perf-run').addEventListener('click', () => perf.run());
 requestAnimationFrame(frame);
 
 // Test ve hata ayıklama için.
-window.lens = { effects, defaultMaterial, panel, nav, axes, setView, viewPad, stage, thumbs, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get pixelRatio() { return pixelRatio; }, ekran, setResolution, batch, get suCam() { return lastCamMsg; }, get viewport() { return { ...viewport, suAspect, suFov, suScale2d, fov: perspCamera.fov }; } };
+window.lens = { effects, defaultMaterial, panel, nav, axes, setView, viewPad, stage, thumbs, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get golgeYenileme() { return golgeYenileme; }, cocukKaydi, get pixelRatio() { return pixelRatio; }, ekran, setResolution, batch, get suCam() { return lastCamMsg; }, get viewport() { return { ...viewport, suAspect, suFov, suScale2d, fov: perspCamera.fov }; } };

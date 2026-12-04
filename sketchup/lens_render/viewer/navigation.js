@@ -46,8 +46,14 @@ export function initNavigation({ canvas, controls, getCamera, pickables, onFit, 
     const r = canvas.getBoundingClientRect();
     ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
     raycaster.setFromCamera(ndc, getCamera());
-    const hits = raycaster.intersectObjects(pickables().filter((o) => o.visible), true);
-    const hit = hits.find((h) => h.object.visible && !h.object.isLine && !h.object.isPoints);
+    // Yalnız gerçekten görünen yüzler (0.4.98, Codex incelemesi): etiketi kapalı grubun altındaki yüzün kendi
+    // görünürlüğü açık kalır; three.js ışın sorgusu üst düğümlere bakmadığı için gizli yüz imleci yakalıyordu.
+    // Gizli alt ağaçlar hiç gezilmez (ağır modelde sorgu da kısalır).
+    const adaylar = [];
+    for (const kok of pickables()) {
+      if (kok.visible) kok.traverseVisible((o) => { if (o.isMesh && !o.isLine && !o.isPoints) adaylar.push(o); });
+    }
+    const hit = raycaster.intersectObjects(adaylar, false)[0];
     return hit ? hit.point.clone() : null;
   }
 
