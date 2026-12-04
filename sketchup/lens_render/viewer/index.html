@@ -672,6 +672,18 @@
     #stage .lz-list { margin-top: 0; border-top-left-radius: 0; border-top-right-radius: 0; }
     #stage .vp-head:has(+ .lz-list:not(:empty)) { border-radius: 0; }
     #stage .stage-list:empty + .vp-head:has(+ .lz-list:not(:empty)) { border-radius: var(--r1) var(--r1) 0 0; }
+    /* Ay ve İl listesi: Sahne listesiyle aynı boy ve görünüm (Özcan 04.12 05:14). */
+    .ac-liste { --row-h: calc(var(--k3) / 2); position: fixed; z-index: 22; box-sizing: border-box; padding: 0; border: 4px solid transparent; border-radius: var(--r1);
+      background: var(--sbg, var(--bg)); background-clip: border-box; backdrop-filter: blur(22px) saturate(1.5); box-shadow: 0 0 0 1px var(--line), 0 10px 24px rgba(0,0,0,.4);
+      overflow-y: auto; overflow-x: hidden; scrollbar-width: none; scroll-snap-type: y mandatory; color: var(--tx); }
+    .ac-liste::-webkit-scrollbar { display: none; }
+    .ac-liste.hidden { display: none; }
+    .ac-liste .sn { display: flex; align-items: center; gap: 8px; height: var(--row-h); scroll-snap-align: start; padding: 0 9px; border-radius: var(--r3); font-size: var(--y3); cursor: pointer; white-space: nowrap; }
+    .ac-liste .sn i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--mut); opacity: .6; }
+    .ac-liste .sn:hover { background: var(--hov); color: #FF8A5F; }
+    .ac-liste .sn:hover i, .ac-liste .sn.a i { background: #FF8A5F; opacity: 1; }
+    .ac-liste .sn.a { color: #FF8A5F; font-weight: 600; }
+    #saat-pop select.acik { color: #FF8A5F; }
     #stage .sn { display: flex; align-items: center; gap: 8px; height: var(--row-h); scroll-snap-align: start; padding: 0 9px; border-radius: var(--r3); font-size: var(--y3); color: var(--tx); cursor: pointer; }
     #stage .sn i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--mut); opacity: .6; }
     #stage .sn.hov { background: var(--hov); color: #FF8A5F; }

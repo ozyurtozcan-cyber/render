@@ -798,6 +798,7 @@ const onAyar = {
     for (const [k, v] of Object.entries(DEFAULTS)) if (!OA_SKIP.has(k)) ortam[k] = v;
     return { kip: 'dengeli', renk: 'sketchup', ortam, grup: { ...OA_GRUP } };
   },
+  acilisVarsayilani() { return this.fabrikaAyari(); },
   varsayilan() { this.uygula(this.fabrikaAyari()); flash('Fabrika ayarına dönüldü'); },
   klasorSec() { send({ t: 'oa_klasor' }); },
   yukle() {
@@ -1260,6 +1261,55 @@ panel.onCompass(() => groups.refresh());
 // Görüntü kalitesi Hava grubunun altında (Özcan 02.12 "butonunu havanın altına al").
 // Güneş (Özcan 03.12 11:52, gunes_seridi_v4): en üstte güneş saati; şeridinde gün, ay, şehir, Gölge, kuzey, saat.
 // Pusula düğmesi sütundan kalktı: Pusula / Rozet / Eksen Güneş şeridindeki kuzey düğmesinden açılır.
+// Ay ve İl açılır listesi (Özcan 04.12 05:14): tarayıcının kendi listesi yerine Sahne listesi boyunda ve görünümünde
+// liste; tekerlekle kayar, satır başına oturur. Kapalı alanın üstünde tekerlek bir önceki/sonraki seçeneğe geçer.
+// Asıl <select> yerinde kalır (değer ve 'change' olayı ondan), yalnız kendi listesi açılmaz.
+const acikListeler = [];
+function acilirListe(sel) {
+  const l = document.createElement('div'); l.className = 'ac-liste hidden'; l.setAttribute('role', 'listbox');
+  document.body.appendChild(l);
+  const secenekler = () => [...sel.options].filter((o) => !o.hidden && !o.disabled);
+  const sec = (v) => { if (sel.value === v) return; sel.value = v; sel.dispatchEvent(new Event('change', { bubbles: true })); };
+  const kapat = () => { l.classList.add('hidden'); sel.classList.remove('acik'); };
+  const ac = () => {
+    for (const k of acikListeler) if (k !== kapat) k();
+    ipucuKapat();
+    l.innerHTML = '';
+    for (const o of secenekler()) {
+      const r = document.createElement('div'); r.className = 'sn' + (o.value === sel.value ? ' a' : ''); r.dataset.v = o.value;
+      r.innerHTML = '<i></i><span></span>'; r.lastChild.textContent = o.textContent;
+      r.addEventListener('click', () => { sec(o.value); kapat(); });
+      l.appendChild(r);
+    }
+    l.classList.remove('hidden'); sel.classList.add('acik');
+    const satir = l.firstChild?.offsetHeight || 21, n = l.children.length;
+    const q = sel.getBoundingClientRect(), ara = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ga')) || 4;
+    const alt = innerHeight - q.bottom - ara - 8, ust = q.top - ara - 8;
+    const sigan = Math.max(3, Math.floor((Math.max(alt, ust) - 8) / satir));
+    const goster = Math.min(n, 12, sigan);
+    l.style.height = `${goster * satir + 8}px`;
+    l.style.width = `${Math.max(180, q.width)}px`;
+    l.style.left = `${Math.min(q.left, innerWidth - 8 - Math.max(180, q.width))}px`;
+    const asagi = alt >= goster * satir + 8 || alt >= ust;
+    l.style.top = asagi ? `${q.bottom + ara}px` : `${q.top - ara - (goster * satir + 8)}px`;
+    const a = l.querySelector('.sn.a');
+    if (a) l.scrollTop = Math.max(0, a.offsetTop - Math.floor((goster - 1) / 2) * satir);
+  };
+  acikListeler.push(kapat);
+  sel.addEventListener('mousedown', (e) => { e.preventDefault(); if (l.classList.contains('hidden')) ac(); else kapat(); });
+  sel.addEventListener('keydown', (e) => { if (e.key === 'Escape') kapat(); });
+  // Kapalı alanın üstünde tekerlek: aşağı = sonraki, yukarı = önceki seçenek.
+  sel.addEventListener('wheel', (e) => {
+    if (!l.classList.contains('hidden')) return;
+    e.preventDefault();
+    const os = secenekler(), i = os.findIndex((o) => o.value === sel.value);
+    const j = Math.max(0, Math.min(os.length - 1, (i < 0 ? 0 : i) + (e.deltaY > 0 ? 1 : -1)));
+    if (os[j]) sec(os[j].value);
+  }, { passive: false });
+  document.addEventListener('pointerdown', (e) => { if (!l.contains(e.target) && e.target !== sel) kapat(); }, true);
+  window.addEventListener('resize', kapat);
+  return kapat;
+}
 const RAIL = [['Güneş', 'r-gunes', 'saat'], ['Hava', 'r-hava', 'hava'], ['Arka Plan', 'r-gok', 'gok'] /* ad: Özcan 02.12 "Arka Plan ok" */, ['Görüntü', 'ekran', 'goruntu'] /* ad: Özcan 02.12 */, null,
   /* ['Görünüm paneli', 'gpanel'], kalktı: Özcan 01.12 "gereksiz" (view_pad.js IZGARA) */
   /* ['Gölgeler', 'golge'], ['Keskin gölgeler', 'keskin'], ['Güneş tonları', 'gton'], ['Mesafe tonu', 'mesafe'], null,
@@ -1366,6 +1416,7 @@ const POPS = {
     sk($('e-day'));
     sk($('e-month'));
     sk($('e-city'));
+    acilirListe($('e-month')); acilirListe($('e-city'));
     // 4: Gölge listesi: SU izle, Gölge, Keskin gölge, Güneş tonları, Mesafe tonu (Hava şeridinden geldi)
     const [gG, gL] = liste('golge', 'Gölge', '<svg class="i"><use href="#i-r-golge"/></svg><i class="nokta"></i>', () => {
       const on = !golgeIt.get(); golgeIt.set(on); gG.ac(on);
@@ -1443,7 +1494,7 @@ const POPS = {
     const show = (on) => {
       if (on) for (const f of popShows) if (f !== show) f(false);
       pop.classList.toggle('hidden', !on); b.classList.toggle('on', on);
-      if (!on) { for (const o of listeler) o.ac(false); if (pusulaIt.get()) { pusulaIt.set(false); groups.refresh(); } tipKapat(); return; }
+      if (!on) { for (const o of listeler) o.ac(false); for (const k of acikListeler) k(); if (pusulaIt.get()) { pusulaIt.set(false); groups.refresh(); } tipKapat(); return; }
       isaretle(); tip.style.display = 'none'; yerlestir();
     };
     const yerlestir = () => {
@@ -1855,6 +1906,10 @@ railRefresh(); degistiGuncelle();
 if (panel.compass) panel.setCompass(false); // büyük pusula yalnız Güneş şeridinde Pusula seçiliyken
 // Ortam ayarı SketchUp'a gönderilir; Lens onu bellekte tutar ve model kaydedilirken
 // .skp'ye yazar (Geri Al listesine adım eklemez).
+// Açılış ayarı: varsayılan görüntü (Görüntü kipi, Renkler, ortam, gölge düğmeleri); bkz. onAyar.
+let ortamGeldi = false;
+function acilisAyari() { onAyar.uygula(onAyar.acilisVarsayilani()); }
+queueMicrotask(acilisAyari); // modül sonuna kadar beklenir (kip ayarı FPS yazısını da günceller)
 let saveTimer = 0;
 env.onChange((settings, meta) => {
   if (meta?.fromSketchUp) return;
@@ -1968,6 +2023,17 @@ function handle(msg) {
       else hdriFromLibrary(msg.name, msg.url, false);
       break;
     case 'env':
+      // Her açılış varsayılan görüntüyle başlar; modelde ya da önceki oturumda kalan ayar gelmez (Özcan 04.12 05:14
+      // "her açılışta default olsun bir önceki ayarlar gelmesin"). Modelin kuzeyi korunur. Açılıştan sonra başka
+      // bir Lens penceresinde değişen ayar ise uygulanır.
+      if (!ortamGeldi) {
+        ortamGeldi = true;
+        acilisAyari();
+        const k = msg.env || {};
+        if (Number.isFinite(k.north) || typeof k.northBadge === 'boolean') env.set({ ...(Number.isFinite(k.north) ? { north: k.north } : {}), ...(typeof k.northBadge === 'boolean' ? { northBadge: k.northBadge } : {}) });
+        panel.refresh();
+        break;
+      }
       // Lens her açıldığında tarih o günün tarihi; kayıtlı tarih olsa bile (Özcan 02.12 "ne zaman açarsak o gün"). Saat kayıttaki gibi.
       // İl de her açılışta İstanbul (Özcan 04.12 04:20 "il default istanbul olacak"); modelde kayıtlı il açılışta gelmez.
       { const t = new Date(); env.replace(cleanSettings({ ...msg.env, month: t.getMonth() + 1, day: t.getDate(), city: DEFAULTS.city, lat: DEFAULTS.lat, lon: DEFAULTS.lon, tz: DEFAULTS.tz })); }
