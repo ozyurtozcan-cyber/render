@@ -765,7 +765,10 @@ var goruntuMark = () => {};
 // Kaydet adı sormadan sıradaki adla (Ayar 1, 2...) kaydeder; Yükle Windows dosya penceresini ayar klasöründe açar;
 // Varsayılan şimdilik fabrika ayarına döner ("varsayılan yap" menüsü "gerek yok şimdilik").
 const OA_SKIP = new Set(['v', 'month', 'day', 'city', 'lat', 'lon', 'tz', 'north', 'northBadge', 'preset']);
-const OA_GRUP = { 'Gölgeler': false, 'Keskin gölgeler': false, 'Güneş tonları': false, 'Mesafe tonu': false }; // fabrika değerleri: hepsi kapalı (Özcan 03.12 14:06)
+// Fabrika görüntüsü (Özcan 04.12 05:37 "varsayılan görüntü ayarlarını sen ayarlayacaksın"): gölgeler açık ve keskin,
+// Güneş tonları açık (köşeler belli olur); Mesafe tonu kapalı (lekeli bulunmuştu). Kip Dengeli, renkler SketchUp gibi,
+// Arka Plan Fiziksel %100, Öğle, hava yok. Her açılış bununla başlar.
+const OA_GRUP = { 'Gölgeler': true, 'Keskin gölgeler': true, 'Güneş tonları': true, 'Mesafe tonu': false };
 const onAyar = {
   klasor: null, liste: [], btnYukle: null, btnKaydet: null, btnVars: null,
   yenile() { for (const b of [this.btnYukle, this.btnKaydet]) b?.classList.toggle('pasif', !this.klasor); },
@@ -1277,7 +1280,7 @@ function acilirListe(sel) {
     l.innerHTML = '';
     for (const o of secenekler()) {
       const r = document.createElement('div'); r.className = 'sn' + (o.value === sel.value ? ' a' : ''); r.dataset.v = o.value;
-      r.innerHTML = '<i></i><span></span>'; r.lastChild.textContent = o.textContent;
+      r.textContent = o.textContent; // nokta yok (Özcan 04.12 05:35)
       r.addEventListener('click', () => { sec(o.value); kapat(); });
       l.appendChild(r);
     }
@@ -1288,8 +1291,9 @@ function acilirListe(sel) {
     const sigan = Math.max(3, Math.floor((Math.max(alt, ust) - 8) / satir));
     const goster = Math.min(n, 12, sigan);
     l.style.height = `${goster * satir + 8}px`;
-    l.style.width = `${Math.max(180, q.width)}px`;
-    l.style.left = `${Math.min(q.left, innerWidth - 8 - Math.max(180, q.width))}px`;
+    // Kutu yazı sığacak kadar dar (Özcan 04.12 05:35); kaydırma çubuğu görünmez, yer kaplamaz.
+    const gen = l.offsetWidth;
+    l.style.left = `${Math.max(8, Math.min(q.left, innerWidth - 8 - gen))}px`;
     const asagi = alt >= goster * satir + 8 || alt >= ust;
     l.style.top = asagi ? `${q.bottom + ara}px` : `${q.top - ara - (goster * satir + 8)}px`;
     const a = l.querySelector('.sn.a');
@@ -1417,6 +1421,16 @@ const POPS = {
     sk($('e-month'));
     sk($('e-city'));
     acilirListe($('e-month')); acilirListe($('e-city'));
+    // Ay ve İl alanı en uzun ad sığacak kadar dar (Özcan 04.12 05:36); boy değişince yeniden ölçülür.
+    const genislikAyarla = () => {
+      const olc = document.createElement('span'); olc.style.cssText = 'position:absolute;visibility:hidden;white-space:pre;';
+      for (const sel of [$('e-month'), $('e-city')]) {
+        const cs = getComputedStyle(sel); olc.style.font = cs.font; olc.style.fontWeight = cs.fontWeight; document.body.appendChild(olc);
+        let en = 0; for (const o of sel.options) if (!o.hidden && !o.disabled) { olc.textContent = o.textContent; en = Math.max(en, olc.offsetWidth); }
+        olc.remove();
+        if (en) sel.style.width = `${Math.ceil(en + 28)}px`;
+      }
+    };
     // 4: Gölge listesi: SU izle, Gölge, Keskin gölge, Güneş tonları, Mesafe tonu (Hava şeridinden geldi)
     const [gG, gL] = liste('golge', 'Gölge', '<svg class="i"><use href="#i-r-golge"/></svg><i class="nokta"></i>', () => {
       const on = !golgeIt.get(); golgeIt.set(on); gG.ac(on);
@@ -1495,7 +1509,7 @@ const POPS = {
       if (on) for (const f of popShows) if (f !== show) f(false);
       pop.classList.toggle('hidden', !on); b.classList.toggle('on', on);
       if (!on) { for (const o of listeler) o.ac(false); for (const k of acikListeler) k(); if (pusulaIt.get()) { pusulaIt.set(false); groups.refresh(); } tipKapat(); return; }
-      isaretle(); tip.style.display = 'none'; yerlestir();
+      isaretle(); tip.style.display = 'none'; genislikAyarla(); yerlestir();
     };
     const yerlestir = () => {
       const q = b.getBoundingClientRect();
@@ -1707,7 +1721,8 @@ const POPS = {
         const tone = renkler.v;
         for (const c of pop.children) {
           if (!c.dataset.v) continue;
-          const on = c.dataset.v.startsWith('r-') ? c.dataset.v === `r-${tone}` : c.dataset.v === kip;
+          // Varsayılan (Dengeli, SketchUp gibi) seçili görünmez; yalnız değişen renkli (Özcan 04.12 05:38 "görüntü seçilmeyecek").
+          const on = c.dataset.v.startsWith('r-') ? c.dataset.v === `r-${tone}` && tone !== 'sketchup' : c.dataset.v === kip && kip !== 'dengeli';
           c.classList.toggle('on', on); c.querySelector('button').classList.toggle('on', on);
         }
       };

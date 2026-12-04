@@ -271,7 +271,8 @@ const { chromium } = require('playwright');
   r.kolSaati.secici = await page.evaluate(() => { const g = document.querySelector('#saat-pop .gs.saat'), v = (l) => [...l.children].filter((y) => !y.hidden).map((y) => y.dataset.v).join(); const u = g.querySelector('.gl.yukari'), a = g.querySelector('.gl:not(.yukari)'); return v(u) === 'sabah,ogle' && v(a) === 'gece' && u.getBoundingClientRect().bottom <= g.getBoundingClientRect().top && a.getBoundingClientRect().top >= g.getBoundingClientRect().bottom; });
   await page.click('#saat-pop .gs.saat > .ld');
   // SU izle: şerit soluklaşır, yalnız Gölge listesi dokunulur; kapatınca Lens değerleri kalır.
-  await page.click('#saat-pop .gs.golge > .ld');
+  // Varsayılanda gölge açık (04.12): Gölge düğmesine basmak kapatır; liste doğrudan açılır.
+  await page.evaluate(() => { const g = document.querySelector('#saat-pop .gs.golge'); if (!g.classList.contains('acik')) g.ac(true); });
   await page.click('#saat-pop .gs.golge .gl button.su');
   await page.waitForFunction(() => getComputedStyle(document.querySelector('#saat-pop .sk')).opacity < 0.5, null, { timeout: 5000 }).catch(() => {});
   r.kolSaati.suIzle = await page.evaluate(() => { const p = document.getElementById('saat-pop'); return window.lens.env.settings.follow === true && p.classList.contains('su-izle') && getComputedStyle(p.querySelector('.sk')).opacity < 0.5 && getComputedStyle(p.querySelector('.gs.golge')).opacity === '1'; });
