@@ -1632,7 +1632,7 @@ const POPS = {
       keskin.classList.toggle('pasif', !golgeIt.get());
       const z = zamanNe();
       sG.firstChild.querySelector('use').setAttribute('href', `#i-h-${z}`);
-      sG.firstChild.title = `Saat: ${ZAMAN.find((x) => x[0] === z)[1]}`;
+      sG.firstChild.title = ZAMAN.find((x) => x[0] === z)[1]; // ipucunda yalnız zamanın adı (Özcan 04.12 22:38: "Saat :" yazıyordu)
       if (!sG.classList.contains('acik')) zamanDiz(); // listede yalnız öbür zamanlar (Özcan 03.12 14:10)
       const n = Math.round(((env.info().north % 360) + 540) % 360 - 180);
       kG.querySelector('.ig').setAttribute('transform', `rotate(${n} 12 12)`);
@@ -2417,18 +2417,31 @@ function isinmaImzasi() {
   for (const o of scene.children) if (o.isLight) k += `|${o.type}${o.visible ? 1 : 0}${o.castShadow ? 1 : 0}`;
   return `${k}|${!!scene.fog}|${renderer.toneMapping}|${renderer.shadowMap.enabled}|${renderer.shadowMap.type}|${effects.active}`;
 }
+// Derlemenin bitip bitmediği kendimiz yoklanır (0.4.100): three'nin compileAsync'i, arada ortam değişip silinen
+// gölgelendiriciyi de soruyordu (konsolda GL_INVALID_VALUE, Testçi 0.4.99). Silinmiş program sorulmaz.
+function isinmaBittiMi() {
+  const ext = renderer.extensions.get('KHR_parallel_shader_compile');
+  if (!ext) return true;
+  const gl = renderer.getContext();
+  for (const p of renderer.info.programs || []) {
+    const g = p.program;
+    if (g && gl.isProgram(g) && !gl.getProgramParameter(g, ext.COMPLETION_STATUS_KHR)) return false;
+  }
+  return true;
+}
 function isinmaDenetle(now) {
+  if (isinma.bekliyor && isinmaBittiMi()) isinma.bekliyor = false;
   const k = isinmaImzasi();
   if (k === isinma.imza) return;
   isinma.imza = k;
-  if (typeof renderer.compileAsync !== 'function') return;
+  if (typeof renderer.compile !== 'function') return;
   const once = renderer.getRenderTarget();
   try {
     renderer.setRenderTarget(effects.hedef());
-    const bekle = [renderer.compileAsync(isinmaSahnesi(), camera, scene), renderer.compileAsync(scene, camera)];
-    isinma.bekliyor = true;
+    renderer.compile(isinmaSahnesi(), camera, scene);
+    renderer.compile(scene, camera);
+    isinma.bekliyor = !isinmaBittiMi();
     isinma.at = now;
-    Promise.allSettled(bekle).then(() => { isinma.bekliyor = false; wake(); });
   } catch (e) {
     isinma.bekliyor = false;
   } finally {
