@@ -46,12 +46,16 @@ function ipucuGoster(el, metin) {
   if (!tip || !metin) return;
   tip.textContent = yazimDuzeni(metin); tip.classList.remove('ust', 'sag', 'alt'); tip.style.display = 'block';
   const q = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight, ara = 8, my = q.top + q.height / 2;
+  // Üst/alt adayları kabın (alt hap, üst çubuk) kenarından ölçülür: yazı kabın içindeki düğmelere binmez.
+  const kap = el.closest('#corner, #bar')?.getBoundingClientRect() || q, ust = Math.min(q.top, kap.top), alt = Math.max(q.bottom, kap.bottom);
   const adaylar = [
     ['sag', q.right + ara, my, { l: q.right + ara, t: my - h / 2, r: q.right + ara + w, b: my + h / 2 }],
     ['', q.left - ara, my, { l: q.left - ara - w, t: my - h / 2, r: q.left - ara, b: my + h / 2 }],
-    ['ust', q.left + q.width / 2, q.top - ara, { l: q.left + q.width / 2 - w / 2, t: q.top - ara - h, r: q.left + q.width / 2 + w / 2, b: q.top - ara }],
-    ['alt', q.left + q.width / 2, q.bottom + ara, { l: q.left + q.width / 2 - w / 2, t: q.bottom + ara, r: q.left + q.width / 2 + w / 2, b: q.bottom + ara + h }],
+    ['ust', q.left + q.width / 2, ust - ara, { l: q.left + q.width / 2 - w / 2, t: ust - ara - h, r: q.left + q.width / 2 + w / 2, b: ust - ara }],
+    ['alt', q.left + q.width / 2, alt + ara, { l: q.left + q.width / 2 - w / 2, t: alt + ara, r: q.left + q.width / 2 + w / 2, b: alt + ara + h }],
   ];
+  // Alt haptaki açıklamalar üstte çıkar (Özcan 04.12 10:10 "kare sınırı üstte çıksın").
+  if (el.closest('#corner')) adaylar.unshift(adaylar.splice(2, 1)[0]);
   const ekranda = (k) => k.l >= 4 && k.r <= innerWidth - 4 && k.t >= 4 && k.b <= innerHeight - 4;
   const digerleri = [...document.querySelectorAll('button, .rb')].filter((b) => b !== el && !el.contains(b) && !b.contains(el) && b.offsetParent).map((b) => b.getBoundingClientRect());
   const biner = (k) => digerleri.some((r) => r.width && r.left < k.r && r.right > k.l && r.top < k.b && r.bottom > k.t);
@@ -1337,11 +1341,31 @@ const arayuzBoyu = {
     if (v === '50') delete document.documentElement.dataset.boy; else document.documentElement.dataset.boy = v; // 50 temel (Özcan 03.12)
     try { localStorage.setItem('lens.boyut2', v); } catch (e) { /* yok say */ }
     if (kaydet) send({ t: 'boyut', v });
+    pikselOturt();
     if (fark) { this.degisti?.(); window.dispatchEvent(new Event('resize')); }
   },
 };
+// Ölçüleri ekran pikseline oturt (Özcan 04.12 07:12 "tüm butonları bu manada kontrol edelim"): Windows %175 ölçekte
+// 5 px kenarlık 8,75 piksel, 50 px kap 87,5 piksel ediyordu; tarayıcı yuvarlayınca bir yan 8 bir yan 9 piksel kalıyor,
+// düğme kabında eş merkezli durmuyordu. Kap, kenarlık ve ikon boyları tam piksele yuvarlanır; ikonun iki yanı eşit kalır.
+function pikselOturt() {
+  const kok = document.documentElement, st = kok.style, d = window.devicePixelRatio || 1;
+  for (const k of ['--kb', '--kn', '--i1', '--i2']) st.removeProperty(k);
+  const cs = getComputedStyle(kok), oku = (k) => parseFloat(cs.getPropertyValue(k)) || 0;
+  // Kenarlık kalınlığını tarayıcı tam css pikseline indiriyor (5,14 → 5), o yüzden kenarlık tam sayı kalır: kademenin
+  // değerine en yakın, ekranda da tam piksel eden sayı seçilir (%175'te 4 px = 7 piksel; %100, %200'de değişmez).
+  const kn0 = Math.round(oku('--kn')), hata = (v) => Math.abs(v * d - Math.round(v * d));
+  const kn = [kn0, kn0 - 1, kn0 + 1].filter((v) => v >= 1).reduce((a, v) => (hata(v) < hata(a) - 1e-6 ? v : a));
+  const kb = Math.round(oku('--kb') * d), k2 = kb - 2 * Math.round(kn * d);
+  const ikon = (k) => k - 2 * Math.round((k * (1 - 0.68)) / 2); // iki yanda eşit boşluk (tam piksel)
+  const px = (v) => `${v / d}px`;
+  if (kb > 0 && k2 > 0) { st.setProperty('--kb', px(kb)); st.setProperty('--kn', `${kn}px`); st.setProperty('--i1', px(ikon(kb))); st.setProperty('--i2', px(ikon(k2))); }
+  // Pencere başka ekrana geçerse (ölçek değişir) yeniden oturt.
+  try { matchMedia(`(resolution: ${d}dppx)`).addEventListener('change', pikselOturt, { once: true }); } catch (e) { /* yok say */ }
+}
 // Eski 60 temelli seçim (lens.boyut) yeni standarda taşınmaz: herkes 50'den başlar.
 try { localStorage.removeItem('lens.boyut'); arayuzBoyu.ayarla(localStorage.getItem('lens.boyut2') || '50'); } catch (e) { /* yok say */ }
+pikselOturt();
 // Gökyüzü Hava'nın altında (Özcan 02.12): SketchUp, Fiziksel, HDRI, Renk; seçilinin altında gökyüzü ışığı.
 const SKY_PRESETS = { sketchup: { label: 'SketchUp stili', skyPower: 1 }, fiziksel: { label: 'Fiziksel gökyüzü', skyPower: 1 }, hdri: { label: 'HDRI', skyPower: 1 }, renk: { label: 'Düz renk', skyPower: 1 } };
 const GOK_VARSAYILAN = 'fiziksel'; // Arka Plan varsayılanı (Özcan 03.12 23:58)
@@ -2147,11 +2171,11 @@ function ekranOlc(now) {
 const KARE_KADEME = [30, 60, 120, 240];
 let KARE_SINIR = 60;
 try { const v = Number(localStorage.getItem('lens.kareSinir')); if (KARE_KADEME.includes(v)) KARE_SINIR = v; } catch (e) { /* yok say */ }
-$('s-fps').title = `Kare sınırı ${KARE_SINIR} (basınca değişir)`;
+$('s-fps').title = `Kare sınırı ${KARE_SINIR}`; // yalnız sınır (Özcan 04.12 10:10)
 $('s-fps').addEventListener('click', () => {
   KARE_SINIR = KARE_KADEME[(KARE_KADEME.indexOf(KARE_SINIR) + 1) % KARE_KADEME.length];
   try { localStorage.setItem('lens.kareSinir', String(KARE_SINIR)); } catch (e) { /* yok say */ }
-  $('s-fps').title = `Kare sınırı ${KARE_SINIR} (basınca değişir)`;
+  $('s-fps').title = `Kare sınırı ${KARE_SINIR}`; // yalnız sınır (Özcan 04.12 10:10)
   ekran.ust = 0; ekran.alt = 0; showFps(); flash(`Kare sınırı ${KARE_SINIR} fps`);
 });
 let sonCizim = 0;
@@ -2310,7 +2334,7 @@ function frame(now) {
 // FPS alt ortada.
 let lastFps = null;
 function showFps() {
-  $('s-fps').innerHTML = `<span class="n">${lastFps == null ? '-' : Math.round(lastFps)}</span><small>/${KARE_SINIR}</small> Fps`;
+  $('s-fps').innerHTML = `<span class="n">${lastFps == null ? '-' : Math.round(lastFps)}</span><small>/${KARE_SINIR}</small><span class="bf">Fps</span>`;
   // FPS dairesi: 60 fps ve üstü tam boy yeşil; düştükçe küçülür, sarıdan kırmızıya döner (Özcan 02.12).
   const f = lastFps == null ? 0 : Math.min(1, lastFps / 60);
   $('status').style.setProperty('--f', String(f));
