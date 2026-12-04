@@ -1,46 +1,26 @@
-// Lens - "Ortam" paneli: ayar denetimlerini Environment'a bağlar.
+// Lens - ortam alanları (temizlik 03.12): eski "Ortam" paneli kalktı. Burada yalnız sağ sütun
+// menülerine taşınan alanlar yönetilir: tarih ve şehir (Güneş şeridi),
+// HDRI dosyası ve düz renk (Arka Plan menüsü), Pusula açma/kapama ve Bilgi kartındaki güneş yazısı.
 
-import { CITIES, PRESETS, DEFAULTS, daysInMonth, fmtHour } from './environment.js';
+import { CITIES, daysInMonth, fmtHour } from './environment.js';
 
 const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
 const DIRS = ['K', 'KD', 'D', 'GD', 'G', 'GB', 'B', 'KB'];
-
 const $ = (id) => document.getElementById(id);
-const pct = (v) => `%${Math.round(v * 100)}`;
-const times = (v) => `${v.toFixed(2)}×`;
-
-// ayar adı -> gösterim biçimi
-const SLIDERS = {
-  hour: null, north: (v) => `${Math.round(v)}°`, sunPower: times, skyPower: times,
-  hdriRot: (v) => `${Math.round(v)}°`, hdriPower: times,
-  cloud: pct, fog: pct, rain: pct, snow: pct, wet: pct, wind: pct,
-  exposure: (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)}`,
-};
-const CHECKS = ['follow', 'hdriSun', 'snowCover', 'autoExp', 'northBadge'];
 
 export function initEnvPanel(env, north) {
-  // Hazır ayar düğmeleri
-  const pbox = $('presets');
-  for (const [key, p] of Object.entries(PRESETS)) {
-    const b = document.createElement('button');
-    b.textContent = p.label;
-    b.dataset.preset = key;
-    b.addEventListener('click', () => { stopPlay(); env.applyPreset(key); });
-    pbox.appendChild(b);
+  // --- Pusula (büyük pusula ekranda kalır) ---
+  const compassListeners = [];
+  function setCompass(v) {
+    north?.setPinned(v);
+    compassListeners.forEach((cb) => cb(v));
   }
-  $('e-month').innerHTML = MONTHS.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('');
-  $('e-city').innerHTML = CITIES.map(([n]) => `<option>${n}</option>`).join('') + '<option value="">Özel konum</option>';
 
-  for (const key of Object.keys(SLIDERS)) {
-    $(`e-${key}`).addEventListener('input', (e) => {
-      if (key === 'hour') stopPlay();
-      if (key === 'north') north?.peek();
-      env.set({ [key]: Number(e.target.value), preset: '' });
-    });
-  }
-  for (const key of CHECKS) {
-    $(`e-${key}`).addEventListener('change', (e) => env.set({ [key]: e.target.checked }));
-  }
+  // --- Tarih ve konum ---
+  $('e-month').innerHTML = MONTHS.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('');
+  // Konum yalnız şehirden (şehir merkezi); elle enlem/boylam yok (Özcan 03.12 12:56). Son seçenek yalnız
+  // SketchUp'tan gelen konumu göstermek için (SU izle), listede görünmez.
+  $('e-city').innerHTML = CITIES.map(([n]) => `<option>${n}</option>`).join('') + '<option value="" hidden disabled></option>';
   $('e-month').addEventListener('change', (e) => {
     const month = Number(e.target.value);
     env.set({ month, day: Math.min(env.currentSolar().day, daysInMonth(month)) });
@@ -49,23 +29,15 @@ export function initEnvPanel(env, north) {
   $('e-city').addEventListener('change', (e) => {
     const c = CITIES.find(([n]) => n === e.target.value);
     if (c) env.set({ city: c[0], lat: c[1], lon: c[2], tz: c[3] });
-    else env.set({ city: 'Özel konum' });
   });
-  for (const k of ['lat', 'lon']) {
-    $(`e-${k}`).addEventListener('change', (e) => {
-      const v = Number(e.target.value);
-      if (!Number.isFinite(v)) return;
-      const patch = { [k]: v, city: 'Özel konum' };
-      if (k === 'lon') patch.tz = Math.round(v / 15);
-      env.set(patch);
-    });
+  // Eski kayıtta "Özel konum" kaldıysa en yakın şehre otur.
+  if (!env.settings.follow && !CITIES.some(([n]) => n === env.settings.city)) {
+    const { lat, lon } = env.settings;
+    const c = CITIES.reduce((a, b) => ((b[1] - lat) ** 2 + (b[2] - lon) ** 2 < (a[1] - lat) ** 2 + (a[2] - lon) ** 2 ? b : a));
+    env.set({ city: c[0], lat: c[1], lon: c[2], tz: c[3] });
   }
-  for (const b of $('e-sky').querySelectorAll('button')) {
-    b.addEventListener('click', () => {
-      if (b.dataset.v === 'hdri' && !env.hdri) $('e-hdri').click();
-      env.set({ sky: b.dataset.v });
-    });
-  }
+
+  // --- HDRI dosyası ve düz renk ---
   $('e-hdri').addEventListener('change', async (e) => {
     const f = e.target.files?.[0];
     if (!f) return;
@@ -79,110 +51,39 @@ export function initEnvPanel(env, north) {
     }
     refresh();
   });
-  if (north) {
-    $('e-place-north').addEventListener('click', () => {
-      // Yerleştirirken kamerayı SketchUp izlemesin, kullanıcı tıklarken görüntü kaymasın.
-      document.getElementById('c-follow').checked && document.getElementById('c-follow').click();
-      north.start();
-    });
-    $('e-compass').addEventListener('change', (e) => north.setPinned(e.target.checked));
-    north.onChange(() => {
-      $('e-place-north').classList.toggle('on', north.placing);
-      $('e-place-north').textContent = north.placing ? 'İptal (Esc)' : 'Kuzeyi elle yerleştir';
-    });
-  }
-  // Tek tuşla her şeyi ilk hâline getir: ortam ayarları + görünüm seçenekleri.
-  $('env-reset').addEventListener('click', () => {
-    stopPlay();
-    if (north?.placing) north.finish();
-    north?.setPinned(false);
-    $('e-compass').checked = false;
-    for (const id of ['c-follow', 'c-frame', 'c-shadows', 'c-ground']) {
-      const el = document.getElementById(id);
-      if (!el.checked) el.click(); // kendi olayları da çalışsın (kamera SketchUp'a döner)
-    }
-    env.set({ ...DEFAULTS });
-    const f = document.getElementById('flash');
-    if (f) { f.textContent = 'Varsayılan ayarlara dönüldü.'; f.classList.add('on'); setTimeout(() => f.classList.remove('on'), 1800); }
-  });
   $('e-color').addEventListener('input', (e) => env.set({ color: e.target.value }));
-  $('env-toggle').addEventListener('click', () => {
-    const body = $('env-body');
-    body.classList.toggle('hidden');
-    $('env-toggle').textContent = body.classList.contains('hidden') ? 'Göster' : 'Gizle';
-  });
-
-  // Günü oynat: saniyede bir saat ilerler.
-  let playing = false;
-  let last = 0;
-  function tickPlay(t) {
-    if (!playing) return;
-    const dt = last ? Math.min(0.1, (t - last) / 1000) : 0;
-    last = t;
-    const h = (env.currentSolar().hour + dt) % 24;
-    env.set({ hour: h, preset: '' });
-    requestAnimationFrame(tickPlay);
-  }
-  function stopPlay() {
-    playing = false;
-    $('e-play').textContent = '▶';
-  }
-  $('e-play').addEventListener('click', () => {
-    if (playing) { stopPlay(); return; }
-    playing = true;
-    last = 0;
-    $('e-play').textContent = '❚❚';
-    requestAnimationFrame(tickPlay);
-  });
 
   function refresh() {
     const s = env.settings;
-    const info = env.info();
-    const c = info; // izlenen ya da elle seçilen saat/konum
-    const vals = { ...s, hour: c.hour, north: c.north };
-    for (const [key, f] of Object.entries(SLIDERS)) {
-      const el = $(`e-${key}`);
-      if (document.activeElement !== el) el.value = vals[key];
-      const out = $(`v-${key}`);
-      if (out) out.textContent = f ? f(vals[key]) : fmtHour(vals[key]);
-    }
-    for (const key of CHECKS) $(`e-${key}`).checked = !!s[key];
+    const c = env.info(); // izlenen ya da elle seçilen saat/konum
     if (document.activeElement !== $('e-month')) $('e-month').value = String(c.month);
     if (document.activeElement !== $('e-day')) $('e-day').value = String(c.day);
-    const known = CITIES.some(([n]) => n === c.city);
-    $('e-city').value = known ? c.city : '';
-    $('e-custom').classList.toggle('hidden', known);
-    if (document.activeElement !== $('e-lat')) $('e-lat').value = c.lat.toFixed(2);
-    if (document.activeElement !== $('e-lon')) $('e-lon').value = c.lon.toFixed(2);
+    // SketchUp'ın konumu listedeki bir şehre ~50 km yakınsa o şehir seçili görünür ("Istanbul" → İstanbul);
+    // varsayılan İstanbul (Özcan 03.12 15:14 "default İstanbul seçili olsun").
+    let ad = c.city;
+    if (!CITIES.some(([n]) => n === ad) && Number.isFinite(c.lat) && Number.isFinite(c.lon)) {
+      const y = CITIES.reduce((a, b) => ((b[1] - c.lat) ** 2 + (b[2] - c.lon) ** 2 < (a[1] - c.lat) ** 2 + (a[2] - c.lon) ** 2 ? b : a));
+      if ((y[1] - c.lat) ** 2 + (y[2] - c.lon) ** 2 < 0.45 ** 2) ad = y[0];
+    }
+    const known = CITIES.some(([n]) => n === ad);
+    if (!known) $('e-city').lastElementChild.textContent = ad || 'SketchUp konumu';
+    $('e-city').value = known ? ad : '';
     $('e-color').value = s.color;
-
-    for (const b of pbox.children) b.classList.toggle('on', b.dataset.preset === s.preset);
-    for (const b of $('e-sky').children) b.classList.toggle('on', b.dataset.v === s.sky);
-    $('hdri-box').classList.toggle('hidden', s.sky !== 'hdri');
-    $('color-box').classList.toggle('hidden', s.sky !== 'renk');
     if (env.hdri && s.hdriName) $('v-hdri').textContent = `${s.hdriName} (değiştir…)`;
     else if (s.hdriName) $('v-hdri').textContent = `${s.hdriName}: dosyayı yeniden seçin…`;
-
-    // SketchUp durumu
-    const su = env.su;
-    let suText = 'SketchUp gölge bilgisi bekleniyor…';
-    if (su && su.date) {
-      const [, mo, da] = su.date;
-      suText = `SketchUp: ${su.city || 'konum'}, ${da} ${MONTHS[mo - 1]} ${fmtHour(su.date[3] + su.date[4] / 60 + env.suTimeShift)}`;
-      if (!s.follow) suText += ' (izlenmiyor)';
-    }
-    $('e-su').textContent = suText;
-
-    const dirName = DIRS[Math.round(((info.az % 360) + 360) % 360 / 45) % 8];
-    const el = Math.round(info.el);
-    const sunTxt = el > 0
-      ? `Güneş ${el}° yüksekte, ${dirName} yönünde`
-      : el > -6 ? 'Alacakaranlık' : 'Gece: ay ışığı';
-    $('e-suninfo').textContent = `${sunTxt} · doğuş ${fmtHour(info.rise)}, batış ${fmtHour(info.set)}`;
-    $('s-sun').textContent = `${fmtHour(info.hour)} · ${el}°`;
+    // Bilgi kartı: güneşin yönü saatin solunda (Özcan 01.12 23:36).
+    const dirName = DIRS[Math.round(((c.az % 360) + 360) % 360 / 45) % 8];
+    const az = Math.round(((c.az % 360) + 360) % 360);
+    const ss = $('s-sun');
+    if (ss) ss.textContent = `${dirName} ${az}° · ${fmtHour(c.hour)} · ${Math.round(c.el)}°`;
   }
 
   env.onChange(() => refresh());
   refresh();
-  return { refresh, stopPlay };
+  return {
+    refresh,
+    get compass() { return !!north?.pinned; },
+    setCompass,
+    onCompass: (cb) => compassListeners.push(cb),
+  };
 }

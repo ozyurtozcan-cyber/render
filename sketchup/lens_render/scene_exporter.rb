@@ -204,15 +204,50 @@ module LensRender
 
     def material_message(mat)
       c = mat.color
+      # Dokulu malzemede mat.color dokunun gerçek ortalamasından çok açık çıkabiliyor
+      # (gri halı: 211 yerine SketchUp'ta ~116). Doku desteği gelene kadar dokudan
+      # örnekleyip ortalamasını kullan.
+      rgb = (mat.respond_to?(:texture) && mat.texture && texture_average(mat.texture)) || [c.red, c.green, c.blue]
       msg = {
         t: 'mat',
         id: mat_id(mat),
         name: mat.respond_to?(:display_name) ? mat.display_name : mat.name,
-        c: [c.red, c.green, c.blue],
+        c: rgb,
         a: mat.respond_to?(:alpha) ? mat.alpha.to_f.round(3) : 1.0
       }
       msg[:tex] = true if mat.respond_to?(:texture) && mat.texture
       msg
+    end
+
+    # Dokunun 16x16 noktadan örneklenmiş ortalama rengi (renklendirme dahil,
+    # saydam pikseller sayılmaz). Okunamazsa nil: çağıran mat.color'a döner.
+    TEX_SAMPLES = 16
+    def texture_average(tex)
+      return nil unless tex.respond_to?(:image_rep)
+      rep = begin
+        tex.image_rep(true)
+      rescue ArgumentError
+        tex.image_rep
+      end
+      return nil unless rep.respond_to?(:color_at_uv)
+      n = TEX_SAMPLES
+      r = g = b = w = 0.0
+      n.times do |i|
+        n.times do |j|
+          col = rep.color_at_uv((i + 0.5) / n, (j + 0.5) / n)
+          next unless col
+          a = col.alpha / 255.0
+          next if a < 0.05
+          r += col.red * a
+          g += col.green * a
+          b += col.blue * a
+          w += a
+        end
+      end
+      return nil if w <= 0
+      [(r / w).round, (g / w).round, (b / w).round]
+    rescue StandardError
+      nil
     end
 
     # Etiketin gerçek görünürlüğü: kendisi ve bulunduğu tüm klasörler görünür mü.
@@ -235,6 +270,39 @@ module LensRender
     end
 
     # SketchUp kamerası -> protokol.
+    # Sahne (Page) kamerası: Lens sahne kartlarının küçük resmi bu bakışla çizilir.
+    def page_camera(cam)
+      return nil unless cam
+      out = { eye: point_m(cam.eye), target: point_m(cam.target),
+              up: [cam.up.x.to_f, cam.up.y.to_f, cam.up.z.to_f], fov: cam.fov.to_f, persp: cam.perspective? ? true : false }
+      out[:fovh] = cam.fov_is_height? if cam.respond_to?(:fov_is_height?)
+      out[:h] = cam.height.to_f * INCH if !out[:persp] && cam.respond_to?(:height)
+      frame_extras(cam, out)
+      out[:eye] = out[:eye].map { |v| v.round(4) }
+      out[:target] = out[:target].map { |v| v.round(4) }
+      out[:up] = out[:up].map { |v| v.round(5) }
+      out
+    rescue StandardError
+      nil
+    end
+
+    # Kadrajı değiştiren kamera ayarları (Testçi: bazı sahnelerde Lens ~%20 geniş):
+    # sabit en/boy oranı (SketchUp'ta gri şeritli kadraj) ve 2B yakınlaştırma/kaydırma
+    # (iki noktalı perspektifte). Yoksa gönderilmez.
+    def frame_extras(cam, out)
+      ar = cam.respond_to?(:aspect_ratio) ? cam.aspect_ratio.to_f : 0.0
+      out[:ar] = ar.round(5) if ar.positive?
+      if cam.respond_to?(:is_2d?) && cam.is_2d?
+        s = cam.scale_2d.to_f
+        out[:s2d] = s.round(5) if s.positive? && (s - 1.0).abs > 1e-4
+        c = cam.center_2d
+        out[:c2d] = [c.x.to_f.round(5), c.y.to_f.round(5)] if c && (c.x.to_f.abs > 1e-6 || c.y.to_f.abs > 1e-6)
+      end
+      out
+    rescue StandardError
+      out
+    end
+
     def camera_message(view)
       cam = view.camera
       msg = {
@@ -249,6 +317,7 @@ module LensRender
       # Ufuk çizgisinin aynı yerde olması için görüş açısının hangi kenara göre
       # ölçüldüğü ve SketchUp penceresinin en/boy oranı da gider.
       msg[:fovh] = cam.fov_is_height? if cam.respond_to?(:fov_is_height?)
+      frame_extras(cam, msg)
       if view.respond_to?(:vpwidth) && view.vpheight.to_i.positive?
         msg[:aspect] = (view.vpwidth.to_f / view.vpheight.to_f).round(5)
       end
@@ -266,6 +335,8 @@ module LensRender
       msg[:lat] = si['Latitude'].to_f
       msg[:lon] = si['Longitude'].to_f
       msg[:north] = si['NorthAngle'].to_f
+      # Coğrafi konum verilmemiş model (SketchUp varsayılanı Boulder): Lens kendi konumunu (varsayılan İstanbul) kullanır.
+      msg[:geo] = model.georeferenced? ? true : false if model.respond_to?(:georeferenced?)
       msg[:tz] = si['TZOffset'].to_f
       city = si['City'].to_s
       msg[:city] = city unless city.empty?
@@ -275,6 +346,11 @@ module LensRender
         msg[:date] = [u.year, u.month, u.day, u.hour, u.min]
       end
       msg[:shadows] = si['DisplayShadows'] ? true : false
+      # Gölgeler panelindeki Açık / Koyu (0-100): 'SketchUp gibi' renklerde yüz parlaklığı.
+      light = si['Light']
+      dark = si['Dark']
+      msg[:light] = light.to_f if light.is_a?(Numeric)
+      msg[:dark] = dark.to_f if dark.is_a?(Numeric)
       msg
     rescue StandardError
       nil
@@ -316,12 +392,16 @@ module LensRender
     class DefJob
       PART_TRIS = 60_000
 
-      attr_reader :id, :frames, :child_defs, :tris
+      attr_reader :id, :frames, :child_defs, :tris, :edges
 
       # xf_cache: { inst_id => [matris, imza, örnek] }
       # context: EditContext (kullanıcı bir grubun içindeyse koordinat düzeltmesi)
-      def initialize(model, id, entities, xf_cache, context = nil)
+      # all_edges: Çizgiler açıkken yüz kenarları da gelir (yumuşak/pürüzsüz olanlar hariç,
+      # SketchUp da onları çizmez). Kapalıyken yalnız serbest kenarlar (DWG sembolleri).
+      def initialize(model, id, entities, xf_cache, context = nil, all_edges: false)
         @model = model
+        @all_edges = all_edges
+        @edges = 0
         @id = id
         @entities = entities
         @items = entities.to_a
@@ -365,6 +445,7 @@ module LensRender
 
       def reset_buffer
         @by_key = {}
+        @lines = {} # etiket => [x1,y1,z1,x2,y2,z2,...] (serbest kenarlar)
         @children = []
         @buf_tris = 0
       end
@@ -376,6 +457,17 @@ module LensRender
           n = add_face(e, inv)
           @buf_tris += n
           @tris += n
+        elsif e.is_a?(Sketchup::Edge)
+          # Serbest kenarlar (DWG çizim sembolleri, Hürriyet bodrum arabaları) her zaman;
+          # yüz kenarları yalnız Çizgiler açıkken. Tanım başına bir kez gelir, örnekler paylaşır.
+          return if SceneExporter.hidden?(e)
+          unless e.faces.empty?
+            return unless @all_edges
+            return if e.soft? || e.smooth?
+          end
+          add_edge(e, inv)
+          @edges += 1
+          @buf_tris += 1
         elsif SceneExporter.instance?(e)
           defn = e.definition
           return if defn.nil? || (defn.respond_to?(:image?) && defn.image?)
@@ -392,6 +484,18 @@ module LensRender
           @children << child
           @child_defs << defn
         end
+      end
+
+      def add_edge(edge, inv)
+        a = edge.start.position
+        b = edge.end.position
+        if inv
+          a = a.transform(inv)
+          b = b.transform(inv)
+        end
+        l = (@lines[SceneExporter.tag_id(edge)] ||= [])
+        l << a.x.to_f * INCH << a.y.to_f * INCH << a.z.to_f * INCH
+        l << b.x.to_f * INCH << b.y.to_f * INCH << b.z.to_f * INCH
       end
 
       # Yüzeyi üçgenler. Yüzey düzlemsel olduğu için tek normal yeterli.
@@ -442,7 +546,15 @@ module LensRender
           buffers << { ref: h, key: :i, data: b[:i].pack(wide ? 'V*' : 'v*') }
           meshes << h
         end
+        lines = []
+        @lines.each do |tag, pts|
+          h = { vc: pts.length / 3 }
+          h[:tag] = tag if tag
+          buffers << { ref: h, key: :p, data: pts.pack('e*') }
+          lines << h
+        end
         header = { t: 'def', id: @id, part: @part, final: final, meshes: meshes, children: @children }
+        header[:lines] = lines unless lines.empty?
         @frames << SceneExporter.encode_binary(header, buffers)
         @part += 1
         reset_buffer

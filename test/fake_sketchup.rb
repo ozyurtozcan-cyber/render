@@ -6,6 +6,19 @@
 module Sketchup
   class << self
     attr_accessor :fake_model
+
+    def defaults
+      @defaults ||= {}
+    end
+
+    def read_default(section, key, default = nil)
+      defaults.fetch([section, key], default)
+    end
+
+    def write_default(section, key, value)
+      defaults[[section, key]] = value
+      true
+    end
   end
 
   class EntitiesObserver; end
@@ -16,6 +29,7 @@ module Sketchup
   class ModelObserver; end
   class AppObserver; end
   class ShadowInfoObserver; end
+  class PagesObserver; end
 
   module Observable
     def observers
@@ -172,6 +186,36 @@ module Sketchup
     end
   end
 
+  # Kenar: iki uç; faces boşsa serbest çizgi (DWG sembolleri gibi).
+  class Edge < Drawingelement
+    attr_accessor :faces, :soft, :smooth
+
+    def soft?
+      @soft == true
+    end
+
+    def smooth?
+      @smooth == true
+    end
+
+    def initialize(a, b)
+      super()
+      @a = Geom::Point3d.new(*a)
+      @b = Geom::Point3d.new(*b)
+      @faces = []
+    end
+
+    def start
+      Vertex.new(@a)
+    end
+
+    def end
+      Vertex.new(@b)
+    end
+  end
+
+  Vertex = Struct.new(:position)
+
   class ComponentInstance < Drawingelement
     attr_accessor :definition
     attr_writer :transformation
@@ -219,6 +263,10 @@ module Sketchup
 
     def add_face(*pts)
       add(Face.new(pts))
+    end
+
+    def add_line(a, b)
+      add(Edge.new(a, b))
     end
 
     def add_instance(defn, tr)
@@ -354,6 +402,66 @@ module Sketchup
     def fov_is_height?
       true
     end
+
+    def set(eye, target, up)
+      @eye = eye
+      @target = target
+      @up = up
+      self
+    end
+  end
+
+  class Page
+    attr_accessor :name, :camera
+
+    def initialize(name, camera)
+      @name = name
+      @camera = camera
+    end
+  end
+
+  # Sahneler: SketchUp'taki gibi eklenen sahne seçili olur.
+  class Pages
+    include Observable
+    include Enumerable
+    attr_reader :selected_page
+
+    def initialize(view)
+      @view = view
+      @list = []
+      @selected_page = nil
+    end
+
+    def each(&blk)
+      @list.each(&blk)
+    end
+
+    def size
+      @list.size
+    end
+
+    def add(name)
+      cam = @view.camera
+      pg = Page.new(name, Camera.new([cam.eye.x, cam.eye.y, cam.eye.z], [cam.target.x, cam.target.y, cam.target.z], [cam.up.x, cam.up.y, cam.up.z], cam.fov))
+      @list << pg
+      @selected_page = pg
+      notify(:onElementAdded, self, pg)
+      pg
+    end
+
+    def erase(pg)
+      return false unless @list.delete(pg)
+      @selected_page = @list.first if @selected_page.equal?(pg)
+      notify(:onElementRemoved, self, pg)
+      true
+    end
+
+    def selected_page=(pg)
+      @selected_page = pg
+      @view.camera = Camera.new([pg.camera.eye.x, pg.camera.eye.y, pg.camera.eye.z], [pg.camera.target.x, pg.camera.target.y, pg.camera.target.z], [0, 0, 1], pg.camera.fov)
+      notify(:onContentsModified, self)
+      @view.changed
+    end
   end
 
   class View
@@ -396,8 +504,13 @@ module Sketchup
 
   class Model
     include Observable
-    attr_reader :entities, :definitions, :materials, :layers, :active_view, :title, :shadow_info, :operations
-    attr_accessor :active_path
+    attr_reader :entities, :definitions, :materials, :layers, :active_view, :title, :shadow_info, :operations, :pages, :rendering_options
+    attr_accessor :active_path, :modified
+    attr_reader :op_flags
+
+    def modified?
+      !!@modified
+    end
 
     # Kullanıcı bir grubun içine girdiğinde SketchUp'ın yaptığı gibi.
     def active_entities
@@ -420,8 +533,15 @@ module Sketchup
       @layers = Layers.new
       @active_view = View.new
       @shadow_info = ShadowInfo.new
+      @pages = Pages.new(@active_view)
+      @rendering_options = {
+        'SkyColor' => Color.new(154, 214, 239), 'GroundColor' => Color.new(191, 191, 198),
+        'BackgroundColor' => Color.new(255, 255, 255), 'DrawHorizon' => true, 'DrawGround' => true,
+      }
       @attrs = {}
       @operations = []
+      @op_flags = []
+      @modified = false
     end
 
     def get_attribute(dict, key, default = nil)
@@ -432,12 +552,14 @@ module Sketchup
       (@attrs[dict] ||= {})[key] = value
     end
 
-    def start_operation(name, *_flags)
+    def start_operation(name, *flags)
       @operations << name
+      @op_flags << flags
       true
     end
 
     def commit_operation
+      @modified = true
       true
     end
   end
@@ -535,3 +657,19 @@ module Geom
     end
   end
 end
+
+# Sahte UI: zamanlayıcı hemen çalışır; klasör seçme penceresi DEMO_KLASOR, dosya penceresi DEMO_DOSYA ortam değişkenini döndürür.
+module UI
+  def self.start_timer(_sec, _repeat = false)
+    yield
+    0
+  end
+
+  def self.select_directory(**_opts)
+    ENV['DEMO_KLASOR']
+  end
+
+  def self.openpanel(*_args)
+    ENV['DEMO_DOSYA'] # dosya penceresi: testte seçilecek dosya
+  end
+end unless defined?(UI)

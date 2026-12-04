@@ -22,6 +22,8 @@ t0 = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 last_color = 0
 loop do
   t = Process.clock_gettime(Process::CLOCK_MONOTONIC) - t0
+  # DEMO_DURGUN=1: sahne kımıldamaz (görüntü karşılaştırma testleri için).
+  t = 1.0 if ENV['DEMO_DURGUN']
   # Küp çember üzerinde dönsün (SketchUp'ta Taşı aracının yaptığı gibi).
   x = Math.cos(t) * 2 * m - 0.5 * m
   y = Math.sin(t) * 1.2 * m - 0.5 * m

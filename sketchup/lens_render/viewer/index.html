@@ -1,72 +1,717 @@
 <!doctype html>
-<html lang="tr">
+<html lang="tr" data-t="koyu">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Lens · Canlı Render</title>
-  <link rel="icon" type="image/svg+xml" href="lens.svg">
+  <!-- Pencere ve görev çubuğu ikonu: H logo, saydam (Özcan 03.12 13:05). -->
+  <link rel="icon" type="image/png" sizes="256x256" href="logo_h_256.png">
+  <link rel="icon" type="image/png" sizes="64x64" href="logo_h_64.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="logo_h_32.png">
+  <link rel="icon" type="image/svg+xml" href="logo_h.svg">
+  <script>
+    // Tema: koyu (varsayılan), açık, cam, pafta, kâğıt; son seçilen saklanır, açılışta gelir.
+    try { if (localStorage.getItem('lens.kenar') === 'yok') document.documentElement.dataset.kenar = 'yok'; } catch (e) { /* yok say */ }
+    try { const t = localStorage.getItem('lens.tema'); if (['koyu', 'acik', 'cam', 'pafta', 'kagit'].includes(t)) document.documentElement.dataset.t = t; } catch (e) { /* yok say */ }
+  </script>
   <style>
-    :root {
-      --panel: rgba(18, 20, 24, 0.78);
-      --text: #e9ecef;
-      --muted: #9aa3ad;
-      --ok: #3ecf8e;
-      --warn: #f5b942;
-      --bad: #ef5d5d;
-      --accent: #5aa9ff;
-    }
+    /* Ada tasarımı: ortada yüzen hap çubuk, sağ altta yuvarlak panel. */
+    :root { --acc: #FF6A3D; --grad: linear-gradient(135deg, #FFC857, #FF5E3A); --fill: linear-gradient(90deg, #FFC857, #FF5E3A);
+      --ok: #3ecf8e; --warn: #f5b942; --bad: #ef5d5d;
+      /* Eş merkezli düzen (Özcan 03.12 10:26, pah_es_merkezli B): tüm düğmeler aynı ölçüde. Her kipte tek kap boyu (--k1),
+         tek düğme boyu (--k2) ve iki pah var: kap pahı --r1, düğme pahı --r2 = kap pahı - kenarlık. Kenarlık = ara (--kn = --ga),
+         kabın iç boşluğu 0. Kap = sağ sütun, alt şeritler, palet, hap; tek düğmelik kaplar da k1. İkon düğmenin %68'i.
+         Kipler: 40 (kap 40 r12, düğme 34 r9, kenarlık 3), 50 (50 r15, 42 r11, 4), 60 (60 r18, 50 r13, 5).
+         k3-k5 / r3-r5 / i3-i5 eski kademe adları; artık düğme boyuna eşit. */
+      --kb: 50px; --kn: 4px; --ks: var(--kn); --rb: 15px;
+      --k1: var(--kb); --k2: calc(var(--k1) - 2 * var(--kn)); --k3: var(--k2); --k4: var(--k2); --k5: var(--k2);
+      --r1: var(--rb); --r2: calc(var(--r1) - var(--kn)); --r3: var(--r2); --r4: var(--r2); --r5: var(--r2);
+      --i1: calc(var(--k1) * .68); --i2: calc(var(--k2) * .68); --i3: var(--i2); --i4: var(--i2); --i5: var(--i2);
+      --ga: var(--kn);
+      --pk1: 0px; --pk2: 0px; --pk3: 0px; }
+    /* Yazı ölçeği: düğmelerle birlikte küçülür, okunur kalır (Özcan 03.12 "yazılar butonlarla birlikte küçülmüyor"). */
+    :root { --o: 1; --y1: calc(14px * var(--o)); --y2: calc(13px * var(--o)); --y3: calc(12px * var(--o)); --y4: calc(11px * var(--o)); --y5: calc(10px * var(--o)); } /* yazı K1-K5: 14/13/12/11/10 */
+    /* Boyut kipleri 40 → 50 → 60 (Özcan 03.12 10:26). 50 varsayılan. */
+    :root[data-boy="60"] { --o: 1.1; --kb: 60px; --kn: 5px; --rb: 18px; }
+    :root[data-boy="40"] { --o: .85; --kb: 40px; --kn: 3px; --rb: 12px; }
+    :root, [data-t=koyu] { --tx: #F4F1EC; --mut: #A7A29A; --bg: rgba(28,27,30,.58); --line: rgba(255,255,255,.08); --chip: rgba(255,255,255,.06);
+      --hov: rgba(255,255,255,.17); /* kenarlıktan (.08) ayrı dursun: vurgu kenarlığa kadar, üstüne binmiş görünmez (Özcan 04.12 10:55) */ --trk: rgba(255,255,255,.14); --fld: rgba(255,255,255,.06); --segon: #F4F1EC; --segtx: #1C1B1E;
+      --sh: 0 18px 50px rgba(0,0,0,.45); --tipbg: #F4F1EC; --tiptx: #1C1B1E; color-scheme: dark; }
+    /* Kap kenarlığı (Özcan 03.12 12:58): Ayarlar şeridindeki düğmeyle açılır/kapanır; kapalıyken kalınlık kalır, yalnız renk saydam (düzen kaymaz). */
+    :root { --bl: var(--line); }
+    :root[data-kenar=yok] { --bl: transparent; }
+    [data-t=acik] { --tx: #22201D; --mut: #7A746B; --bg: rgba(251,249,246,.62); --line: rgba(34,32,29,.08); --chip: rgba(34,32,29,.05);
+      --hov: rgba(34,32,29,.13); --trk: rgba(34,32,29,.12); --fld: rgba(34,32,29,.05); --segon: #22201D; --segtx: #fff;
+      --sh: 0 18px 50px rgba(40,30,20,.22); --tipbg: #22201D; --tiptx: #fff; color-scheme: light; }
+    /* Üç yeni tema (Özcan 03.12, tema_secenekleri): tema tuşuna bastıkça Koyu → Açık → Cam → Pafta → Kâğıt. */
+    /* Cam: yarı saydam beyaz degrade + parlak kenar; bulanıklık öbür temalarla aynı (ek yük yok). */
+    [data-t=cam] { --tx: #fff; --mut: rgba(255,255,255,.78); --bg: linear-gradient(160deg, rgba(255,255,255,.30), rgba(255,255,255,.10) 45%, rgba(255,255,255,.16));
+      --line: rgba(255,255,255,.45); --chip: rgba(255,255,255,.14); --hov: rgba(255,255,255,.24); --trk: rgba(255,255,255,.32); --fld: rgba(255,255,255,.16);
+      --segon: rgba(255,255,255,.92); --segtx: #1C1B1E; --sh: 0 12px 40px rgba(20,30,50,.22), inset 0 1px 0 rgba(255,255,255,.75), inset 0 -1px 0 rgba(255,255,255,.18);
+      --tipbg: rgba(255,255,255,.92); --tiptx: #1C1B1E; --koyu2: rgba(255,255,255,.22); color-scheme: dark; text-shadow: 0 1px 2px rgba(0,0,0,.28); }
+    /* Pafta: lacivert teknik çizim kâğıdı. */
+    [data-t=pafta] { --tx: #E9EEF9; --mut: #8D9AB7; --bg: rgba(20,26,43,.88); --line: rgba(140,170,255,.20); --chip: rgba(140,170,255,.07);
+      --hov: rgba(140,170,255,.32); --trk: rgba(140,170,255,.22); --fld: rgba(140,170,255,.08); --segon: #E9EEF9; --segtx: #141A2B;
+      --sh: 0 18px 50px rgba(5,8,20,.5); --tipbg: #E9EEF9; --tiptx: #141A2B; --koyu2: rgba(20,26,43,.92); color-scheme: dark; }
+    /* Kâğıt: sıcak kâğıt, opak; bulanıklık hiç yok (en hafif tema). */
+    [data-t=kagit] { --tx: #2A2520; --mut: #857B6E; --bg: #F4EFE6; --line: rgba(42,37,32,.18); --chip: #EBE4D8;
+      --hov: #E3DACB; --trk: #D8CEBE; --fld: #EAE3D6; --segon: #2A2520; --segtx: #F4EFE6;
+      --sh: 0 1px 0 rgba(42,37,32,.06), 0 10px 26px rgba(60,40,20,.16); --tipbg: #2A2520; --tiptx: #F4EFE6; --koyu2: #F4EFE6; color-scheme: light; }
+    [data-t=kagit] * { backdrop-filter: none !important; }
+    :is([data-t=cam], [data-t=pafta], [data-t=kagit]) :is(#hava-pop, #gok-pop, #goruntu-pop) :is(.gauge, .pi.ust > button, .pi.alt > button) { background-color: var(--koyu2); }
+    :is([data-t=cam], [data-t=pafta], [data-t=kagit]) :is(#hava-pop, #gok-pop, #goruntu-pop) :is(.pi.ust, .pi.alt) > button { background-color: var(--koyu2) !important; }
+    :is([data-t=cam], [data-t=pafta], [data-t=kagit]) #fare-pop :is(.fi > .fb, .fl) { background: var(--koyu2); }
+    :is([data-t=cam], [data-t=pafta], [data-t=kagit]) #gok-pop .pi.ust.hdri-ac { background: var(--koyu2); }
+    :is([data-t=cam], [data-t=pafta], [data-t=kagit]) #fare-pop .fi > .fb.on { background: linear-gradient(rgba(255,106,61,.16), rgba(255,106,61,.16)), var(--koyu2); }
+    :is([data-t=cam], [data-t=pafta], [data-t=kagit]) #gok-pop .gk-ek { background: var(--koyu2); }
+    [data-t=kagit] #bar .lens:hover:not(.is-on) { color: #B8431B; }
+    [data-t=kagit] #vpad .vp-b:hover:not(.on) { background: rgba(42,37,32,.12); }
     * { box-sizing: border-box; }
-    html, body { margin: 0; height: 100%; overflow: hidden; background: #0d0f12; color: var(--text);
-      font: 13px/1.4 "Segoe UI", system-ui, -apple-system, sans-serif; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #0d0f12; color: var(--tx);
+      font: 13px/1.4 "Segoe UI", Inter, system-ui, -apple-system, sans-serif; }
     #view { position: fixed; left: 0; top: 0; display: block; }
-    .panel, .card { background: var(--panel); backdrop-filter: blur(8px);
-      border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 10px 12px; }
-    .panel { position: fixed; }
-    #hud { top: 12px; left: 12px; min-width: 230px; }
-    #hud h1 { margin: 0 0 6px; font-size: 14px; font-weight: 600; letter-spacing: .2px; }
-    #hud h1 span { color: var(--muted); font-weight: 400; }
-    #hud h1 img { width: 18px; height: 18px; vertical-align: -4px; margin-right: 6px; }
-    .row { display: flex; justify-content: space-between; gap: 16px; color: var(--muted); }
-    .row b { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; }
-    #status { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 6px; }
-    #status i { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); display: inline-block; }
-    #status.ok i { background: var(--ok); }
-    #status.bad i { background: var(--bad); }
-    #side { position: fixed; top: 12px; right: 12px; width: 300px; max-height: calc(100% - 24px);
-      overflow-y: auto; display: flex; flex-direction: column; gap: 8px; scrollbar-width: thin; }
-    #controls { display: flex; flex-direction: column; gap: 6px; }
-    label.chk, #controls label { display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; }
-    button { background: rgba(255,255,255,0.08); color: var(--text); border: 1px solid rgba(255,255,255,0.12);
-      border-radius: 6px; padding: 5px 10px; cursor: pointer; font: inherit; }
-    button:hover { background: rgba(255,255,255,0.14); }
-    button.on { background: rgba(90,169,255,0.28); border-color: rgba(90,169,255,0.7); }
-    button.mini { padding: 2px 8px; }
-    .env-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-    .env-head b { font-size: 14px; font-weight: 600; }
-    #presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-bottom: 6px; }
-    #presets button { padding: 5px 2px; font-size: 12px; }
-    details { border-top: 1px solid rgba(255,255,255,0.08); padding: 6px 0 2px; }
-    summary { cursor: pointer; font-weight: 600; padding: 2px 0 6px; user-select: none; }
-    .ctl { display: grid; grid-template-columns: 82px 1fr 44px; align-items: center; gap: 6px; margin: 4px 0; color: var(--muted); }
-    .ctl b { color: var(--text); font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; font-size: 12px; }
-    .ctl.wide { grid-template-columns: 82px 1fr; }
-    .ctl.two { grid-template-columns: 82px 1fr 1fr; }
-    .ctl.hour { grid-template-columns: 82px 1fr 44px 28px; }
-    input[type=range] { width: 100%; accent-color: var(--accent); margin: 0; }
-    select, input[type=number] { width: 100%; background: rgba(0,0,0,0.3); color: var(--text); border: 1px solid rgba(255,255,255,0.15);
-      border-radius: 5px; padding: 3px 4px; font: inherit; }
-    input[type=color] { width: 100%; height: 24px; border: none; background: none; padding: 0; }
-    .note { color: var(--muted); font-size: 12px; margin: 2px 0 6px; }
-    .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-bottom: 6px; }
-    label.file { display: block; margin: 4px 0; cursor: pointer; color: var(--accent); }
-    label.file input { display: none; }
+    svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; /* ikon standardı: ekranda 2 px (non-scaling-stroke) */ stroke-linecap: round; stroke-linejoin: round; flex: none; }
+    svg.i.s { width: 15px; height: 15px; }
     .hidden { display: none !important; }
-    #flash { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); opacity: 0;
-      transition: opacity .25s; pointer-events: none; }
+
+    /* Çubuk */
+    #bar { position: fixed; z-index: 10; left: 50%; transform: translateX(-50%); top: 16px; display: flex; align-items: center;
+      gap: var(--ga); padding: var(--pk1); max-width: calc(100vw - 32px); background: var(--bg); backdrop-filter: blur(22px) saturate(1.5);
+      border: var(--kn) solid var(--bl); border-radius: var(--r1); box-shadow: var(--sh); color: var(--tx); }
+    /* Live: Lens logosu = SketchUp kamerasını izle. Kapalıyken gri çizgi, açıkken renkli logo + seçilen hareket.
+       Hareketler yalnız döndürme/saydamlık (ekran kartına yük bindirmez). Windows'ta animasyonlar kapalı olsa da görünür. */
+    .lens { position: relative; }
+    .lens .k { position: absolute; inset: 0; display: grid; place-items: center; transition: opacity .35s; } /* tek hareket parıltı (Özcan 04.12 12:19): dönme/büyüme yok */
+    .lens .off svg { width: var(--i2); height: var(--i2); fill: none; stroke: currentColor; stroke-width: 6.5; stroke-linecap: round; stroke-linejoin: round; }
+    .lens .on { opacity: 0; }
+    .lens .on svg { width: var(--i2); height: var(--i2); overflow: visible; }
+    #bar .lens:hover:not(.is-on) { color: #FF8A5F; }
+    [data-t=acik] #bar .lens:hover:not(.is-on) { color: #E2552B; }
+    .lens.is-on .off { opacity: 0; }
+    .lens.is-on .on { opacity: 1; transform: none; }
+    .lens .pt { fill: url(#lv-gr); opacity: 0; }
+    .lens .even { position: absolute; width: var(--i2); height: var(--i2); left: calc(50% - var(--i2) / 2); top: calc(50% - var(--i2) / 2); border-radius: 50%; pointer-events: none; opacity: 0;
+      background: conic-gradient(from 0deg, rgba(255,94,58,0) 0deg, rgba(255,94,58,.55) 110deg, #FF8A5F 165deg, #FFC857 200deg, transparent 200.5deg);
+      -webkit-mask: radial-gradient(circle, transparent 15.25px, #000 15.35px, #000 17.65px, transparent 17.75px);
+              mask: radial-gradient(circle, transparent 15.25px, #000 15.35px, #000 17.65px, transparent 17.75px); }
+    .lens .even i { position: absolute; width: 2.4px; height: 2.4px; border-radius: 50%; background: #FFC857; }
+    .lens .glow { position: absolute; width: var(--k2); height: var(--k2); left: calc(50% - var(--k2) / 2); top: calc(50% - var(--k2) / 2); /* logonun ortasında, her yanda eşit (Özcan 02.12) */ border-radius: 50%; opacity: 0; pointer-events: none;
+      background: radial-gradient(closest-side, rgba(255,106,61,.85), rgba(255,106,61,0)); }
+    .lens.is-on[data-v=isik] .even { opacity: 1; animation: lv-spin 2.4s linear infinite; }
+    .lens.is-on[data-v=kanat] .pt { animation: lv-petal 2.4s ease-in-out infinite; animation-delay: calc(var(--d) * .4s - 2.4s); }
+    .lens.is-on[data-v=parilti] .glow { animation: lv-breathe 1.8s ease-in-out infinite; }
+    @keyframes lv-spin { to { transform: rotate(360deg); } }
+    @keyframes lv-petal { 0%, 45%, 100% { opacity: 0; } 15% { opacity: 1; } }
+    @keyframes lv-breathe { 0%, 100% { opacity: .25; transform: scale(.9); } 50% { opacity: .9; transform: scale(1.12); } }
+    #modules { display: flex; align-items: center; gap: var(--ga); min-width: 0; }
+    .tb { position: relative; display: grid; place-items: center; width: var(--k2); height: var(--k2); border: 0; border-radius: var(--r2);
+      background: none; color: var(--mut); cursor: pointer; padding: 0; font: inherit; }
+    #bar .tb svg.i { width: var(--i2); height: var(--i2); }
+    .tb:hover:not(:disabled) { background: var(--hov); color: var(--tx); }
+    .tb.on, .tb.on:hover:not(:disabled) { background: var(--grad); color: #2A1408; }
+    .tb:disabled { opacity: .42; cursor: default; }
+    .tb.ib { width: var(--k2); height: var(--k2); border-radius: var(--r2); }
+    .tb.ib.on, .tb.ib.on:hover:not(:disabled) { background: var(--hov); color: var(--acc); }
+    /* Fare üstüne gelince ipucu (ikonların altında yazı yok) */
+    /* İpucu tek yerden: #rail-tip, düğmenin dikey ortasından sağa; sığmazsa sola, üste, alta (Özcan 04.12 00:32). */
+    .sep { width: 1px; height: 22px; background: var(--line); flex: none; margin-right: -1px; } /* ayraç dahil grup arası 8 (Testçi 0.4.80) */
+    #status { display: flex; align-items: center; gap: calc(7px * var(--o)); color: var(--mut); font-size: var(--y3); /* boyla büyür (Özcan 03.12 13:08) */ white-space: nowrap; font-variant-numeric: tabular-nums; padding: 0 2px; }
+    #status i { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); box-shadow: 0 0 0 3px rgba(245,185,66,.18); flex: none; }
+    #status.ok i { background: var(--ok); box-shadow: 0 0 0 3px rgba(62,207,142,.18); }
+    #status.bad i { background: var(--bad); box-shadow: 0 0 0 3px rgba(239,93,93,.18); }
+    #status.ok #status-text { display: none; }
+    #status { cursor: default; border-radius: 10px; padding: 0 0 0 calc(6px * var(--o)); margin: 0; }
+    /* FPS dairesi tıklanmaz (test kartını hız göstergesi düğmesi açar). */
+    /* Bilgi (i) ve FPS hapı alt ortada (Özcan 01.12 21:44: "bilgi solda test sağda o blok ortada"). */
+    #corner { position: fixed; z-index: 10; left: 50%; transform: translateX(-50%); bottom: 16px; display: flex; align-items: center; gap: var(--ga); padding: var(--pk2);
+      background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: var(--kn) solid var(--bl); border-radius: var(--r1); box-shadow: var(--sh); color: var(--tx); }
+    /* 99 ile 100 fps arasında gidip gelirken yazı oynamasın: sayıya 3 basamak yer. */
+    #s-fps .n { display: inline-block; min-width: 3ch; text-align: right; }
+    body.perf-nocam #bar, body.perf-nocam #corner, body.perf-nocam #vpad, body.perf-nocam #b-sahne, body.perf-nocam #stage .stage-list, body.perf-nocam #stage .stage-pv { backdrop-filter: none !important; }
+    #perf-run { width: 100%; margin: 6px 0 4px; }
+    #perf-out .row { font-size: var(--y4); margin: 3px 0; white-space: nowrap; }
+    #progress { position: absolute; left: 18px; right: 18px; bottom: 2px; height: 2px; border-radius: 2px; overflow: hidden; pointer-events: none; }
+    #progress div { height: 100%; width: 0; background: var(--fill); transition: width .2s; }
+
+    /* Sağ kenar düğme sütunu (0.4.59): FPS hapının üstü; açık = yumuşak turuncu, kapalı = soluk. */
+    /* Ana sütun sağ kenarda dikey ortada; Ayarlar ayrı kapta sağ altta (Özcan 03.12 14:22-14:23). Ortalı sütun alttaki kaba
+       hiç binmez: en çok pencere boyu eksi iki kez (16 + kap + ara). transform yok: içindeki sabit öğeler bozulmasın. */
+    #rail, #rail-alt { position: fixed; z-index: 10; right: 16px; width: var(--k1); box-sizing: border-box; display: flex; flex-direction: column; gap: var(--ga); padding: var(--pk1);
+      overflow-y: auto; scrollbar-width: none;
+      background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: var(--kn) solid var(--bl); border-radius: var(--r1); box-shadow: var(--sh); }
+    #rail { top: 0; bottom: 0; margin: auto 0; height: fit-content; max-height: calc(100% - 2 * (16px + var(--k1) + var(--ga))); }
+    #rail-alt { bottom: 16px; overflow: visible; }
+    :is(#rail, #rail-alt) .rb { position: relative; display: grid; place-items: center; width: var(--k2); /* Özcan 02.12 ölçü kararı: 52×52, köşe 14 (sütun 60) */ height: var(--k2); flex: none; border: 0; border-radius: var(--r2);
+      background: none; color: var(--mut); opacity: .6; cursor: pointer; padding: 0; }
+    :is(#rail, #rail-alt) .rb svg.i { width: var(--i2); height: var(--i2); }
+    :is(#rail, #rail-alt) .rb:hover { opacity: 1; background: var(--hov); }
+    :is(#rail, #rail-alt) .rb:hover:not(.on):not(.degisti) { color: var(--tx); } /* Sahne düğmesi gibi ikon parlar (Özcan 04.12 11:35) */
+    #saat-pop, :is(#hava-pop, #gok-pop, #goruntu-pop) { position: fixed; z-index: 11; display: flex; align-items: center; gap: var(--ga); padding: var(--pk2); background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: var(--ks) solid var(--bl); border-radius: var(--r1); box-shadow: var(--sh); }
+    #saat-pop.hidden, :is(#hava-pop, #gok-pop, #goruntu-pop).hidden { display: none; }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .psep { width: 1px; align-self: stretch; max-height: calc(var(--k3) - 12px); margin: 6px -1px 6px 0; background: var(--line); }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .pi { position: relative; display: flex; flex-direction: column; }
+    /* Düğmeler sabit ve eşit genişlikte; seçilince genişlemez (Özcan 01.12 23:09). */
+    /* Kare zemin yalnız üstüne gelince (Özcan 02.12 "her butonun üstüne gelince kare altyapısı"). */
+    #saat-pop .gs button:hover:not(.on), #hava-pop > .pi > button:hover:not(.on), #gok-pop > .pi > button:hover:not(.on), #goruntu-pop > .pi > button:hover:not(.on) { background: var(--hov); }
+    #stage .vp-head button:hover { background: var(--hov) !important; }
+    /* Hava: başlıklar ikon; düğme ile gösterge aynı genişlikte (Özcan 01.12 23:12-23:13). */
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .pi > button { width: var(--k3); height: var(--k3); border-radius: var(--r3); padding: 0 !important; display: grid; place-items: center; }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .pi > button svg.i { width: var(--i3); height: var(--i3); }
+    /* Gösterge: dar, sabit kapsül; yalnız seçili/açık öğenin altında ayrı sarkar, yüzde altında (Özcan 01.12 23:08). */
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .gw { display: none; position: absolute; left: 50%; top: calc(100% + var(--ks) + var(--ga)); transform: translateX(-50%); flex-direction: column; align-items: center; gap: var(--ga); }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .pi.on > .gw { display: flex; }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .pi.ust { position: absolute; left: calc(var(--ks) * -1); bottom: calc(100% + var(--ks) + var(--ga)); } /* kap, şerit düğmesiyle eş merkezli; kaplar arası = ara (Özcan 03.12 10:26) */
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .pi.ust > button { width: var(--k1); height: var(--k1); border-radius: var(--r1); background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: var(--ks) solid var(--bl); box-shadow: var(--sh); }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .pi.ust > button.on { background: linear-gradient(rgba(255,106,61,.16), rgba(255,106,61,.16)), var(--bg); color: var(--tx); box-shadow: inset 0 0 0 1px rgba(255,106,61,.55), var(--sh); }
+    /* Kar birikmesi göstergesi düğmenin üstüne açılır, santim yazısı düğmeye yakın (Özcan 02.12). */
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .pi.ust > .gw { top: auto; bottom: calc(100% + var(--ga)); flex-direction: column-reverse; }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .pi.ust.dn > .gw { top: calc(var(--k1) * 2 + var(--ga) * 2); bottom: auto; flex-direction: column; }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .pi.ust.su > button svg.i { width: var(--i3); height: var(--i3); }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .pi.ust.gton { bottom: calc(100% + var(--ks) + var(--ga) + var(--k1) + var(--ga)); } /* Güneş tonları SU düğmesinin üstünde */
+    /* Kar birikmesi yalnız Kar seçiliyken görünür (Özcan 02.12 "kar tıklanınca görünsün"). */
+    #hava-pop .pi[data-v="kar"]:not(.on) > .pi[data-v="birikme"] { display: none; }
+    /* Şerit düğmesinin üstünde/altında tek düğmelik kap: kap boyu, içi düğme boyu (Özcan 03.12 10:26). */
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .pi:is(.ust, .alt) > button svg.i { width: var(--i4); height: var(--i4); }
+    #hava-pop .pi.golge.kapali > .pi.ust { display: none; } /* Keskin yalnız Gölge açıkken */
+    /* Ön ayar: klasör belirlenmeden Yükle ve Kaydet soluk ve basılmaz (Özcan 02.12). */
+    #goruntu-pop .pi.pasif > button { opacity: .38; }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .pi.alt { position: absolute; left: calc(var(--ks) * -1); top: calc(100% + var(--ks) + var(--ga)); }
+    #goruntu-pop .pi.alt.alt2 { top: calc(100% + var(--ks) + var(--ga) + var(--k1) + var(--ga)); } /* Sinematik, SketchUp'ın altında (Özcan 04.12 11:47) */
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .pi.alt > button { width: var(--k1); height: var(--k1); border-radius: var(--r1); background: var(--bg); border: var(--ks) solid var(--bl); box-shadow: var(--sh); }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .pi.alt > button.on { background: linear-gradient(rgba(255,106,61,.16), rgba(255,106,61,.16)), var(--bg); color: var(--tx); box-shadow: inset 0 0 0 1px rgba(255,106,61,.55), var(--sh); }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .pi.golge > button.on { color: var(--tx); }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .pi.ust > .gw > .gauge { height: calc(var(--k3) * 64 / 44); } /* Kar birikmesi göstergesi yarı boyda (Özcan 02.12 "yüksekliği %50 düşür") */
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .pi.on > .pi.ust.dn > .gw { left: calc(50% + var(--k3) + 2px); }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .gauge { width: var(--k3); /* düğme genişliğinde: yan yana açık göstergeler arası = ara 3/4/5 (Özcan 03.12 14:20) */ height: calc(var(--k2) * 128 / 44); border-radius: var(--r1); background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: var(--ks) solid var(--bl); box-shadow: var(--sh); cursor: ns-resize; touch-action: none; display: block; }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .fill.v::before { opacity: calc(.38 + .62 * var(--k, 1)); inset: auto 0 0 0; width: auto; height: var(--v); border-right: 0; border-top: 2px solid var(--ce, #FF7A3D); background: linear-gradient(0deg, var(--c1, rgba(255,94,58,.55)), var(--c2, rgba(255,200,87,.3))); }
+    /* Her havanın açık tonu: alt / üst / üst çizgi (Özcan 02.12 02:57 "renkler başlığa uygun, tonu açık") */
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .k-sunPower { --c1: rgba(255,190,50,.95); --c2: rgba(255,233,160,.38); --ce: #FFC23D; }
+    /* Güneş: aşağıdan yukarı sarıdan kırmızıya ısınır (Özcan 02.12 03:17) */
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .k-sunPower.fill.v::before { background: linear-gradient(0deg, #FFF0A8, #FFD25A 30%, #FFA33A 58%, #FF6B3A 82%, #F0402E) bottom / 100% calc(var(--k2) * 128 / 44 - var(--ks) * 2) no-repeat; } /* degrade göstergenin tam boyu: %200 en üste kadar dolar (Özcan 03.12 13:22) */
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .k-cloud { --c1: rgba(150,170,196,.92); --c2: rgba(205,217,232,.4); --ce: #F2F6FA; }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .k-rain { --c1: rgba(70,150,245,.95); --c2: rgba(186,222,255,.34); --ce: #8CC6FF; }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .k-snow { --c1: rgba(186,220,250,.92); --c2: rgba(240,248,255,.38); --ce: #E4F3FF; }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .k-birikme { --c1: rgba(226,236,248,.95); --c2: rgba(210,228,244,.4); --ce: #FFFFFF; }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .k-fog { --c1: rgba(192,200,210,.9); --c2: rgba(232,236,240,.34); --ce: #E2E6EB; }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .k-wet { --c1: rgba(50,190,222,.92); --c2: rgba(178,236,248,.34); --ce: #6FDCF2; }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .k-exposure { --c1: rgba(255,244,214,.92); --c2: rgba(90,90,100,.35); --ce: #FFF1CC; }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .k-skyPower { --c1: rgba(120,180,240,.92); --c2: rgba(200,226,250,.34); --ce: #9CC8F2; }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .k-wind { --c1: rgba(100,212,176,.9); --c2: rgba(210,246,234,.34); --ce: #8FE3C8; }
+    /* Rüzgar: dolgu üstü dalgalanır, renk titrer (Özcan 02.12 03:16) */
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .k-wind.fill.v::before { border-top: 0; height: calc(var(--v) + 5px); max-height: 100%;
+      background: repeating-linear-gradient(100deg, rgba(255,255,255,0) 0 9px, rgba(255,255,255,.22) 13px, rgba(255,255,255,0) 17px) 0 0 / 60px 100%, linear-gradient(0deg, var(--c1), var(--c2));
+      -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 6'%3E%3Cpath d='M0 3C4 0 8 0 12 3s8 3 12 0v3H0z'/%3E%3C/svg%3E") 0 0 / 24px 6px repeat-x, linear-gradient(#000, #000) 0 5.5px / 100% 100% no-repeat;
+      animation: lens-dalga 1.6s linear infinite, lens-titre .9s ease-in-out infinite alternate; }
+    @keyframes lens-dalga { from { -webkit-mask-position: 0 0, 0 5.5px; background-position: 0 0, 0 0; } to { -webkit-mask-position: 24px 0, 0 5.5px; background-position: 60px 0, 0 0; } }
+    @keyframes lens-titre { from { opacity: calc(.32 + .6 * var(--k, 1)); } to { opacity: calc(.44 + .56 * var(--k, 1)); } }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .k-birikme.fill.v::before { border-top: 0; background: radial-gradient(circle at 5px 9px, #fff 0 5.5px, transparent 6px) 0 0 / 10px 9px repeat-x, radial-gradient(circle at 9px 9px, #F4F9FF 0 6px, transparent 6.5px) 3px 1px / 17px 9px repeat-x, linear-gradient(#fff, #fff) 0 8px / 100% 4px no-repeat, linear-gradient(0deg, var(--c1), var(--c2)); }
+    /* Açık dolguda seçilsinler diye ince koyu kenar (filtre yok: hız için) */
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .k-snow .an i:not(.tane), :is(#hava-pop, #gok-pop, #goruntu-pop) .k-birikme .an i:not(.tane) { box-shadow: 0 0 1px .5px rgba(40,70,100,.45); }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .k-wind .an i { box-shadow: 0 0 1px rgba(40,70,100,.4); }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .gauge > span, :is(#hava-pop, #gok-pop, #goruntu-pop) .gauge > b { display: none; }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .gauge > b:has(input) { display: block; position: absolute; left: 0; right: 0; top: 4px; z-index: 2; }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .gauge .fill-edit { width: 40px !important; padding: 1px 2px !important; font-size: var(--y4); text-align: center; }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .gauge .tick { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid var(--line); font-style: normal; font-size: var(--y5); line-height: 1; color: var(--mut); padding: 1px 0 0 3px; pointer-events: none; }
+    /* Değer yazısı (%100, 0 EV, 3 cm) ayrı kutuda değil, göstergeyi açan düğmenin üstünde: ikon küçülür, yazı altında,
+       flex ile tam ortada (Özcan 03.12 14:19 "bu % vb yazılar butonun üstünde olsun"; 14:18 "ortalanmamış"). */
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .pi > button > .pct { display: none; }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .pi.on > button:has(> .pct) { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(2px * var(--o)); }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .pi.on > button:has(> .pct) > svg.i { width: calc(var(--i3) * .7); height: calc(var(--i3) * .7); flex: none; }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .pi.on > button > .pct { display: block; flex: none; font-size: var(--y4); font-weight: 700; line-height: 1; height: 1em; color: var(--tx); font-variant-numeric: tabular-nums; letter-spacing: -.02em; white-space: nowrap; text-align: center; pointer-events: none; }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .pi.on > button > .pct > small { font-size: .78em; font-weight: 700; margin-left: .12em; letter-spacing: 0; }
+    /* Hız (Testçi 02.12: menü açıkken %15-20 düşüş): göstergeler, yüzde etiketleri ve üstteki birikme düğmesi
+       canlı görüntünün üstünde ayrı ayrı bulanıklık hesaplatmasın; yarı saydam düz zemin yeter. */
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .gauge, :is(#hava-pop, #gok-pop, #goruntu-pop) .pi.ust > button, :is(#hava-pop, #gok-pop, #goruntu-pop) .pi.alt > button { backdrop-filter: none !important; background-color: rgba(28,27,30,.82); }
+    /* Üst/alt küçük düğmeler çubukla aynı saydamlıkta (Özcan 02.12 "kardan adamın opaklığı farklı düzelt"). */
+    :is(#hava-pop, #gok-pop, #goruntu-pop) :is(.pi.ust, .pi.alt) > button { background-color: rgba(28,27,30,.58) !important; }
+    [data-t=acik] :is(#hava-pop, #gok-pop, #goruntu-pop) :is(.pi.ust, .pi.alt) > button { background-color: rgba(251,249,246,.62) !important; }
+    [data-t=acik] :is(#hava-pop, #gok-pop, #goruntu-pop) .gauge, [data-t=acik] :is(#hava-pop, #gok-pop, #goruntu-pop) .pi.ust > button, [data-t=acik] :is(#hava-pop, #gok-pop, #goruntu-pop) .pi.alt > button { background-color: rgba(251,249,246,.88); }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .gauge { box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+    /* Göstergenin içindeki hava hareketi: yalnız görünürken çalışır, çizimi yormaz. */
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .an { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .an i { position: absolute; animation-iteration-count: infinite; animation-timing-function: linear; }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .an.yagmur i { width: 1.4px; height: 12px; border-radius: 1px; background: linear-gradient(rgba(190,220,255,0), rgba(205,230,255,.95)); animation-name: lens-yag; }
+    /* Bazı damlalar sivri uçlu gerçek damla biçiminde (Özcan 02.12 03:35) */
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .an.islak i.damla { height: calc(var(--s, 6px) * 1.45); border-radius: 0; box-shadow: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 28'%3E%3Cdefs%3E%3CradialGradient id='g' cx='.42' cy='.64' r='.62'%3E%3Cstop offset='0' stop-color='white' stop-opacity='.3'/%3E%3Cstop offset='.65' stop-color='%23cfeaf7' stop-opacity='.2'/%3E%3Cstop offset='1' stop-color='%23123446' stop-opacity='.6'/%3E%3C/radialGradient%3E%3C/defs%3E%3Cpath d='M10 1.2C10 1.2 2.2 12.6 2.2 19a7.8 7.8 0 0 0 15.6 0C17.8 12.6 10 1.2 10 1.2z' fill='url(%23g)' stroke='white' stroke-opacity='.45' stroke-width='.8'/%3E%3Cellipse cx='6.8' cy='17.5' rx='1.7' ry='3' fill='white' fill-opacity='.9'/%3E%3Cellipse cx='12.5' cy='23.5' rx='2.4' ry='1' fill='white' fill-opacity='.35'/%3E%3C/svg%3E") center / contain no-repeat; }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .an.kar i.tane { border-radius: 0; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke-linecap='round'%3E%3Cg id='k'%3E%3Cpath d='M12 2v20M3.3 7l17.4 10M3.3 17l17.4-10M12 6.2 9.8 4M12 6.2 14.2 4M12 17.8 9.8 20M12 17.8 14.2 20M7 9.1 4 8.3M7 9.1 6.2 6.1M17 14.9l3 .8M17 14.9l.8 3M7 14.9l-3 .8M7 14.9l-.8 3M17 9.1l3-.8M17 9.1l.8-3'/%3E%3C/g%3E%3Cuse href='%23k' stroke='%23284664' stroke-opacity='.45' stroke-width='3.4'/%3E%3Cuse href='%23k' stroke='white' stroke-width='1.9'/%3E%3C/svg%3E") center / contain no-repeat; animation-name: lens-kar2; }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .an.kar i { width: var(--s, 4px); height: var(--s, 4px); border-radius: 50%; background: radial-gradient(#fff 55%, rgba(255,255,255,0) 70%); animation-name: lens-kar; }
+    /* Gerçekçi bulut: üstü parlak beyaz kabarıklar, altı gölgeli gri taban, yumuşak kenar (Özcan 02.12 03:16) */
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .an.bulut i { width: 34px; height: 19px;
+      background: radial-gradient(ellipse 60% 34% at 50% 92%, rgba(120,132,150,.55), rgba(120,132,150,0)),
+        radial-gradient(circle at 27% 64%, #fff 0 22%, rgba(255,255,255,.85) 28%, rgba(255,255,255,0) 40%),
+        radial-gradient(circle at 50% 42%, #fff 0 26%, rgba(248,250,253,.9) 33%, rgba(255,255,255,0) 47%),
+        radial-gradient(circle at 74% 60%, #fff 0 19%, rgba(250,251,253,.85) 26%, rgba(255,255,255,0) 37%),
+        radial-gradient(ellipse 48% 30% at 50% 74%, rgba(226,232,240,.95), rgba(226,232,240,0));
+      animation-name: lens-bulut; }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .an.sis i { left: -14px !important; width: 72px; height: 8px; border-radius: 8px; background: rgba(255,255,255,.45); filter: blur(2.5px); animation-name: lens-sis; animation-timing-function: ease-in-out; animation-direction: alternate; }
+    /* Cam üstündeki damla: saydam gövde, üstte parlama, altta koyu kırılma kenarı (Özcan 02.12 03:11) */
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .an.islak i { width: var(--s, 6px); height: calc(var(--s, 6px) * 1.12); border-radius: 50% 50% 47% 47% / 56% 56% 44% 44%;
+      background: radial-gradient(circle at 34% 28%, rgba(255,255,255,.95) 0 11%, rgba(255,255,255,0) 21%), radial-gradient(ellipse at 52% 78%, rgba(255,255,255,.45) 0 24%, rgba(255,255,255,0) 56%), rgba(200,235,250,.16);
+      box-shadow: inset 0 -1.4px 1.2px rgba(10,40,60,.5), inset 0 .8px .8px rgba(255,255,255,.55), 0 1.2px 1.4px rgba(0,0,0,.28); animation-name: lens-islak; animation-timing-function: cubic-bezier(.6,0,.9,.5); }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .an.ruzgar i { height: 1.4px; border-radius: 1px; background: linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,.9) 60%, rgba(255,255,255,0)); animation-name: lens-ruzgar; animation-timing-function: ease-in-out; }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .an.gunes i { left: 50% !important; top: 22% !important; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%;
+      background: radial-gradient(circle, #FFE9A8 0 38%, #FFC24D 42%, rgba(255,170,60,0) 72%); box-shadow: 0 0 calc(10px * var(--g, 1)) calc(3px * var(--g, 1)) rgba(255,190,80,.55); animation-name: lens-gunes; animation-timing-function: linear; }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .an.gunes i::before { content: ""; position: absolute; inset: -9px; border-radius: 50%; background: repeating-conic-gradient(rgba(255,210,120,.75) 0 6deg, transparent 6deg 30deg);
+      -webkit-mask: radial-gradient(circle, transparent 0 55%, #000 57% 72%, transparent 74%); mask: radial-gradient(circle, transparent 0 55%, #000 57% 72%, transparent 74%); }
+    @keyframes lens-gunes { to { transform: rotate(360deg); } }
+    @keyframes lens-yag { from { transform: translate(5px, -16px) rotate(10deg); } to { transform: translate(-6px, 134px) rotate(10deg); } }
+    @keyframes lens-kar { 0% { transform: translate(0, -8px); } 25% { transform: translate(4px, 28px); } 50% { transform: translate(-3px, 64px); } 75% { transform: translate(4px, 100px); } 100% { transform: translate(0, 136px); } }
+    @keyframes lens-bulut { from { transform: translateX(-46px); } to { transform: translateX(50px); } }
+    /* Hava düğmeleri üstüne gelince canlanır (Özcan 02.12 "üstüne gelince hareket etmiyorlar"): kendi havasına uygun küçük hareket. */
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .pi > button { transition: transform .15s; }
+    /* düğme büyümez, vurgu kutusu kabın içinde eşit arayla kalır; canlanma ikonda (Özcan 04.12 07:23) */
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .pi > button:hover svg.i { animation: .9s ease-in-out infinite alternate; transform-origin: 50% 50%; }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .pi[data-v="acik"] > button:hover svg.i { animation: lens-gunes 4s linear infinite; }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .pi[data-v="bulutlu"] > button:hover svg.i { animation-name: lh-salla; animation-duration: 1.4s; }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .pi[data-v="yagmur"] > button:hover svg.i { animation-name: lh-yag; animation-duration: .45s; }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .pi[data-v="kar"] > button:hover svg.i { animation: lens-gunes 6s linear infinite; }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .pi[data-v="sis"] > button:hover svg.i { animation-name: lh-salla; animation-duration: 1.8s; }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .pi[data-v="nem"] > button:hover svg.i { animation-name: lh-damla; animation-duration: .6s; }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .pi[data-v="ruzgar"] > button:hover svg.i { animation-name: lh-salla; animation-duration: .5s; }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .pi.su > button:hover svg.i { animation-name: lh-salla; animation-duration: 1.2s; }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .pi[data-v="birikme"] > button:hover svg.i { animation-name: lh-sallan; animation-duration: .7s; transform-origin: 50% 90%; }
+    @keyframes lh-salla { from { transform: translateX(-2.5px); } to { transform: translateX(2.5px); } }
+    @keyframes lh-yag { from { transform: translateY(-1.5px); } to { transform: translateY(1.5px); } }
+    @keyframes lh-damla { from { transform: translateY(-2px) scaleY(1.04); } to { transform: translateY(1.5px) scaleY(.94); } }
+    @keyframes lh-sallan { from { transform: rotate(-7deg); } to { transform: rotate(7deg); } }
+    @keyframes lens-sis { from { transform: translateX(-10px); opacity: .45; } to { transform: translateX(10px); opacity: 1; } }
+    @keyframes lens-islak { 0% { transform: translateY(0) scale(.15); opacity: 0; } 12% { opacity: 1; } 60% { transform: translateY(0) scale(1); opacity: 1; } 72% { transform: translateY(3px) scale(1, 1.06); } 100% { transform: translateY(56px) scale(.92, 1.2); opacity: 0; } }
+    @keyframes lens-kar2 { 0% { transform: translate(0, -10px) rotate(0); } 25% { transform: translate(5px, 26px) rotate(60deg); } 50% { transform: translate(-4px, 62px) rotate(120deg); } 75% { transform: translate(5px, 98px) rotate(180deg); } 100% { transform: translate(0, 136px) rotate(240deg); } }
+    @keyframes lens-ruzgar { 0% { transform: translateX(-30px); opacity: 0; } 25% { opacity: 1; } 75% { opacity: 1; } 100% { transform: translateX(50px); opacity: 0; } }
+    #saat-pop button, :is(#hava-pop, #gok-pop, #goruntu-pop) button { padding: 7px 12px; white-space: nowrap; }
+    /* Seçili seçenek sağ sütundaki standart turuncu düğme gibi (Özcan 02.12 03:12) */
+    #saat-pop button.on { background: rgba(255,106,61,.16); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .pi:not(.ust) > button.on { background: rgba(255,106,61,.16); color: var(--tx); box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
+    /* Hava ikonları normalde tek renk; seçiliyken vurgu renkleri çıkar (Özcan 02.12 03:54) */
+    /* Seçili havada güneş Lens sarısı, bulut beyaz (Özcan 03.12 12:53); açık temalarda bulut görünsün diye gri-mavi. */
+    #hava-pop button.on { --ac-gy: #FFC83A; --ac-bw: #FFFFFF; }
+    :is([data-t=acik], [data-t=kagit]) #hava-pop button.on { --ac-bw: #8FA3B8; }
+    :is(#hava-pop, #gok-pop, #goruntu-pop) button.on { --ac-f: #FFD35A; --ac-o: #F6A623; --ac-b: #4FA6EE; --ac-lb: #9BD3F7; --ac-r: #E5483A; --ac-s: #B9C9D8; --ac-m: #2ECC71; }
+    /* Seçili olmayanlar soluk gri değil, beyaz (koyu temada) (Testçi 02.12) */
+    :is(#hava-pop, #gok-pop, #goruntu-pop) .pi > button { color: var(--tx); }
+    #b-tema { position: fixed; z-index: 10; top: 16px; right: 16px; display: grid; place-items: center; width: var(--k1); height: var(--k1); padding: 0; border-radius: var(--r1); cursor: pointer;
+      color: var(--tx); background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: var(--kn) solid var(--bl); box-shadow: var(--sh); }
+    #b-tema svg.i { width: var(--i1); height: var(--i1); } /* ikon standardı 60 → 40 (Özcan 02.12) */
+    #b-tema:hover { background: var(--fld, var(--bg)); }
+    #rail .rb.gok.on { --ac-o: #F6A623; --ac-f: #FFD35A; --ac-g: #2ECC71; }
+    /* Arka Plan varsayılandayken (Fiziksel %100) sütun düğmesi ve seçenekler renksiz; değişen renkli (Özcan 03.12 23:58). */
+    /* Hava ikonu etkinken renkli: güneş sarı, bulut beyaz, yağmur mavi (Özcan 04.12 03:59 "icon renkli olsun aktifken"). */
+    #rail .rb.hava:is(.on, .degisti) { --ac-gy: #FFC83A; --ac-bw: #FFFFFF; --ac-b: #4FA6EE; }
+    #rail .rb.saat:is(.on, .degisti) { --ac-bw: #FFFFFF; } /* güneş saati kadranı beyaz, güneş sarı (Özcan 04.12 04:00 "beyaz renkli olsun") */
+    :is([data-t=acik], [data-t=kagit]) #rail .rb:is(.hava, .saat):is(.on, .degisti) { --ac-bw: #8FA3B8; }
+    #rail .rb.gok:not(.on):not(.degisti) { --ac-o: currentColor; --ac-f: none; --ac-g: currentColor; }
+    #rail .rb.gok.degisti { --ac-o: #F6A623; --ac-f: #FFD35A; --ac-g: #2ECC71; } /* seçim varsa turuncu, açık düğme gibi (Özcan 04.12 00:13) */
+    #gok-pop .pi:not(.on) > button { --ac-y: currentColor; --ac-b: currentColor; --ac-r: currentColor; }
+    /* Gökyüzü seçeneklerinin altındaki HDRI dosyası ve renk kutusu */
+    #gok-pop .gk-ek { display: flex; align-items: center; justify-content: center; max-width: 120px; font-size: var(--y4); font-weight: 600; background: rgba(28,27,30,.82); color: var(--tx); border: var(--ks) solid var(--bl); border-radius: 8px; padding: 3px 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+    #gok-pop .gk-ek input[type=file] { display: none; }
+    /* Düz renk: Renk düğmesinin üstünde tek palet ikonu, basınca renk seçici açılır (Özcan 03.12 "ikon tek olsun"). */
+    /* HDRI'nin üstünde Dosya aç (klasör) düğmesi (Özcan 02.12). */
+    #gok-pop .pi.ust.hdri-ac { display: grid; place-items: center; width: var(--k1); height: var(--k1); box-sizing: border-box; border-radius: var(--r1); background: rgba(28,27,30,.58); border: var(--ks) solid var(--bl); box-shadow: var(--sh); color: var(--tx); cursor: pointer; }
+    [data-t=acik] #gok-pop .pi.ust.hdri-ac { background: rgba(251,249,246,.62); }
+    #gok-pop .pi.ust.hdri-ac:hover { filter: brightness(1.18); }
+    #gok-pop .pi.ust.hdri-ac input, #gok-pop .pi.ust.hdri-ac span { display: none; }
+    #gok-pop .pi[data-v="hdri"]:not(.on) > .pi.ust.hdri-ac { display: none; }
+    /* Lens temasında renk seçici (Özcan 03.12, tasarımcı ölçüleri): palet düğmesi sağ alt yuvada, panel gok-pop'un altında. */
+    /* Renk paleti (Özcan 03.12 10:26, pah_es_merkezli B): 5 sütun, kutular düğme boyu ve düğme pahı, kap pahı dışta.
+       Sağ kenarı alt şeridin sağ kenarıyla hizalı, şeridin bir ara üstünde (50'de 234 × 305).
+       Satırlar: renk tonu şeridi (yarım düğme), 4×3 SV + 3 koyu ton, 4 açık ton + seçili, RGB + 3 alan + pipet, HEX + alan + palet. */
+    #renk-pop { position: fixed; z-index: 12; display: flex; flex-direction: column; gap: var(--ga); box-sizing: border-box; width: calc(var(--k2) * 5 + var(--ga) * 4 + var(--ks) * 2); padding: 0; background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: var(--ks) solid var(--bl); border-radius: var(--r1); box-shadow: var(--sh); color: var(--tx); }
+    #renk-pop .hue { position: relative; height: calc(var(--k2) / 2); margin: 0 3px; cursor: ew-resize; touch-action: none; }
+    #renk-pop .hue::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 10px; margin-top: -5px; border-radius: 5px; background: linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+    #renk-pop :is(.sv, .hue) > i { position: absolute; width: 16px; height: 16px; border-radius: 50%; transform: translate(-50%, -50%); border: 2.5px solid #fff; box-shadow: 0 1px 5px rgba(0,0,0,.45); box-sizing: border-box; pointer-events: none; }
+    #renk-pop .sv > i { width: 14px; height: 14px; border-width: 2px; }
+    #renk-pop .hue > i { top: 50%; }
+    #renk-pop :is(.sv, .hue) > i.etkin { box-shadow: 0 0 0 3px #FF6A3D, 0 1px 5px rgba(0,0,0,.45); }
+    #renk-pop .ust { display: flex; gap: var(--ga); height: calc(var(--k2) * 3 + var(--ga) * 2); }
+    #renk-pop .sv { position: relative; flex: 1; border-radius: var(--r2); cursor: crosshair; touch-action: none; }
+    #renk-pop .koyu { display: flex; flex-direction: column; gap: var(--ga); }
+    #renk-pop .acik, #renk-pop .sat { display: grid; grid-template-columns: repeat(5, var(--k2)); gap: var(--ga); }
+    #renk-pop .sat.hexs .alan { grid-column: span 3; }
+    #renk-pop .tk { width: var(--k2); height: var(--k2); padding: 0; border: 0; border-radius: var(--r2); cursor: pointer; box-shadow: inset 0 0 0 1px rgba(255,255,255,.22); }
+    #renk-pop .tk:hover:not(.on) { box-shadow: inset 0 0 0 2px rgba(255,255,255,.75); }
+    #renk-pop .tk.on { box-shadow: inset 0 0 0 2px #FF6A3D, inset 0 0 0 3px rgba(255,255,255,.3); }
+    #renk-pop .et { display: grid; place-items: center; height: var(--k2); font-size: var(--y4); font-weight: 700; color: var(--mut); letter-spacing: .02em; }
+    #renk-pop .alan { position: relative; display: block; height: var(--k2); border-radius: var(--r2); background: var(--fld); cursor: text; }
+    #renk-pop .alan input { position: absolute; inset: 0; width: 100%; height: 100%; box-sizing: border-box; padding: 0 1px; border: 0; outline: none; background: none; color: var(--tx); font: inherit; font-size: var(--y2); font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; text-transform: uppercase; }
+    #renk-pop .alan:focus-within { box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
+    #renk-pop :is(.pipet, .pal-k) { display: grid; place-items: center; width: var(--k2); height: var(--k2); padding: 0; border: 0; border-radius: var(--r2); background: var(--fld); color: var(--tx); cursor: pointer; }
+    #renk-pop :is(.pipet, .pal-k):hover { background: var(--hov); }
+    #renk-pop .pipet.on { background: rgba(255,106,61,.16); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
+    #renk-pop :is(.pipet, .pal-k) svg.i { width: var(--i2); height: var(--i2); }
+    /* Renk düğmesi seçiliyken içi seçili renkle dolu, turuncu halka kalır (Özcan 03.12). */
+    #gok-pop .pi[data-v="renk"].on > button { background: var(--renk, #fff) !important; box-shadow: inset 0 0 0 2px #FF6A3D, var(--sh) !important; }
+    #gok-pop .pi[data-v="renk"].on > button svg.i { visibility: hidden; }
+    body.pipet-modu #view { cursor: crosshair; }
+    #gok-pop .gk-ek input[type=color] { width: 34px; height: 20px; border: 0; padding: 0; background: none; cursor: pointer; }
+    :is(#rail, #rail-alt) .rb:is(.on, .degisti) { opacity: 1; background: rgba(255,106,61,.16); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); } /* .degisti: menüde varsayılandan farklı ayar var, kapalıyken de turuncu (Özcan 04.12 00:20) */
+    #rail .rsep { height: 1px; margin: 0 7px -1px; background: var(--line); flex: none; }
+    #rail-tip { position: fixed; z-index: 21; pointer-events: none; background: var(--tipbg); color: var(--tiptx); font-size: var(--y3); font-weight: 500;
+      white-space: nowrap; height: 32px; line-height: 32px; box-sizing: border-box; padding: 0 12px; border-radius: 10px; box-shadow: 0 4px 14px rgba(0,0,0,.25); transform: translate(-100%, -50%); display: none; }
+    #rail-tip.sag { transform: translate(0, -50%); } /* düğmenin dikey ortasından sağa (Özcan 04.12 00:32) */
+    body.perf-nocam :is(#rail, #rail-alt) { backdrop-filter: none !important; }
+    
+    
+    
+    
+    
+    
+    .row { display: flex; justify-content: space-between; gap: 16px; color: var(--mut); margin: 4px 0; }
+    .row b { color: var(--tx); font-weight: 500; font-variant-numeric: tabular-nums; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    button { font: inherit; }
+    .btn { border: 0; background: var(--chip); color: var(--tx); border-radius: 10px; padding: 5px 10px; font-size: var(--y3); cursor: pointer; }
+    .btn:hover { background: var(--hov); }
+    .btn.on { box-shadow: 0 0 0 2px var(--acc); }
+    #corner .ib { display: grid; place-items: center; width: var(--k3); height: var(--k3); border-radius: var(--r3); border: 0; background: none; color: var(--mut); /* sürekli seçili görünmesin (Özcan 02.12): yalnız üstüne gelince ve kartı açıkken vurgulu */ cursor: pointer; padding: 0; flex: none; }
+    #corner .ib svg.i { width: var(--i3); height: var(--i3); }
+    #corner .ib:hover { background: var(--hov); color: var(--tx); }
+    #corner .ib[aria-pressed="true"] { background: rgba(255,106,61,.16); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
+    #corner #b-test { margin-left: 0; } /* sağ uçta, i ile simetrik (Özcan 01.12, A · Hız göstergesi) */
+    #info-card { position: fixed; z-index: 9; bottom: 16px; width: 250px; padding: 16px; background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: var(--kn) solid var(--bl); border-radius: var(--r1); box-shadow: var(--sh); }
+    
+    #info-card.hidden { display: none; }
+    /* Test bulguları: hapın sağına açılır, Bilgi kartıyla simetrik (Özcan 01.12 21:51). */
+    #test-card { position: fixed; z-index: 9; bottom: 16px; width: 250px; padding: 16px; background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: var(--kn) solid var(--bl); border-radius: var(--r1); box-shadow: var(--sh); }
+    #test-card.hidden { display: none; }
+    #test-card .btn { margin-top: 10px; }
+    :is(#test-card, #info-card) .btn { height: var(--k3); }
+    #test-card #perf-out:not(:empty) { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); }
+    #info-card .btn { margin-top: 10px; }
+    
+
+    /* Hazır ayarlar */
+    .presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; margin-bottom: 2px; }
+    
+    
+    
+    
+    
+    input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 18px; margin: 0; background: transparent; --v: 50%; cursor: pointer; }
+    input[type=range]::-webkit-slider-runnable-track { height: 3px; border-radius: 2px;
+      background: linear-gradient(90deg, #FFC857, #FF5E3A) 0 0 / var(--v) 100% no-repeat, var(--trk); }
+    input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5.5px; border-radius: 50%;
+      background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.35), 0 0 0 3px rgba(255,106,61,.22); }
+    input[type=range]::-moz-range-track { height: 3px; border-radius: 2px; background: var(--trk); }
+    input[type=range]::-moz-range-progress { height: 3px; border-radius: 2px; background: var(--fill); }
+    input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.35), 0 0 0 3px rgba(255,106,61,.22); }
+    select, input[type=number], input[type=text] { width: 100%; background: var(--fld); color: var(--tx); border: 0; border-radius: 9px;
+      padding: 5px 8px; font: inherit; font-size: var(--y3); outline: none; }
+    select:focus, input[type=number]:focus, input[type=text]:focus { box-shadow: 0 0 0 2px rgba(255,106,61,.45); }
+    select option { background: #2a2826; color: #F4F1EC; }
+    input[type=color] { width: 100%; height: 26px; border: none; background: none; padding: 0; }
+    /* Onay kutuları anahtar (switch) görünümünde */
+    input[type=checkbox] { -webkit-appearance: none; appearance: none; width: 44px; height: 24px; border-radius: 12px; background: var(--trk);
+      position: relative; flex: none; margin: 0; cursor: pointer; transition: background .2s; }
+    input[type=checkbox]::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: left .2s; }
+    input[type=checkbox]:checked { background: var(--acc); }
+    input[type=checkbox]:checked::after { left: 22px; }
+    input[type=checkbox]:disabled { opacity: .4; cursor: default; }
+    label.chk, #controls label { display: flex; align-items: center; gap: 8px; color: var(--tx); font-size: var(--y3); margin: 6px 0; cursor: pointer; user-select: none; }
+    .seg { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--fld); border-radius: 10px; padding: 2px; gap: 2px; margin-bottom: 6px; }
+    
+    .seg button { border: 0; background: none; color: var(--mut); font-size: var(--y3); padding: 4px 0; border-radius: 8px; cursor: pointer; }
+    .seg button.on { background: var(--segon); color: var(--segtx); font-weight: 600; }
+    label.file { display: block; margin: 4px 0; cursor: pointer; color: var(--acc); }
+    label.file input { display: none; }
+    
+    
+    
+    
+    
+    
+    
+    
+    #controls { display: flex; flex-direction: column; }
+    
+    
+    
+    
+    
+
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    .dt2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+    /* Güneş şeridi (Özcan 03.12 11:52, gunes_seridi_v4): gün, ay, şehir, Gölge, kuzey, saat. Alanlar düğme boyunda
+       (gün 1, ay 2, şehir 3 düğme genişliği); Gölge, kuzey ve saatin listesi altında dik kap olarak açılır.
+       SU izle açıkken Gölge dışındakiler soluk ve dokunulmaz. */
+    #saat-pop .sk { display: flex; gap: var(--ga); transition: opacity .2s; }
+    #saat-pop.su-izle .sk { opacity: .38; }
+    #saat-pop.su-izle .sk > * { pointer-events: none; }
+    #saat-pop :is(select, input[type=number]) { height: var(--k2); box-sizing: border-box; border-radius: var(--r2); font-size: var(--y2); font-weight: 600; text-align: center; text-align-last: center; padding: 0 4px !important; margin: 0; -webkit-appearance: none; appearance: none; -moz-appearance: textfield; background-image: none !important; cursor: pointer; }
+    #saat-pop input[type=number]::-webkit-inner-spin-button, #saat-pop input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+    #saat-pop #e-day { width: var(--k2); cursor: text; }
+    #saat-pop #e-month { width: calc(var(--k2) * 2 + var(--ga)); }
+    #saat-pop #e-city { width: calc(var(--k2) * 3 + var(--ga) * 2); }
+    #saat-pop .gs { position: relative; display: flex; }
+    #saat-pop .gs button { position: relative; display: grid; place-items: center; width: var(--k2); height: var(--k2); padding: 0 !important; border: 0; border-radius: var(--r2); background: none; color: var(--tx); cursor: pointer; }
+    #saat-pop .gs button svg.i { width: var(--i2); height: var(--i2); }
+    #saat-pop .gs button.pasif { opacity: .38; }
+    #saat-pop .gs.kuzey > .ld { align-content: center; gap: 0; }
+    #saat-pop .gs .nokta { position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: #FF6A3D; display: none; }
+    #saat-pop.su-izle .gs.golge:not(.acik) .nokta { display: block; }
+    #saat-pop .gl { position: absolute; left: calc(var(--ks) * -1); top: calc(100% + var(--ks) + var(--ga)); display: flex; flex-direction: column; gap: var(--ga); padding: 0;
+      background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: var(--ks) solid var(--bl); border-radius: var(--r1); box-shadow: var(--sh); }
+    #saat-pop .gs:not(.acik) > .gl { display: none; }
+    #saat-pop .gl > button[hidden], #fare-pop .fl > button[hidden] { display: none; } /* listede seçili olan görünmez */
+    #saat-pop .gl.bos { display: none; }
+    #saat-pop .gl.yukari { top: auto; bottom: calc(100% + var(--ks) + var(--ga)); }
+    #saat-pop .gl > button.on { --ac-o: #F6A623; --ac-y: #FFC83A; --ac-yf: rgba(255,200,58,.35); --ac-h: #FF8A5F; --ac-r2: #F07A2C; --ac-n: #A9C1FF; --ac-nf: rgba(169,193,255,.25); --ac-s2: #FFE27A; }
+    #rail-tip.ust { transform: translate(-50%, -100%); }
+    #rail-tip.alt { transform: translate(-50%, 0); }
+    #rail .rb.saat svg.i { overflow: visible; } /* güneş ışınları ikon kutusunu yarım birim aşar */
+    /* Gün kutusunda ok yok, tıklayınca elle yazılır; ay kutusunda ok yok, en uzun ay adı kadar dar (Özcan 02.12). */
+    
+    /* Fare menüsü: üç fare ikonu, altında tuşun işi; tıklayınca Döndür → Kaydır → Yok (Özcan 02.12). */
+    /* Görüntü: Hızlı/Dengeli/Keskin | SketchUp/Sinematik (Özcan 02.12 "üç kip"); çözünürlük alt ortada. */
+    /* Çözünürlük göstergesi çerçevesiz, öbür göstergelerle aynı 44 px, alttaki % yazısının tam üstünde (Özcan 02.12). */
+    /* Ayarlar şeridi (Özcan 03.12): çarkın solunda, 52 yükseklik, köşe 14, içte 44'lük düğmeler, ara 4. */
+    #ayar-pop { position: fixed; z-index: 11; display: flex; align-items: center; gap: var(--ga); padding: var(--pk2); background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: var(--ks) solid var(--bl); border-radius: var(--r1); box-shadow: var(--sh); }
+    #ayar-pop.hidden { display: none; }
+    #ayar-pop > button { width: var(--k3); height: var(--k3); padding: 0 !important; display: grid; place-items: center; border: 0; border-radius: var(--r3); background: none; color: var(--tx); cursor: pointer; }
+    #ayar-pop > button.boyut { position: relative; font-family: inherit; font-size: var(--y3); font-weight: 700; font-variant-numeric: tabular-nums; } /* sayı 12 px kalın, ikon yok */
+    /* Sayının çevresinde düğme sınırı: boyutu değiştiren bir düğme olduğu belli olsun (Özcan 03.12). */
+    #ayar-pop > button.boyut::after { content: ''; position: absolute; left: 50%; top: 50%; width: calc(var(--i3) * 20 / 24 + 1px); height: calc(var(--i3) * 20 / 24 + 1px); transform: translate(-50%, -50%); box-sizing: border-box; border: 2px solid currentColor; border-radius: calc(var(--i3) * 5.5 / 24); pointer-events: none; } /* Kenarlık ikonunun dış çerçevesiyle aynı boy (Özcan 04.12 12:16 "bunlar eşit olsun") */
+    #ayar-pop > button svg.i { width: var(--i3); height: var(--i3); }
+    #ayar-pop > button:hover:not(.on) { background: var(--hov); }
+    #ayar-pop > button.on { background: rgba(255,106,61,.16); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
+    #s-fps { cursor: pointer; display: inline-flex; align-items: center; height: var(--k3); padding: 0 calc(8px * var(--o)); border-radius: var(--r3); } /* basınca kare sınırı 30/60/120/240 (Özcan 03.12 22:04) */
+    #s-fps:hover { background: var(--hov); color: var(--tx); } /* üstüne gelince diğer düğmeler gibi (Özcan 04.12 07:10) */
+    #s-fps small { font-size: .78em; opacity: .6; margin-left: 1px; font-weight: inherit; }
+    #s-fps .bf { margin-left: .3em; } /* düğme kutusunda boşluk silinmesin */
+    /* FPS göstergesi (Özcan 02.12): bağlıyken daire; FPS yüksekken büyük ve yeşil, düşünce küçülüp kırmızı (viewer.js --f ve --fc). */
+    #status.ok i { width: calc(18px * var(--o)); height: calc(18px * var(--o)); background: none; box-shadow: none; display: grid; place-items: center; position: relative; animation: lens-kalp 1.1s ease-out infinite; }
+    /* Kalp atışı gibi iki vuruş: daire büyüyüp parlar, sonra söner (Özcan 02.12). Yalnız transform/opacity, çizimi yormaz. */
+    #status.ok i::before { content: ""; position: absolute; left: 50%; top: 50%; width: calc((7px + var(--f, 0) * 11px) * var(--o)); height: calc((7px + var(--f, 0) * 11px) * var(--o)); margin: calc(((7px + var(--f, 0) * 11px) * var(--o)) / -2) 0 0 calc(((7px + var(--f, 0) * 11px) * var(--o)) / -2);
+      border-radius: 50%; background: var(--fc, #3ECF8E); opacity: 0; animation: lens-kalp-isik 1.1s ease-out infinite; pointer-events: none; }
+    @keyframes lens-kalp { 0% { transform: scale(1); } 12% { transform: scale(1.22); } 24% { transform: scale(1); } 36% { transform: scale(1.14); } 52%, 100% { transform: scale(1); } }
+    @keyframes lens-kalp-isik { 0% { transform: scale(1); opacity: .55; } 45% { transform: scale(2.1); opacity: 0; } 100% { transform: scale(2.1); opacity: 0; } }
+    body.perf-nocam #status.ok i, body.perf-nocam #status.ok i::before { animation: none; }
+    #status.ok i::after { content: ""; width: calc((7px + var(--f, 0) * 11px) * var(--o)); height: calc((7px + var(--f, 0) * 11px) * var(--o)); border-radius: 50%;
+      background: var(--fc, #3ECF8E); box-shadow: 0 0 0 2px rgba(255,255,255,.08); transition: width .4s, height .4s, background .4s; }
+    /* FPS ekranın tazeleme hızının %85'ini geçince daire logodaki gibi parlar (Özcan 03.12): turuncu geçiş ve yumuşak ışıma. */
+    /* Parlarken üstteki Live logosu gibi çalışır (Özcan 03.12 13:05 "rengi değil çalışması"): dairenin çevresinde aynı
+       turuncu-sarı ışık yayı saat yönünde döner (lv-spin, 2.4 sn); daire kendi rengini korur. */
+    #status.ok i .even { position: absolute; inset: calc(-7px * var(--o)); border-radius: 50%; pointer-events: none; opacity: 0; transition: opacity .4s;
+      background: conic-gradient(from 0deg, rgba(255,94,58,0) 0deg, rgba(255,94,58,.55) 110deg, #FF8A5F 165deg, #FFC857 200deg, transparent 200.5deg);
+      -webkit-mask: radial-gradient(circle, transparent 62%, #000 64%, #000 86%, transparent 88%); mask: radial-gradient(circle, transparent 62%, #000 64%, #000 86%, transparent 88%); }
+    #status.ok.parla i .even { opacity: 1; animation: lv-spin 2.4s linear infinite; }
+    #status.ok.parla i { animation: none; } /* parlarken kalp atışı durur, yalnız ışık döner */
+    #status.ok.parla i::before { animation: none; opacity: 0; }
+    body.perf-nocam #status.ok.parla i .even { animation: none; }
+    #fare-pop { position: fixed; z-index: 11; display: flex; gap: var(--ga); padding: var(--pk3); transform: translateY(-50%); background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: var(--ks) solid var(--bl); border-radius: var(--r1); box-shadow: var(--sh); }
+    #fare-pop.hidden { display: none; }
+    /* Fare menüsü A · yalnız ikon (Özcan 02.12): 4 fare (yan tuş en solda); her birinin altında şeridin dışında işlev düğmesi. */
+    #fare-pop .fi { display: flex; flex-direction: column; align-items: center; gap: 0; width: var(--k3); }
+    #fare-pop .fi > button { display: grid; place-items: center; width: var(--k3); height: var(--k3); border: 0; border-radius: var(--r3); background: none; color: var(--tx); cursor: pointer; padding: 0; position: relative; }
+    #fare-pop .fi > button:hover { background: var(--hov); }
+    #fare-pop .fi > button svg.i { width: var(--i3); height: var(--i3); }
+    /* Her farenin altında, şeridin dışında ayrı işlev düğmesi (hava menüsündeki alt düğmeler gibi). */
+    #fare-pop .fi { position: relative; }
+    #fare-pop .fi > .fb { position: absolute; left: 50%; bottom: calc(100% + var(--ks) + var(--ga)); /* işlevler farelerin üstünde (Özcan 03.12 13:02) */ width: var(--k1); height: var(--k1); margin-left: calc(var(--k1) / -2); border-radius: var(--r1); color: #FF8A5F;
+      background: rgba(28,27,30,.58); backdrop-filter: blur(22px) saturate(1.5); border: var(--ks) solid var(--bl); box-shadow: var(--sh); }
+    [data-t=acik] #fare-pop .fi > .fb { background: rgba(251,249,246,.62); }
+    #fare-pop .fi > .fb:hover { background: var(--hov); }
+    #fare-pop .fi > .fb svg.i { width: var(--i3); height: var(--i3); }
+    #fare-pop .fi > .fb.bos { color: var(--mut); }
+    #fare-pop .fi > .fb.on { background: linear-gradient(rgba(255,106,61,.16), rgba(255,106,61,.16)), rgba(28,27,30,.58); box-shadow: inset 0 0 0 1px rgba(255,106,61,.55), var(--sh); } /* seçilen işlev alttaki düğmede etkin */
+    #fare-pop .fi.secili > button:not(.fb) { background: rgba(255,106,61,.16); box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
+    /* İşlev listesi seçilen farenin altında: 44x34 ikon düğmeleri, dikey, koyu kap. */
+    #fare-pop .fl { position: absolute; top: calc(100% + 7px); left: 0; display: flex; flex-direction: column; gap: var(--ga); padding: 0; box-sizing: border-box;
+      background: rgba(28,27,30,.82); backdrop-filter: blur(22px) saturate(1.5); border: var(--ks) solid var(--bl); border-radius: var(--r1); box-shadow: var(--sh); }
+    #fare-pop .fl.hidden { display: none; }
+    #fare-pop .fl.yukari { top: auto; bottom: calc(100% + var(--ks) + var(--ga) * 2 + var(--k1)); } /* işlev düğmelerinin üstünde açılır */
+    #fare-pop .fl > button { display: grid; place-items: center; width: var(--k3); height: var(--k3); padding: 0; border: 0; border-radius: var(--r3); background: none; color: var(--tx); cursor: pointer; }
+    #fare-pop .fl > button:hover { background: rgba(255,255,255,.12); }
+    #fare-pop .fl > button svg.i { width: var(--i3); height: var(--i3); }
+    #fare-pop .fl > button.on { background: rgba(255,106,61,.16); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
+    #gok-pop .pi.ust.hdri-ac svg.i { width: var(--i4); height: var(--i4); } /* K44 → ikon 30 */
+    
+    .nb { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
+    .nb .t { font-size: var(--y3); color: var(--mut); }
+    .nb .t b { color: var(--tx); }
+    
+    
+    
+    
+    
+    
+    
+    
+    .fill { position: relative; height: 32px; border-radius: 10px; background: var(--fld); overflow: hidden; display: flex; align-items: center;
+      justify-content: space-between; padding: 0 11px; font-size: var(--y3); cursor: ew-resize; touch-action: none; user-select: none; outline: none; --v: 50%; }
+    
+    .fill::before { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--v); background: linear-gradient(90deg, rgba(255,200,87,.28), rgba(255,94,58,.45));
+      border-right: 2px solid #FF7A3D; pointer-events: none; }
+    .fill:focus-visible { box-shadow: 0 0 0 2px rgba(255,106,61,.5); }
+    .fill span, .fill b { position: relative; pointer-events: none; }
+    .fill span { color: var(--mut); }
+    .fill b { font-weight: 650; font-variant-numeric: tabular-nums; }
+    .fill b input { pointer-events: auto; }
+    .fill-edit { width: 60px !important; text-align: right; padding: 2px 6px !important; }
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    /* Sol alt (tasarım F): Sahne düğmesinin üstünde görünüm paneli, etkin sahne kartı,
+       öbür sahnelerin ad listesi ve "Sahne ekle"; hepsi sahne kartlarıyla aynı açıda. */
+    /* Görünüm paneli, etkin kart, ad listesi ve Sahne düğmesi tek düzlemde, sağa doğru daralan tek pano: üst kenar aşağı,
+       alt kenar yukarı, ikisi de --dock-aci derece (perspektifi viewer.js tiltDock kurar). Bloklar arası boşluklar eşit (--gap). */
+    #dock { --gap: 12px; --dock-aci: 15; position: fixed; z-index: 9; left: 16px; bottom: 16px; width: 250px; display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap);
+      pointer-events: none; --sbg: var(--bg); transform: perspective(1000px) rotateY(21deg); transform-origin: left center; }
+    /* Kartlar üst ortadaki çubukla aynı saydamlıkta ve buzlu (Özcan). */
+    #vpad, #b-sahne, #stage .stage-list, #stage .stage-pv { backdrop-filter: blur(22px) saturate(1.5); }
+    #dock-body { display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap); }
+    #dock-body.hidden { display: none; }
+    /* Sahne düğmesi: üst çubuktaki gibi tek ikonlu hap, yazı ve sayı yok. */
+    #b-sahne { display: flex; padding: var(--pk1); border-radius: var(--r1); border: var(--kn) solid var(--bl); background: var(--sbg); color: var(--mut);
+      font: inherit; cursor: pointer; box-shadow: var(--sh); }
+    #b-sahne .tbi { display: grid; place-items: center; width: var(--k2); height: var(--k2); border-radius: var(--r2); } /* düğme 60×60 (Özcan 02.12) */
+    #b-sahne { width: var(--k1); height: var(--k1); box-sizing: border-box; padding: 0; flex: none; align-items: center; justify-content: center; } /* Ayarlar kabıyla aynı boy (Özcan 04.12 00:32) */
+    #b-sahne .tbi svg.i { width: var(--i2); height: var(--i2); }
+    #b-sahne:hover .tbi { background: var(--hov); color: var(--tx); }
+    #b-sahne.hidden { display: none; } /* bölüm açıkken düğme yok; × kapatır */
+    #dock > *, #dock-body > * { pointer-events: auto; }
+    #dock-body { pointer-events: none !important; }
+    #vpad { position: relative; z-index: 2; width: 180px; box-sizing: border-box; padding: 7px; background: var(--sbg); border: var(--kn) solid var(--bl); border-radius: var(--r1);
+      box-shadow: 0 10px 24px rgba(0,0,0,.4); }
+    #vpad.hidden { display: none; }
+    /* Özcan (02.12): +, Lens logosu, × satırı sahne kutusunun en altında (view_pad.js headHost ile #stage'e taşınır). */
+    #stage .vp-head { display: flex; align-items: center; gap: var(--ga); height: var(--k1); padding: 0 var(--kn); /* kap k1, düğmeler k2, her yanda eşit ara (Özcan 04.12 07:23 "hover vurgusu ayrılan yeri aşmış") */ box-sizing: border-box; width: 180px; background: var(--sbg);
+      border-radius: 0 0 var(--r1) var(--r1); box-shadow: 0 0 0 1px var(--line), 0 10px 24px rgba(0,0,0,.4); backdrop-filter: blur(22px) saturate(1.5); }
+    #stage .stage-list:has(+ .vp-head) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+    #stage .vp-head button { position: relative; border: 0; padding: 0; display: grid; place-items: center; cursor: pointer; }
+    #stage .vp-logo { width: 16px; height: 16px; flex: none; overflow: visible; }
+    #stage .vp-logo .pt { fill: url(#lv-gr); opacity: 0; }
+    #stage .vp-logo-b:hover .vp-logo .pt { animation: lv-petal 2.4s ease-in-out infinite; animation-delay: calc(var(--d) * .4s - 2.4s); }
+    #stage .vp-logo-b { width: var(--k2); height: var(--k2); border-radius: var(--r2); background: none; transition: transform .12s, background .12s; }
+    #stage .vp-logo-b:hover { background: var(--hov); }
+    #stage .vp-logo-b .vp-logo { width: var(--i3); height: var(--i3); }
+    #stage .vp-t { display: flex; align-items: center; justify-content: center; gap: 6px; }
+    #stage .vp-t { flex: 1; text-align: center; font-size: var(--y3); font-weight: 600; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #vpad button { position: relative; border: 0; border-radius: var(--r3); background: none; color: var(--tx); cursor: pointer; display: grid; place-items: center; padding: 0; }
+    #vpad button:hover { background: var(--hov); }
+    #stage .vp-add, #stage .vp-x { width: 26px; height: 22px; border-radius: 7px; color: var(--mut); }
+    /* Yeşil + büyük ve belirgin (Özcan 02.12 04:25): Lens sahnesi ekler */
+    /* Yeşil artı altlıksız (Özcan 02.12 "altyapısız yeşil artı"): yalnız kalın yeşil çizgi, hafif gölge. */
+    #stage .vp-add { width: var(--k2); height: var(--k2); border-radius: var(--r2); background: none; color: #2ECC71; filter: drop-shadow(0 1px 2px rgba(0,0,0,.45)); transition: transform .12s, color .12s; }
+    #stage .vp-add .vp-i { width: var(--i3) !important; height: var(--i3) !important; }
+    #stage .vp-add:hover { color: #2ECC71; }
+    /* Kapat × kırmızı ve + ile aynı boyda (Özcan 02.12 04:25) */
+    /* Kırmızı çarpı altlıksız (Özcan 02.12 "altyapısız kırmızı çarpı"). */
+    #stage .vp-x { width: var(--k2); height: var(--k2); border-radius: var(--r2); background: none; color: #FF4A3D; filter: drop-shadow(0 1px 2px rgba(0,0,0,.45)); transition: transform .12s, color .12s; }
+    #stage .vp-x .vp-i { width: var(--i3) !important; height: var(--i3) !important; }
+    #stage .vp-x:hover { color: #FF6A5E; }
+    #stage .vp-head button > svg { transition: transform .12s; }
+    #stage .vp-head button:hover > svg { transform: scale(1.12); } /* büyüme yalnız ikonda; vurgu kutusu yerinde kalır */
+    #vpad .vp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--ga); }
+    #vpad .vp-b { height: var(--k2); border-radius: var(--r2); transition: background .12s, color .12s, transform .12s; }
+    #vpad .vp-b.on { background: var(--grad); color: #2A1408; }
+    /* Fare üstüne gelince belirgin tepki (Özcan): açık zemin, turuncu ikon, hafif büyüme. */
+    #vpad .vp-b:hover:not(.on) { background: rgba(255,255,255,.18); color: #FF8A5F; }
+    #vpad .vp-b .vp-i { transition: transform .12s; }
+    #vpad .vp-b:hover .vp-i { transform: scale(1.1); } /* büyüme ikonda, kutu yerinde (Özcan 04.12 07:23) */
+    [data-t=acik] #vpad .vp-b:hover:not(.on) { background: rgba(34,32,29,.12); }
+    #vpad .vp-b.on:hover { filter: brightness(1.08); }
+    #vpad .vp-b:active .vp-i { transform: scale(.94); }
+    #vpad .vp-i { width: var(--i2); height: var(--i2); display: block; }
+    #stage .vp-head .vp-i { width: 14px; height: 14px; display: block; }
+    #stage .stage-list:empty + .vp-head { border-radius: var(--r1); margin-top: 2px; }
+    #stage { position: relative; width: 180px; }
+    #stage .ph { display: block; background: linear-gradient(#5F86B8, #BFD3E6 62%, #9a9a9f 62%); opacity: .7; }
+    #stage .nm span, #stage .sn span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    /* Etkin sahne kendi sırasında resimli kart (Özcan 01.12): 96px resim, 32px kalın ad, turuncu nokta ve çerçeve. */
+    /* Turuncu çerçeve kenarlık olarak (dış gölge halkası listenin kenarında kesiliyordu). */
+    #stage .sn.a { display: block; height: auto; padding: 0; margin: 4px 0; box-sizing: border-box; border: 2px solid var(--acc); border-radius: 12px; overflow: hidden;
+      background: var(--chip, rgba(255,255,255,.06)); cursor: default; scroll-snap-align: start; }
+    #stage .sn.a.none { border-color: var(--line); }
+    #stage .sn.a img, #stage .sn.a .ph { display: block; width: 100%; height: 96px; object-fit: cover; }
+    #stage .sn.a .ph { border-radius: 0; background: linear-gradient(#5F86B8, #BFD3E6 62%, #9a9a9f 62%); opacity: .7; }
+    #stage .sn.a .nm { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 7px; font-size: var(--y2); font-weight: 650; color: var(--tx); }
+    #stage .sn.a .nm i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--acc); }
+    #stage .sn.a.none .nm i { background: var(--mut); opacity: .6; }
+    /* Lens sahneleri (0.4.72, Özcan 02.12): turuncu halka nokta, seçili kartta sağ üstte kırmızı çöp kutusu; altta SketchUp sahneleri */
+    #stage .sn.lz:not(.a) > i, #stage .sn.lz .nm > i { width: 9px !important; height: 9px !important; border-radius: 50%; background: none !important; box-shadow: inset 0 0 0 2px #FF8A5F; }
+    #stage .sn.a.lz { position: relative; }
+    #stage .sn .xr { position: absolute; top: 5px; right: 5px; z-index: 2; width: 26px; height: 26px; display: grid; place-items: center; color: #FF4A3D; background: none; cursor: pointer;
+      filter: drop-shadow(0 0 1.5px rgba(0,0,0,.75)) drop-shadow(0 1px 2px rgba(0,0,0,.5)); transition: transform .12s, color .12s; }
+    #stage .sn .xr:hover { color: #FF6A5E; transform: scale(1.12); }
+    #stage .sn .ask { position: absolute; left: 0; right: 0; top: 0; height: 96px; z-index: 3; display: flex; align-items: center; justify-content: center; gap: 8px;
+      background: rgba(20,19,22,.72); color: #fff; font-size: var(--y3); font-weight: 600; white-space: nowrap; }
+    #stage .sn .ask b { display: grid; place-items: center; width: 32px; height: 32px; cursor: pointer; background: none; filter: drop-shadow(0 1px 2px rgba(0,0,0,.6)); transition: transform .12s; }
+    #stage .sn .ask .ev { color: #2ECC71; }
+    #stage .sn .ask span { font-size: var(--y1); font-weight: 700; padding: 0 4px; }
+    #stage .sn .ask .hy { color: #FF4A3D; }
+    #stage .sn .ask b:hover { transform: scale(1.15); }
+    #stage .sn .mv { flex: none; display: grid; place-items: center; width: 22px; height: 22px; margin-left: auto; border-radius: 6px; color: #FF8A5F; cursor: pointer; transition: transform .12s, color .12s; }
+    #stage .sn .mv:hover { color: #FFB08F; transform: translateY(1px) scale(1.1); }
+    #stage .sn .mv + em { margin-left: 2px; }
+    #stage .sn .mv.up:hover { transform: translateY(-1px) scale(1.1); }
+    #stage .sn em { flex: none; margin-left: auto; font-style: normal; font-size: var(--y4); color: var(--mut); font-variant-numeric: tabular-nums; }
+    #stage .sn.a em { color: #FF8A5F; }
+    /* Ad listesi: iç boşluk saydam 4px kenarlıkla verilir, böylece kayan satırlar tam o çizgide kesilir; yükseklik tam satır
+       sayısıdır (scene_stage.js fit), tekerlekle kayınca satır başına oturur: hiçbir ad yarım görünmez. */
+    #stage .stage-list { --row-h: calc(var(--k3) / 2); position: relative; width: 180px; box-sizing: border-box; margin-top: 2px;
+      padding: 0; border: 4px solid transparent; border-radius: var(--r1); background: var(--sbg); background-clip: border-box;
+      box-shadow: 0 0 0 1px var(--line), 0 10px 24px rgba(0,0,0,.4); overflow-y: auto; overflow-x: hidden; scrollbar-width: none; scroll-snap-type: y mandatory; }
+    #stage .stage-list::-webkit-scrollbar { display: none; }
+    #stage .stage-list:empty { display: none; }
+    /* Lens sahneleri +/logo/× satırının altında ayrı liste (Özcan 02.12): satır araya köprü olur. */
+    #stage .lz-list { margin-top: 0; border-top-left-radius: 0; border-top-right-radius: 0; }
+    #stage .vp-head:has(+ .lz-list:not(:empty)) { border-radius: 0; }
+    #stage .stage-list:empty + .vp-head:has(+ .lz-list:not(:empty)) { border-radius: var(--r1) var(--r1) 0 0; }
+    /* Ay ve İl listesi: Sahne listesiyle aynı boy ve görünüm (Özcan 04.12 05:14). */
+    .ac-liste { --row-h: calc(var(--k3) / 2); position: fixed; z-index: 22; box-sizing: border-box; width: max-content; padding: 0; border: 4px solid transparent; border-radius: var(--r1);
+      background: var(--sbg, var(--bg)); background-clip: border-box; backdrop-filter: blur(22px) saturate(1.5); box-shadow: 0 0 0 1px var(--line), 0 10px 24px rgba(0,0,0,.4);
+      overflow-y: auto; overflow-x: hidden; scrollbar-width: none; scroll-snap-type: y mandatory; color: var(--tx); }
+    .ac-liste::-webkit-scrollbar { display: none; }
+    .ac-liste.hidden { display: none; }
+    .ac-liste .sn { display: flex; align-items: center; gap: 8px; height: var(--row-h); scroll-snap-align: start; padding: 0 12px; border-radius: var(--r3); font-size: var(--y3); cursor: pointer; white-space: nowrap; }
+    .ac-liste .sn:hover { background: var(--hov); color: #FF8A5F; }
+    .ac-liste .sn.a { color: #FF8A5F; font-weight: 600; }
+    #saat-pop select.acik { color: #FF8A5F; }
+    #stage .sn { display: flex; align-items: center; gap: 8px; height: var(--row-h); scroll-snap-align: start; padding: 0 9px; border-radius: var(--r3); font-size: var(--y3); color: var(--tx); cursor: pointer; }
+    #stage .sn i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--mut); opacity: .6; }
+    #stage .sn.hov { background: var(--hov); color: #FF8A5F; }
+    #stage .sn.hov i { background: #FF8A5F; opacity: 1; }
+    #stage .stage-pv { position: absolute; left: 198px; width: 150px; margin-top: -43px; border-radius: 10px; overflow: hidden; border: 0; /* bordürsüz (Özcan 04.12 10:57; 0.4.84 ölçü standardıyla gelmişti) */ background: var(--sbg);
+      box-shadow: 0 14px 30px rgba(0,0,0,.45); pointer-events: none; opacity: 0; transition: opacity .12s; }
+    #stage .stage-pv.show { opacity: 1; }
+    #stage .stage-pv img, #stage .stage-pv .ph { display: block; width: 100%; height: 84px; object-fit: cover; }
+    #flash { position: fixed; z-index: 11; bottom: 18px; left: 50%; transform: translateX(-50%); opacity: 0; transition: opacity .25s;
+      pointer-events: none; background: var(--bg); backdrop-filter: blur(18px); border: var(--kn) solid var(--bl); border-radius: var(--r3);
+      box-shadow: var(--sh); height: var(--k3); box-sizing: border-box; display: flex; align-items: center; padding: 0 14px; color: var(--tx); max-width: calc(100vw - 32px); }
     #flash.on { opacity: 1; }
-    #progress { height: 3px; background: rgba(255,255,255,0.08); border-radius: 2px; margin-top: 8px; overflow: hidden; }
-    #progress div { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
-    @media (max-width: 600px) { #side { width: auto; left: 12px; top: auto; bottom: 12px; max-height: 45%; } }
+    #flash.on.act { pointer-events: auto; }
+    #flash button { margin-left: 10px; border: 0; padding: 3px 10px; border-radius: 8px; background: var(--grad); color: #2A1408; font: inherit; font-weight: 650; cursor: pointer; }
+    
+    /* Düğme kuralı (Özcan 04.12 07:32): seçili değilken silik; üstüne gelince ikonun çizgisi kalınlaşır; seçilince renklenir
+       ve kalın kalır. Kalınlık yalnız çizgide (ekranda 2 → 2,75 px, non-scaling-stroke): ikonun boyu ve yeri oynamaz. */
+    :root { --cz-k: 2.75px; }
+    html body :is(#corner .ib, #ayar-pop > button, #fare-pop .fi > button, #fare-pop .fl > button, #saat-pop .gs button, #saat-pop .gl > button, #hava-pop .pi > button, #gok-pop .pi > button, #goruntu-pop .pi > button, #b-tema, #vpad .vp-b):not(.on):not(.ib[aria-pressed="true"]) { color: var(--mut); }
+    html body :is(#corner .ib, #ayar-pop > button, #fare-pop .fi > button, #fare-pop .fl > button, #saat-pop .gs button, #saat-pop .gl > button, #hava-pop .pi > button, #gok-pop .pi > button, #goruntu-pop .pi > button, #b-tema, #vpad .vp-b):not(.on):not(.ib[aria-pressed="true"]):hover { color: var(--tx); }
+    html body :is(#rail .rb, #rail-alt .rb, #corner .ib, #bar .tb:not(.lens), #ayar-pop > button, #fare-pop .fi > button, #fare-pop .fl > button, #saat-pop .gs button, #saat-pop .gl > button, #hava-pop .pi > button, #gok-pop .pi > button, #goruntu-pop .pi > button, #b-tema, #b-sahne, #vpad .vp-b, #stage .vp-head button):is(:hover, .on, .degisti, .ib[aria-pressed="true"]) svg { stroke-width: var(--cz-k); }
+    html body :is(#rail .rb, #rail-alt .rb, #corner .ib, #bar .tb:not(.lens), #ayar-pop > button, #fare-pop .fi > button, #fare-pop .fl > button, #saat-pop .gs button, #saat-pop .gl > button, #hava-pop .pi > button, #gok-pop .pi > button, #goruntu-pop .pi > button, #b-tema, #vpad .vp-b):is(.on, .degisti, .ib[aria-pressed="true"]) { font-weight: 800; }
   </style>
   <script type="importmap">
     { "imports": { "three": "./vendor/three.module.min.js" } }
@@ -75,83 +720,204 @@
 <body>
   <canvas id="view"></canvas>
 
-  <div id="hud" class="panel">
-    <h1><img src="lens.svg" alt="">Lens <span>canlı render</span></h1>
-    <div id="status"><i></i><span id="status-text">Bağlanıyor…</span></div>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <clipPath id="cl-ust" clipPathUnits="userSpaceOnUse"><rect x="0" y="0" width="24" height="14.2" vector-effect="non-scaling-stroke"/></clipPath><clipPath id="cl-alt" clipPathUnits="userSpaceOnUse"><rect x="0" y="9.8" width="24" height="14.2" vector-effect="non-scaling-stroke"/></clipPath>
+    <!-- İkon standardı (Özcan 02.12 23:29): tek güneş/bulut/ay/yarım/fare; çizgi ekranda 2 px (non-scaling-stroke) -->
+    <symbol id="n-gunes" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" vector-effect="non-scaling-stroke"/><path d="M18.60 12.00L21.00 12.00M16.67 16.67L18.36 18.36M12.00 18.60L12.00 21.00M7.33 16.67L5.64 18.36M5.40 12.00L3.00 12.00M7.33 7.33L5.64 5.64M12.00 5.40L12.00 3.00M16.67 7.33L18.36 5.64" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="n-bulut" viewBox="0 0 24 24"><path d="M6.6 19.5h9.8a3.7 3.7 0 0 0 .5-7.4 5.1 5.1 0 0 0-9.9 1 3.2 3.2 0 0 0-.4 6.4z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="n-ay" viewBox="0 0 24 24"><path d="M19.5 14.6A8 8 0 0 1 9.4 4.5a8 8 0 1 0 10.1 10.1z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="n-yarim" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" vector-effect="non-scaling-stroke"/><path d="M12 4a8 8 0 0 1 0 16z" style="fill:var(--hf,currentColor);stroke:none" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="n-fare" viewBox="0 0 24 24"><rect x="6" y="2.6" width="12" height="18.8" rx="6" vector-effect="non-scaling-stroke"/><path d="M6 10.2h12M12 2.6v2.2M12 9.6v.6" vector-effect="non-scaling-stroke"/><rect x="10.7" y="4.8" width="2.6" height="4.8" rx="1.3" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="n-arti" viewBox="0 0 24 24"><path d="M12 5.5v13M5.5 12h13" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="n-tik" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="n-x" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-ortam" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2" vector-effect="non-scaling-stroke"/><path d="M9 1.8v1.4M3.6 3.6l1 1M1.8 8h1.4M14.4 3.6l-1 1" vector-effect="non-scaling-stroke"/><path d="M7.5 20h10a4 4 0 0 0 .4-8A5.5 5.5 0 0 0 7.6 13.6 3.2 3.2 0 0 0 7.5 20z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-sahne" viewBox="0 0 24 24"><rect x="3" y="7" width="14" height="12" rx="2" vector-effect="non-scaling-stroke"/><path d="M7 3.5h11.5A2.5 2.5 0 0 1 21 6v9" vector-effect="non-scaling-stroke"/><path d="M8.5 10.5l4 2.5-4 2.5z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-klaket" viewBox="0 0 24 24"><path d="M4 10h16v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z" vector-effect="non-scaling-stroke"/><path d="M4 10l-.6-3.2a1 1 0 0 1 .8-1.2l13.8-2.5a1 1 0 0 1 1.2.8L19.6 7z" vector-effect="non-scaling-stroke"/><path d="M5.6 5.9l2.6-.5 2 4-2.6.5zM11.6 4.8l2.6-.5 2 4-2.6.5z" fill="currentColor" stroke="none" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-grup" viewBox="0 0 24 24"><path d="M12 3l9 4.5-9 4.5-9-4.5z" vector-effect="non-scaling-stroke"/><path d="M3 12l9 4.5 9-4.5" vector-effect="non-scaling-stroke"/><path d="M3 16.5L12 21l9-4.5" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-malz" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" vector-effect="non-scaling-stroke"/><path d="M7.5 9.5a5 5 0 0 1 4-3" vector-effect="non-scaling-stroke"/><path d="M3.5 13.5c3 2 14 2 17 0" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-kut" viewBox="0 0 24 24"><path d="M12 21v-6" vector-effect="non-scaling-stroke"/><path d="M12 15c-4.5 0-7-2.3-7-5.5S8 3 12 3s7 3.3 7 6.5S16.5 15 12 15z" vector-effect="non-scaling-stroke"/><path d="M12 15l-3-3M12 13l3-2.5" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-isik" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4" vector-effect="non-scaling-stroke"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-cephe" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="1" vector-effect="non-scaling-stroke"/><path d="M4 9h16M4 15h16M10 3v18M14 9v6" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-foto" viewBox="0 0 24 24"><path d="M4 8h3l1.5-2.5h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" vector-effect="non-scaling-stroke"/><circle cx="12" cy="13" r="3.5" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-kam" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" vector-effect="non-scaling-stroke"/><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-ayar" viewBox="0 0 24 24"><path d="M9.78 5.15L10.06 2.39A9.8 9.8 0 0 1 13.94 2.39L14.22 5.15A7.2 7.2 0 0 1 16.82 6.65L19.35 5.52A9.8 9.8 0 0 1 21.29 8.87L19.04 10.50A7.2 7.2 0 0 1 19.04 13.50L21.29 15.13A9.8 9.8 0 0 1 19.35 18.48L16.82 17.35A7.2 7.2 0 0 1 14.22 18.85L13.94 21.61A9.8 9.8 0 0 1 10.06 21.61L9.78 18.85A7.2 7.2 0 0 1 7.18 17.35L4.65 18.48A9.8 9.8 0 0 1 2.71 15.13L4.96 13.50A7.2 7.2 0 0 1 4.96 10.50L2.71 8.87A9.8 9.8 0 0 1 4.65 5.52L7.18 6.65A7.2 7.2 0 0 1 9.78 5.15Z" vector-effect="non-scaling-stroke"/><circle cx="12" cy="12" r="3.2" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-ekran" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12.5" rx="2" vector-effect="non-scaling-stroke"/><path d="M9 20.5h6M12 16.5v4" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-gunes" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" vector-effect="non-scaling-stroke"/><path d="M18.60 12.00L21.00 12.00M16.67 16.67L18.36 18.36M12.00 18.60L12.00 21.00M7.33 16.67L5.64 18.36M5.40 12.00L3.00 12.00M7.33 7.33L5.64 5.64M12.00 5.40L12.00 3.00M16.67 7.33L18.36 5.64" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-gok" viewBox="0 0 24 24"><path d="M3 15c3-4 6-6 9-6s6 2 9 6" vector-effect="non-scaling-stroke"/><path d="M3 19h18" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-hava" viewBox="0 0 24 24"><path d="M7 16h10a4 4 0 0 0 .4-8A5.5 5.5 0 0 0 7 9.6 3.2 3.2 0 0 0 7 16z" vector-effect="non-scaling-stroke"/><path d="M8 19l-1 2M12 19l-1 2M16 19l-1 2" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-poz" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" vector-effect="non-scaling-stroke"/><path d="M12 3.5v17" vector-effect="non-scaling-stroke"/><path d="M12 7.5a4.5 4.5 0 0 1 0 9" fill="currentColor" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-t-cam" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4" vector-effect="non-scaling-stroke"/><path d="M8 13l5-5M8 17l9-9" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-t-pafta" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2" vector-effect="non-scaling-stroke"/><path d="M4 9.3h16M4 14.7h16M9.3 4v16M14.7 4v16" vector-effect="non-scaling-stroke" style="opacity:.55"/></symbol>
+    <symbol id="i-t-kagit" viewBox="0 0 24 24"><path d="M6 3h8.5L19 7.5V21H6z" vector-effect="non-scaling-stroke"/><path d="M14.5 3v4.5H19M9 12h7M9 15.5h7" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-r-kenar" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="5.5" vector-effect="non-scaling-stroke"/><rect x="8" y="8" width="8" height="8" rx="2" vector-effect="non-scaling-stroke" style="opacity:.45"/></symbol><!-- dış çerçeve büyük, çizgi standart (Özcan 04.12 11:35 "kalınlaştır demedim büyüt dedim") -->
+    <symbol id="i-tema" viewBox="0 0 24 24"><path d="M19.5 14.6A8 8 0 0 1 9.4 4.5a8 8 0 1 0 10.1 10.1z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-hedef" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5" vector-effect="non-scaling-stroke"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4" vector-effect="non-scaling-stroke"/><circle cx="12" cy="12" r="1.2" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-rozet" viewBox="0 0 24 24"><path d="M12 3c3 3.5 5 6.4 5 9.5a5 5 0 0 1-10 0C7 9.4 9 6.5 12 3z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-pusula" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" vector-effect="non-scaling-stroke"/><path d="M15.5 8.5l-2 5-5 2 2-5z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-klasor" viewBox="0 0 24 24"><path d="M3.5 7a1.5 1.5 0 0 1 1.5-1.5h4l2 2.2h8a1.5 1.5 0 0 1 1.5 1.5V18a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z" vector-effect="non-scaling-stroke"/><path d="M12 10.6v6M9.4 14l2.6 2.6 2.6-2.6" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-ton" viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5" vector-effect="non-scaling-stroke"/><path d="M9.2 5.5v13M14.8 5.5v13" vector-effect="non-scaling-stroke"/><rect x="9.2" y="5.5" width="5.6" height="13" style="fill:currentColor;stroke:none;opacity:.4"/><path d="M14.8 5.5h3.2a2.5 2.5 0 0 1 2.5 2.5v8a2.5 2.5 0 0 1-2.5 2.5h-3.2z" style="fill:currentColor;stroke:none"/></symbol><!-- Görüntü > Ton: açıktan koyuya üç kademe (Özcan 04.12 12:13 "ton olsun, palette olmasın") -->
+    <symbol id="i-palet" viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0 0 18c1.4 0 2.1-.9 2.1-2 0-1.2-1-1.6-1-2.7 0-1.1.9-1.9 2-1.9h2.3A3.6 3.6 0 0 0 21 10.8C20.6 6.4 16.7 3 12 3z" vector-effect="non-scaling-stroke"/><circle cx="6.9" cy="13.6" r="1.9" style="fill:#111;stroke:rgba(255,255,255,.55);stroke-width:.8"/><circle cx="7.4" cy="9.4" r="1.9" style="fill:#E5483A;stroke:none"/><circle cx="10.6" cy="6.6" r="1.9" style="fill:#2ECC71;stroke:none"/><circle cx="14.9" cy="6.7" r="1.9" style="fill:#3D8FF0;stroke:none"/><circle cx="17.9" cy="9.7" r="1.9" style="fill:#FFFFFF;stroke:none"/></symbol>
+    <symbol id="i-pipet" viewBox="0 0 24 24"><path d="M14.6 4.6a2.3 2.3 0 0 1 3.2 0l1.6 1.6a2.3 2.3 0 0 1 0 3.2l-2.6 2.6-4.8-4.8z" vector-effect="non-scaling-stroke"/><path d="M11 6.2l6.8 6.8" vector-effect="non-scaling-stroke"/><path d="M13 9l-7.2 7.2a1.4 1.4 0 0 0-.4 1V18.6h1.4a1.4 1.4 0 0 0 1-.4L15 11" vector-effect="non-scaling-stroke"/><path d="M5.4 18.6L3.8 20.2" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-k-hizli" viewBox="0 0 24 24"><path d="M13.2 2.5L5.2 13.6h6.1l-1 7.9 8-11.1h-6.1z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-k-dengeli" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" vector-effect="non-scaling-stroke"/><path d="M12 4a8 8 0 0 1 0 16z" style="fill:var(--hf,currentColor);stroke:none" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-k-keskin" viewBox="0 0 24 24"><path d="M12 2.8l1.9 6.3 6.3 1.9-6.3 1.9L12 19.2l-1.9-6.3L3.8 11l6.3-1.9z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-klaket" viewBox="0 0 24 24"><rect x="3" y="9" width="18" height="11.5" rx="1.8" vector-effect="non-scaling-stroke"/><path d="M3 9l1.6-4.6 16 0L19 9M8.2 4.4 6.6 9M13.4 4.4 11.8 9M18.6 4.4 17 9" vector-effect="non-scaling-stroke"/></symbol>
+    <!-- Görüntü ön ayarları (Özcan 02.12, tasarımcı on_ayar_ikonlari): Yükle klasör B (kesin), Varsayılan ev B, Kaydet disket A tiresiz (Özcan "ok"). -->
+    <symbol id="i-oa-yukle" viewBox="0 0 24 24"><path d="M3.5 7a1.5 1.5 0 0 1 1.5-1.5h4l2 2.2h8a1.5 1.5 0 0 1 1.5 1.5V18a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z" vector-effect="non-scaling-stroke"/><path d="M12 10.6v6M9.4 14l2.6 2.6 2.6-2.6" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-oa-ev" viewBox="0 0 24 24"><path d="M4 10.6L12 4l8 6.6V19a1 1 0 0 1-1 1h-4.6v-5.6H9.6V20H5a1 1 0 0 1-1-1z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-oa-kaydet" viewBox="0 0 24 24"><path d="M4 5a1 1 0 0 1 1-1h11.6L20 7.4V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z" vector-effect="non-scaling-stroke"/><path d="M8 4v4.6h7.2V4" vector-effect="non-scaling-stroke"/><path d="M7.5 20v-6h9v6" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-oto" viewBox="0 0 24 24"><path d="M8 17l4-10 4 10M9.4 13.6h5.2" vector-effect="non-scaling-stroke"/><path d="M4.5 9a8 8 0 0 1 13-3.6M19.5 15a8 8 0 0 1-13 3.6" vector-effect="non-scaling-stroke"/><path d="M17.8 2.8v3h-3M6.2 21.2v-3h3" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-fare" viewBox="0 0 24 24"><rect x="6" y="2.6" width="12" height="18.8" rx="6" vector-effect="non-scaling-stroke"/><path d="M6 10.2h12M12 2.6v2.2M12 9.6v.6" vector-effect="non-scaling-stroke"/><rect x="10.7" y="4.8" width="2.6" height="4.8" rx="1.3" vector-effect="non-scaling-stroke"/></symbol>
+    <!-- 0.4.75 Fare menüsü: yan tuş ve işlev ikonları (Orbit, Pan, Zoom, Etrafa bak, Güneş, Sahne, Boş) -->
+    <symbol id="i-fare-yan" viewBox="0 0 24 24"><rect x="6" y="2.6" width="12" height="18.8" rx="6" vector-effect="non-scaling-stroke"/><path d="M6 10.2h12" vector-effect="non-scaling-stroke"/><path d="M12 2.6v2.2M12 9.6v.6" vector-effect="non-scaling-stroke"/><rect x="10.7" y="4.8" width="2.6" height="4.8" rx="1.3" vector-effect="non-scaling-stroke"/><g fill="#FF8A5F" stroke="none"><rect x="3.4" y="11.6" width="2.6" height="5" rx="1.2" vector-effect="non-scaling-stroke"/></g></symbol>
+    <symbol id="i-f-dondur" viewBox="0 0 24 24"><mask id="mo-h" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><rect width="24" height="24" fill="#fff"/><path d="M5.7 12.4A6.3 6.3 0 0 1 18.3 12.4z" fill="#000"/></mask><mask id="mo-d" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><rect width="24" height="24" fill="#fff"/><path d="M7.55 16.45A6.3 6.3 0 0 1 16.45 7.55z" fill="#000"/><circle cx="17.4" cy="9.7" r="2.7" fill="#000"/></mask><mask id="mo-s" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><rect width="24" height="24" fill="#fff"/><circle cx="17.4" cy="9.7" r="2.7" fill="#000"/></mask><circle cx="12" cy="12" r="6" mask="url(#mo-s)" vector-effect="non-scaling-stroke"/><ellipse cx="12" cy="12.4" rx="10.4" ry="2.7" mask="url(#mo-h)" vector-effect="non-scaling-stroke"/><g mask="url(#mo-d)"><ellipse cx="12" cy="12" rx="10.6" ry="2.6" transform="rotate(-45 12 12)" vector-effect="non-scaling-stroke"/></g><circle cx="17.4" cy="9.7" r="1.5" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-f-kaydir" viewBox="0 0 24 24"><path d="M12 3.5v17M3.5 12h17M9.6 5.9 12 3.5l2.4 2.4M9.6 18.1l2.4 2.4 2.4-2.4M5.9 9.6 3.5 12l2.4 2.4M18.1 9.6l2.4 2.4-2.4 2.4" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-f-zoom" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" vector-effect="non-scaling-stroke"/><path d="M15.3 15.3 20.5 20.5M10.5 7.8v5.4M7.8 10.5h5.4" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-f-bak" viewBox="0 0 24 24"><path d="M2.5 12s3.5-6.2 9.5-6.2 9.5 6.2 9.5 6.2-3.5 6.2-9.5 6.2S2.5 12 2.5 12z" vector-effect="non-scaling-stroke"/><circle cx="12" cy="12" r="2.7" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-f-gunes" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.8" vector-effect="non-scaling-stroke"/><path d="M12 2.8v2.1M12 19.1v2.1M2.8 12h2.1M19.1 12h2.1M5.5 5.5 7 7M17 17l1.5 1.5M5.5 18.5 7 17M17 7l1.5-1.5" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-f-sahne" viewBox="0 0 24 24"><path d="M9 6.5 3.5 12 9 17.5M15 6.5l5.5 5.5-5.5 5.5" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-f-yok" viewBox="0 0 24 24"><path d="M3 12h2.6M8 12h2.6M13.4 12H16M18.4 12H21" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-fare-sol" viewBox="0 0 24 24"><rect x="6" y="2.6" width="12" height="18.8" rx="6" vector-effect="non-scaling-stroke"/><path d="M6 10.2h12" vector-effect="non-scaling-stroke"/><path d="M12 2.6v2.2M12 9.6v.6" vector-effect="non-scaling-stroke"/><rect x="10.7" y="4.8" width="2.6" height="4.8" rx="1.3" vector-effect="non-scaling-stroke"/><g fill="#FF8A5F" stroke="none"><path d="M10.1 3.55V9.4H6.8V8.6A5.3 5.3 0 0 1 10.1 3.55z" vector-effect="non-scaling-stroke"/></g></symbol>
+    <symbol id="i-fare-orta" viewBox="0 0 24 24"><rect x="6" y="2.6" width="12" height="18.8" rx="6" vector-effect="non-scaling-stroke"/><path d="M6 10.2h12" vector-effect="non-scaling-stroke"/><path d="M12 2.6v2.2M12 9.6v.6" vector-effect="non-scaling-stroke"/><rect x="10.7" y="4.8" width="2.6" height="4.8" rx="1.3" vector-effect="non-scaling-stroke"/><g fill="#FF8A5F" stroke="none"><rect x="10.7" y="4.8" width="2.6" height="4.8" rx="1.3" vector-effect="non-scaling-stroke"/></g></symbol>
+    <symbol id="i-fare-sag" viewBox="0 0 24 24"><rect x="6" y="2.6" width="12" height="18.8" rx="6" vector-effect="non-scaling-stroke"/><path d="M6 10.2h12" vector-effect="non-scaling-stroke"/><path d="M12 2.6v2.2M12 9.6v.6" vector-effect="non-scaling-stroke"/><rect x="10.7" y="4.8" width="2.6" height="4.8" rx="1.3" vector-effect="non-scaling-stroke"/><g fill="#FF8A5F" stroke="none"><path d="M13.9 3.55V9.4h3.3V8.6A5.3 5.3 0 0 0 13.9 3.55z" vector-effect="non-scaling-stroke"/></g></symbol>
+    <!-- Sağ kenar açma/kapama düğmeleri (Özcan seçimi 01.12, arayuz_tasarim/sag_kenar/secim.md) -->
+    <symbol id="i-r-zemin" viewBox="0 0 24 24"><path d="M2.5 17L7 10h14.5L17 17z" fill="currentColor" vector-effect="non-scaling-stroke"/></symbol>
+    <!-- Hava menüsü ikonları (Özcan 01.12 23:12: başlıklar ikon) -->
+    <!-- Hava ikonları: beyaz ince çizgi, renk yalnız vurguda (Özcan 02.12 03:48) -->
+    <!-- Zaman ikonları (Özcan 02.12 "bu tarzda çiz"): sarı güneş + turuncu ufuk çizgisi; çizginin güneşe göre yeri zamanı anlatır, gece ay. -->
+    <symbol id="i-h-sabah" viewBox="0 0 24 24"><clipPath id="nc-ust"><rect x="0" y="0" width="24" height="14.6" vector-effect="non-scaling-stroke"/></clipPath><g clip-path="url(#nc-ust)"><use href="#n-gunes" transform="translate(12 15.6) scale(0.9) translate(-12 -12)" /></g><path d="M3.5 15.6h17" style="stroke:var(--ac-h,currentColor)" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-h-ogle" viewBox="0 0 24 24"><use href="#n-gunes" transform="translate(12 10) scale(0.9) translate(-12 -12)" /><path d="M3.5 20.5h17" style="stroke:var(--ac-h,currentColor)" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-h-aksam" viewBox="0 0 24 24"><clipPath id="nc-alt"><rect x="0" y="9.4" width="24" height="15" vector-effect="non-scaling-stroke"/></clipPath><g clip-path="url(#nc-alt)"><use href="#n-gunes" transform="translate(12 8.4) scale(0.9) translate(-12 -12)" /></g><path d="M3.5 8.4h17" style="stroke:var(--ac-h,currentColor)" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-h-gece" viewBox="0 0 24 24"><use href="#n-ay" transform="translate(11.4 10.2) scale(0.78) translate(-12 -12)" /><path d="M18.6 3.4v2.6M17.3 4.7h2.6" vector-effect="non-scaling-stroke"/><path d="M3.5 20.5h17" style="stroke:var(--ac-h,currentColor)" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-h-acik" viewBox="0 0 24 24"><g style="stroke:var(--ac-gy,currentColor)"><circle cx="12" cy="12" r="4" vector-effect="non-scaling-stroke"/><path d="M18.60 12.00L21.00 12.00M16.67 16.67L18.36 18.36M12.00 18.60L12.00 21.00M7.33 16.67L5.64 18.36M5.40 12.00L3.00 12.00M7.33 7.33L5.64 5.64M12.00 5.40L12.00 3.00M16.67 7.33L18.36 5.64" vector-effect="non-scaling-stroke"/></g></symbol>
+    <symbol id="i-h-bulutlu" viewBox="0 0 24 24"><mask id="mk-bul" maskUnits="userSpaceOnUse" x="-2" y="-2" width="28" height="28"><rect x="-2" y="-2" width="28" height="28" fill="#fff" vector-effect="non-scaling-stroke"/><g style="fill:#000;stroke:#000;stroke-width:4.4"><path d="M6.6 19.5h9.8a3.7 3.7 0 0 0 .5-7.4 5.1 5.1 0 0 0-9.9 1 3.2 3.2 0 0 0-.4 6.4z" transform="translate(11.4 13.4) scale(0.95) translate(-12 -12)" vector-effect="non-scaling-stroke"/></g></mask><g mask="url(#mk-bul)"><g transform="translate(16.4 7.4) scale(0.62) translate(-12 -12)" style="stroke:var(--ac-gy,currentColor)"><circle cx="12" cy="12" r="4" vector-effect="non-scaling-stroke"/><path d="M18.60 12.00L21.00 12.00M16.67 16.67L18.36 18.36M12.00 18.60L12.00 21.00M5.40 12.00L3.00 12.00M7.33 7.33L5.64 5.64M12.00 5.40L12.00 3.00M16.67 7.33L18.36 5.64" vector-effect="non-scaling-stroke"/></g></g><use href="#n-bulut" transform="translate(11.4 13.4) scale(0.95) translate(-12 -12)" style="stroke:var(--ac-bw,currentColor)" /></symbol>
+    <symbol id="i-h-yagmur" viewBox="0 0 24 24"><use href="#n-bulut" transform="translate(12 8.6) scale(1) translate(-12 -12)" style="stroke:var(--ac-bw,currentColor)" /><path d="M9.4 18.4l-.9 2.6M12.8 18.4l-.9 2.6M16.2 18.4l-.9 2.6" style="stroke:var(--ac-b,currentColor)" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-h-kar" viewBox="0 0 24 24"><g style="stroke:var(--ac-lb,currentColor)"><path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9" vector-effect="non-scaling-stroke"/><path d="M10 4.6 12 6.4l2-1.8M10 19.4l2-1.8 2 1.8M4.9 10.2l2.6-.6-.7-2.6M19.1 13.8l-2.6.6.7 2.6M4.9 13.8l2.6.6-.7 2.6M19.1 10.2l-2.6-.6.7-2.6" vector-effect="non-scaling-stroke"/></g></symbol>
+    <symbol id="i-h-sis" viewBox="0 0 24 24"><path style="stroke:var(--ac-s,currentColor)" d="M3.5 8.2c1.6-1.4 3.2-1.4 4.8 0s3.2 1.4 4.8 0 3.2-1.4 4.8 0 2.4 1 2.6.6M3.5 12.4c1.6-1.4 3.2-1.4 4.8 0s3.2 1.4 4.8 0 3.2-1.4 4.8 0 2.4 1 2.6.6" vector-effect="non-scaling-stroke"/><path style="stroke:var(--ac-s,currentColor)" stroke-opacity=".6" d="M5.5 16.6c1.3-1.1 2.6-1.1 3.9 0s2.6 1.1 3.9 0 2.6-1.1 3.9 0" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-h-islak" viewBox="0 0 24 24"><path style="stroke:var(--ac-b,currentColor)" d="M12 3.2s6 6.6 6 10.9a6 6 0 0 1-12 0C6 9.8 12 3.2 12 3.2z" vector-effect="non-scaling-stroke"/><path d="M9.2 14.4a2.9 2.9 0 0 0 2.6 2.9" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-h-ruzgar" viewBox="0 0 24 24"><path style="stroke:var(--ac-m,currentColor)" d="M3 9.2h11.2a2.6 2.6 0 1 0-2.5-3.3M3 13h15.4a2.8 2.8 0 1 1-2.7 3.5" vector-effect="non-scaling-stroke"/><path style="stroke:var(--ac-m,currentColor)" stroke-opacity=".6" d="M3 16.8h7.5" vector-effect="non-scaling-stroke"/></symbol>
+    <!-- SketchUp gölgelerini izle (Özcan 02.12 seçimi A): SU harflerinin arkasında dolu güneş, yerde harflerin gölgesi. -->
+    <!-- Gökyüzü (Özcan 02.12 örneğine benzer özgün çizim): ortada güneş, çevresinde 2 büyük 2 küçük bulut. -->
+    <path id="gk-bulut" d="M1.6 5h6.6a1.9 1.9 0 0 0 .1-3.8A3 3 0 0 0 2.6 1.6 1.7 1.7 0 0 0 1.6 5z" vector-effect="non-scaling-stroke"/>
+    <!-- Arka Plan: çerçeve içinde manzara (Özcan 02.12 "arka plana başka bişi bul") --><symbol id="i-r-gok" viewBox="0 0 24 24"><rect x="3.2" y="4.8" width="17.6" height="14.4" rx="2.4" vector-effect="non-scaling-stroke"/><path style="stroke:var(--ac-g,#2ECC71)" d="M3.6 17.2l5.2-5.4 4.1 4.2 2.6-2.6 4.9 4.9" vector-effect="non-scaling-stroke"/><circle style="fill:var(--ac-f,#FFD35A);stroke:var(--ac-o,#F6A623)" cx="15.6" cy="9.4" r="1.8" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-h-sketchup" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3" vector-effect="non-scaling-stroke"/><path d="M4 13h16" style="stroke:var(--ac-b,currentColor)" vector-effect="non-scaling-stroke"/><text x="12" y="11" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-size="6.5" font-weight="800" style="fill:currentColor;stroke:none">SU</text></symbol>
+    <symbol id="i-h-fiziksel" viewBox="0 0 24 24"><mask id="mk-fiz" maskUnits="userSpaceOnUse" x="-2" y="-2" width="28" height="28"><rect x="-2" y="-2" width="28" height="28" fill="#fff"/><path d="M6.6 19.5h9.8a3.7 3.7 0 0 0 .5-7.4 5.1 5.1 0 0 0-9.9 1 3.2 3.2 0 0 0-.4 6.4z" transform="translate(14.2 14.6) scale(0.8) translate(-12 -12)" style="fill:#000;stroke:#000;stroke-width:4.4" vector-effect="non-scaling-stroke"/></mask><g mask="url(#mk-fiz)" style="stroke:var(--ac-y,#FFC83A)"><g transform="translate(9 9) scale(0.72) translate(-12 -12)"><circle cx="12" cy="12" r="4" vector-effect="non-scaling-stroke"/><path d="M18.60 12.00L21.00 12.00M16.67 16.67L18.36 18.36M12.00 18.60L12.00 21.00M7.33 16.67L5.64 18.36M5.40 12.00L3.00 12.00M7.33 7.33L5.64 5.64M12.00 5.40L12.00 3.00M16.67 7.33L18.36 5.64" vector-effect="non-scaling-stroke"/></g></g><use href="#n-bulut" transform="translate(14.2 14.6) scale(0.8) translate(-12 -12)"/></symbol>
+    <symbol id="i-h-hdri" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" vector-effect="non-scaling-stroke"/><ellipse style="stroke:var(--ac-b,currentColor)" cx="12" cy="12" rx="3.6" ry="8" vector-effect="non-scaling-stroke"/><path d="M4 12h16M5.5 8h13M5.5 16h13" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-h-renk" viewBox="0 0 24 24"><g style="--hf:var(--ac-r,currentColor)"><use href="#n-yarim" transform="translate(12 12) scale(1.0) translate(-12 -12)" /></g></symbol>
+    <symbol id="i-h-poz" viewBox="0 0 24 24"><g style="--hf:var(--ac-o,currentColor)"><use href="#n-yarim" transform="translate(12 12) scale(1.0) translate(-12 -12)" /></g><path d="M5.4 8.6h3M6.9 7.1v3M15 15.4h3" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-h-sugolge" viewBox="0 0 24 24"><mask id="mk-su2" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><rect width="24" height="24" fill="#fff" vector-effect="non-scaling-stroke"/><text x="12" y="16.5" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-weight="800" font-size="10.5" style="fill:#000;stroke:#000;stroke-width:2.4">SU</text></mask><g mask="url(#mk-su2)" style="color:var(--ac-y,#FFD35A)"><g transform="translate(18.4 5.6) scale(0.52) translate(-12 -12)"><circle cx="12" cy="12" r="4" vector-effect="non-scaling-stroke"/><path d="M18.60 12.00L21.00 12.00M16.67 16.67L18.36 18.36M12.00 18.60L12.00 21.00M7.33 16.67L5.64 18.36M5.40 12.00L3.00 12.00M7.33 7.33L5.64 5.64M12.00 5.40L12.00 3.00M16.67 7.33L18.36 5.64" vector-effect="non-scaling-stroke"/></g></g><path d="M3 16.5h20l-2 5.5H1z" style="fill:#6E6E76;stroke:none" vector-effect="non-scaling-stroke"/><g transform="translate(12 16.5) skewX(-38) scale(1 -.38) translate(-12 -16.5)"><text x="12" y="16.5" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-weight="800" font-size="10.5" style="fill:#26262A;stroke:none">SU</text></g><text x="12" y="16.5" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-weight="800" font-size="10.5" style="fill:#fff;stroke:none">SU</text></symbol>
+    <symbol id="i-h-birikme" viewBox="0 0 24 24"><!-- kardan adam: kırmızı atkı, havuç sola (Özcan 02.12 03:52) --><circle cx="12" cy="15.6" r="4.6" vector-effect="non-scaling-stroke"/><circle cx="12" cy="7.6" r="3" vector-effect="non-scaling-stroke"/><path style="stroke:var(--ac-o,currentColor)" d="M11.4 7.7 8.6 8.6l2.9.4" vector-effect="non-scaling-stroke"/><path style="stroke:var(--ac-r,currentColor)" d="M9.2 10.4c1.9.8 3.7.8 5.6 0M13.9 10.8l.7 2.6" vector-effect="non-scaling-stroke"/><path d="M7.6 14 4.6 12M16.4 14l3-2" vector-effect="non-scaling-stroke"/><path style="stroke:var(--ac-lb,currentColor)" d="M3 21.4c3-1.4 6-1.4 9 0s6 1.4 9 0" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-test" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" vector-effect="non-scaling-stroke"/><path d="M12 12l3.6-3.6M12 5.9v1.2M5.9 12h1.2M16.9 12h1.2" vector-effect="non-scaling-stroke"/><circle cx="12" cy="12" r="1.3" vector-effect="non-scaling-stroke"/></symbol><!-- Bilgi ile aynı daire, ibre ortadan: düğmede tam ortalı (Özcan 04.12 07:10 "test butonu dengesiz") -->
+    <symbol id="i-r-hava" viewBox="0 0 24 24"><mask id="mk-hava" maskUnits="userSpaceOnUse" x="-2" y="-2" width="28" height="28"><rect x="-2" y="-2" width="28" height="28" fill="#fff" vector-effect="non-scaling-stroke"/><g style="fill:#000;stroke:#000;stroke-width:4.4"><path d="M6.6 19.5h9.8a3.7 3.7 0 0 0 .5-7.4 5.1 5.1 0 0 0-9.9 1 3.2 3.2 0 0 0-.4 6.4z" transform="translate(13.4 9.8) scale(0.82) translate(-12 -12)" vector-effect="non-scaling-stroke"/></g></mask><g mask="url(#mk-hava)"><g transform="translate(6.0 4.8) scale(0.58) translate(-12 -12)" style="stroke:var(--ac-gy,currentColor)"><circle cx="12" cy="12" r="4" vector-effect="non-scaling-stroke"/><path d="M18.60 12.00L21.00 12.00M12.00 18.60L12.00 21.00M7.33 16.67L5.64 18.36M5.40 12.00L3.00 12.00M7.33 7.33L5.64 5.64M12.00 5.40L12.00 3.00M16.67 7.33L18.36 5.64" vector-effect="non-scaling-stroke"/></g></g><use href="#n-bulut" transform="translate(13.4 9.8) scale(0.82) translate(-12 -12)" style="stroke:var(--ac-bw,currentColor)" /><path d="M11.2 18.6l-.9 2.6M14.2 18.6l-.9 2.6M17.2 18.6l-.9 2.6" style="stroke:var(--ac-b,currentColor)" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-r-gunes" viewBox="0 0 24 24" style="overflow:visible"> <g style="color:var(--ac-bw,currentColor);stroke:var(--ac-bw,currentColor)"> <ellipse cx="12" cy="17" rx="9" ry="3.2" vector-effect="non-scaling-stroke"/> <path d="M12 17 L3.8 15.2 L4.4 17.6z" style="fill:currentColor;fill-opacity:.75;stroke:none"/> <path d="M12 17V8.5l4 8.5z" style="fill:currentColor;fill-opacity:.3;stroke-linejoin:round" vector-effect="non-scaling-stroke"/> </g> <g style="stroke:#FFC83A" vector-effect="non-scaling-stroke"> <circle cx="19.2" cy="4.4" r="2.15" style="fill:rgba(255,200,58,.35)" vector-effect="non-scaling-stroke"/> <path d="M22.75 4.40L24.05 4.40M21.71 6.91L22.62 7.82M19.20 7.95L19.20 9.25M16.69 6.91L15.78 7.82M15.65 4.40L14.35 4.40M16.69 1.89L15.78 0.98M19.20 0.85L19.20 -0.45M21.71 1.89L22.62 0.98" vector-effect="non-scaling-stroke"/> </g> </symbol> <!-- Güneş saati v2 (Özcan 03.12 15:10, F; ışınlar kenarı aşar: overflow görünür) -->
+    <symbol id="i-r-saat" viewBox="0 0 24 24"><path d="M9 6.6 9.6 2.8h4.8l.6 3.8M9 17.4l.6 3.8h4.8l.6-3.8" vector-effect="non-scaling-stroke"/><circle cx="12" cy="12" r="5.6" vector-effect="non-scaling-stroke"/><path d="M12 9.3V12l1.9 1.3" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-r-eksen" viewBox="0 0 24 24"><g stroke-width="2"><path d="M9 15V4" stroke="#4C8DFF" vector-effect="non-scaling-stroke"/><path d="M9 15l10 4" stroke="#E5484D" vector-effect="non-scaling-stroke"/><path d="M9 15l-6 4" stroke="#2ECC71" vector-effect="non-scaling-stroke"/><circle cx="9" cy="15" r="1.5" fill="currentColor" stroke="none" vector-effect="non-scaling-stroke"/></g></symbol>
+    <symbol id="i-r-cizgi" viewBox="0 0 24 24"><path d="M4 20L20 4" vector-effect="non-scaling-stroke"/><path d="M4 13l7-7M11 20l7-7" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-r-gpanel" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="5" height="5" rx="1" vector-effect="non-scaling-stroke"/><rect x="9.5" y="3.5" width="5" height="5" rx="1" vector-effect="non-scaling-stroke"/><rect x="15.5" y="3.5" width="5" height="5" rx="1" vector-effect="non-scaling-stroke"/><rect x="3.5" y="9.5" width="5" height="5" rx="1" vector-effect="non-scaling-stroke"/><rect x="9.5" y="9.5" width="5" height="5" rx="1" vector-effect="non-scaling-stroke"/><rect x="15.5" y="9.5" width="5" height="5" rx="1" vector-effect="non-scaling-stroke"/><rect x="3.5" y="15.5" width="5" height="5" rx="1" vector-effect="non-scaling-stroke"/><rect x="9.5" y="15.5" width="5" height="5" rx="1" vector-effect="non-scaling-stroke"/><rect x="15.5" y="15.5" width="5" height="5" rx="1" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-r-golge" viewBox="0 0 24 24"><mask id="mk-golge" maskUnits="userSpaceOnUse" x="-2" y="-2" width="28" height="28"><rect x="-2" y="-2" width="28" height="28" fill="#fff" vector-effect="non-scaling-stroke"/><g style="fill:#000;stroke:#000;stroke-width:4.4"><rect x="11" y="9" width="6" height="9" rx=".5" vector-effect="non-scaling-stroke"/></g></mask><g mask="url(#mk-golge)"><use href="#n-gunes" transform="translate(6.8 6.6) scale(0.58) translate(-12 -12)" /></g><rect x="11" y="9" width="6" height="9" rx=".5" vector-effect="non-scaling-stroke"/><path d="M11 18l-7 3h7l6-3" fill="currentColor" fill-opacity=".35" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-r-keskin" viewBox="0 0 24 24"><path d="M8 4h7v11H8z" vector-effect="non-scaling-stroke"/><path d="M8 15l-5 5h7l5-5z" fill="currentColor" vector-effect="non-scaling-stroke"/><path d="M19.5 3v4M17.5 5h4" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-r-gton" viewBox="0 0 24 24"><use href="#n-gunes" transform="translate(12 12) scale(1.0) translate(-12 -12)" /><path d="M12 8a4 4 0 0 1 0 8z" style="fill:currentColor;stroke:none" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-r-mesafe" viewBox="0 0 24 24"><rect x="2.5" y="6" width="8" height="13" rx=".5" vector-effect="non-scaling-stroke"/><rect x="10.5" y="8.5" width="6" height="9" rx=".5" fill="currentColor" fill-opacity=".35" vector-effect="non-scaling-stroke"/><rect x="16.5" y="10.5" width="5" height="6" rx=".5" fill="currentColor" fill-opacity=".7" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-r-kuzey" viewBox="0 0 24 24"><path d="M12 2.5l3.5 9h-7z" fill="currentColor" vector-effect="non-scaling-stroke"/><path d="M9.5 21v-6l5 6v-6" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-r-pusula2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" vector-effect="non-scaling-stroke"/><path d="M15.5 8.5l-2 5-5 2 2-5z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-r-yagmur" viewBox="0 0 24 24"><path d="M12 3s6 6.8 6 11a6 6 0 0 1-12 0c0-4.2 6-11 6-11z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-r-kar" viewBox="0 0 24 24"><path d="M12 12L12.00 2.50M12.00 7.80L13.56 6.24M12.00 7.80L10.44 6.24M12.00 4.80L13.27 3.53M12.00 4.80L10.73 3.53M12 12L20.23 7.25M15.64 9.90L17.76 10.47M15.64 9.90L16.21 7.77M18.24 8.40L19.97 8.87M18.24 8.40L18.70 6.66M12 12L20.23 16.75M15.64 14.10L16.21 16.23M15.64 14.10L17.76 13.53M18.24 15.60L18.70 17.34M18.24 15.60L19.97 15.13M12 12L12.00 21.50M12.00 16.20L10.44 17.76M12.00 16.20L13.56 17.76M12.00 19.20L10.73 20.47M12.00 19.20L13.27 20.47M12 12L3.77 16.75M8.36 14.10L6.24 13.53M8.36 14.10L7.79 16.23M5.76 15.60L4.03 15.13M5.76 15.60L5.30 17.34M12 12L3.77 7.25M8.36 9.90L7.79 7.77M8.36 9.90L6.24 10.47M5.76 8.40L5.30 6.66M5.76 8.40L4.03 8.87" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-bilgi" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" vector-effect="non-scaling-stroke"/><path d="M12 11v5.5M12 7.6v.1" vector-effect="non-scaling-stroke"/></symbol>
+  </svg>
+
+  <header id="bar">
+    <button class="tb lens is-on" id="b-live" data-tip="Live" aria-label="Live: SketchUp kamerasını izle" aria-pressed="true">
+      <span class="glow"></span>
+      <span class="even"><i style="left:11.16px;top:32.30px"></i></span>
+      <span class="k off"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42"/><path d="M50 33L21.45 16.52M64.72 41.5L64.72 8.54M64.72 58.5L93.27 42.02M50 67L78.55 83.48M35.28 58.5L35.28 91.46M35.28 41.5L6.73 57.98" transform="translate(50 50) scale(.93) translate(-50 -50)"/><polygon points="50,33 64.72,41.5 64.72,58.5 50,67 35.28,58.5 35.28,41.5"/></svg></span>
+      <span class="k on"><svg viewBox="0 0 100 100">
+        <defs><linearGradient id="lv-ga" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFC857"/><stop offset="1" stop-color="#FF5E3A"/></linearGradient>
+          <linearGradient id="lv-gr" gradientUnits="userSpaceOnUse" x1="4" y1="4" x2="96" y2="96"><stop offset="0" stop-color="#FF5E3A"/><stop offset="1" stop-color="#FFC857"/></linearGradient>
+          <clipPath id="lv-disc"><circle cx="50" cy="50" r="46"/></clipPath></defs>
+        <circle cx="50" cy="50" r="46" fill="url(#lv-ga)"/>
+        <g clip-path="url(#lv-disc)"><path class="pt" style="--d:0" d="M64.72 41.50 L64.72 -28.50 L20.13 -34.90 L-10.62 -1.99 Z"/><path class="pt" style="--d:1" d="M64.72 58.50 L125.34 23.51 L108.60 -18.31 L64.72 -28.50 Z"/><path class="pt" style="--d:2" d="M50.00 67.00 L110.62 101.99 L138.46 66.59 L125.34 23.51 Z"/><path class="pt" style="--d:3" d="M35.28 58.50 L35.28 128.50 L79.87 134.90 L110.62 101.99 Z"/><path class="pt" style="--d:4" d="M35.28 41.50 L-25.34 76.49 L-8.60 118.31 L35.28 128.50 Z"/><path class="pt" style="--d:5" d="M50.00 33.00 L-10.62 -1.99 L-38.46 33.41 L-25.34 76.49 Z"/></g>
+        <g stroke="#141A2B" stroke-width="3.6" stroke-linecap="round"><line x1="50" y1="33" x2="21.45" y2="16.52"/><line x1="64.72" y1="41.5" x2="64.72" y2="8.54"/><line x1="64.72" y1="58.5" x2="93.27" y2="42.02"/><line x1="50" y1="67" x2="78.55" y2="83.48"/><line x1="35.28" y1="58.5" x2="35.28" y2="91.46"/><line x1="35.28" y1="41.5" x2="6.73" y2="57.98"/></g>
+        <polygon points="50,33 64.72,41.5 64.72,58.5 50,67 35.28,58.5 35.28,41.5" fill="#141A2B"/>
+        <circle cx="45" cy="45" r="3.4" fill="#fff" opacity=".85"/>
+      </svg></span>
+    </button>
+    <span class="sep"></span>
+    <nav id="modules">
+      <!-- Ortam düğmesi kalktı (Özcan 02.12 "ortamı silelim"): ayarları sağ sütundaki menülerde; "Varsayılan" Bilgi kartında. Panel kod için gizli durur. -->
+      <button class="tb" disabled data-tip="Malzeme (yakında)" aria-label="Malzeme"><svg class="i"><use href="#i-malz"/></svg></button>
+      <button class="tb" disabled data-tip="Kütüphane (yakında)" aria-label="Kütüphane"><svg class="i"><use href="#i-kut"/></svg></button>
+      <button class="tb" disabled data-tip="Aydınlatma (yakında)" aria-label="Aydınlatma"><svg class="i"><use href="#i-isik"/></svg></button>
+      <button class="tb" disabled data-tip="Cephe kaplama (yakında)" aria-label="Cephe kaplama"><svg class="i"><use href="#i-cephe"/></svg></button>
+      <button class="tb" disabled data-tip="Görsel / Video (yakında)" aria-label="Görsel / Video"><svg class="i"><use href="#i-foto"/></svg></button>
+    </nav>
+    <div id="progress"><div></div></div>
+  </header>
+
+  <div id="corner">
+    <button id="b-info" class="ib" title="Bilgi" aria-label="Bilgi" aria-pressed="false"><svg class="i"><use href="#i-bilgi"/></svg></button>
+    <span id="status"><i><span class="even"></span></i><span id="status-text">Bağlanıyor…</span><b id="s-fps">-</b></span>
+    <button id="b-test" class="ib" title="Test" aria-label="Test" aria-pressed="false"><svg class="i"><use href="#i-test"/></svg></button>
+  </div>
+
+  <!-- Sağ kenar: Lens grupları yerine yalnız ikonlu açma/kapama düğmeleri (viewer.js doldurur). -->
+  <button id="b-tema" class="rb tema" aria-label="Tema"></button>
+  <div id="rail" role="toolbar" aria-label="Görünüm düğmeleri"></div>
+  <div id="rail-alt" role="toolbar" aria-label="Ayarlar"></div>
+  <div id="saat-pop" class="hidden" role="group" aria-label="Güneş"></div>
+  <div id="hava-pop" class="seg hidden" role="group" aria-label="Hava"></div>
+  <div id="gok-pop" class="seg hidden" role="group" aria-label="Arka Plan"></div>
+  <div id="ayar-pop" class="hidden" role="group" aria-label="Ayarlar"></div>
+  <div id="fare-pop" class="hidden" role="group" aria-label="Fare"></div>
+  <div id="goruntu-pop" class="seg hidden" role="group" aria-label="Görüntü"></div>
+  <div id="rail-tip"></div>
+
+  <!-- Kamera ve görünüm bölümü kalktı (Özcan 01.12): izleme Live logosunda, gölge ve zemin sağ kenarda,
+           kadraj hep SketchUp ile aynı, Tümünü göster Shift + Z, Sahneyi yeniden al Bilgi kartında. Kutular kod için gizli durur. -->
+      <div id="controls" style="display:none">
+        <input type="checkbox" id="c-follow" checked><input type="checkbox" id="c-frame" checked>
+        <input type="checkbox" id="c-shadows"><input type="checkbox" id="c-ground" checked>
+        <button id="b-fit" tabindex="-1"></button>
+      </div>
+
+  <!-- Bilgi kartı: sağ alttaki hapta, durum ışığının solundaki turuncu "i" ile açılır (Özcan 01.12). -->
+  <!-- Test bulguları: hapın sağındaki yeşil ışık / fps ile açılır (Özcan 01.12). -->
+  <section id="test-card" class="hidden" role="dialog" aria-label="Test Bulguları">
+    <div class="row">FPS <b id="t-fps">-</b></div>
+    <div class="row">Kare Süresi <b id="t-ms">-</b></div>
+    <div class="row">Çizim Çağrısı <b id="t-calls">-</b></div>
+    <div class="row">Üçgen <b id="t-tris">-</b></div>
+    <div class="row">Bellek <b id="t-mem">-</b></div>
+    <div class="row">Takılma <b id="t-hitch">-</b></div>
+    <button id="perf-run" class="btn">Hız Testi</button>
+    <div id="perf-out"></div>
+  </section>
+
+  <!-- "Sahneyi yeniden al" Bilgi kartından tamamen çıktı (Testçi 02.12); sahne panelindeki Lens logosu (Yenile) bu gizli düğmeyi çalıştırır. -->
+  <button id="b-resync" hidden style="display:none" aria-hidden="true" tabindex="-1">Sahneyi Yeniden Al</button>
+  <section id="info-card" class="hidden" role="dialog" aria-label="Bilgi">
     <div class="row">Model <b id="s-model">-</b></div>
-    <div class="row">Tanım / örnek <b id="s-objects">0 / 0</b></div>
+    <div class="row">Tanım / Örnek <b id="s-objects">0 / 0</b></div>
     <div class="row">Üçgen <b id="s-tris">0</b></div>
     <div class="row">Gecikme <b id="s-latency">-</b></div>
-    <div class="row">Kare hızı <b id="s-fps">-</b></div>
     <div class="row">Güneş <b id="s-sun">-</b></div>
-    <div id="progress"><div></div></div>
+  </section>
+
+
+
+  <!-- Ortam paneli kalktı (temizlik 03.12): yalnız menülere taşınan alanlar burada doğar; viewer.js yerlerine taşır. -->
+  <div id="env-alanlar" hidden>
+    <input type="number" id="e-day" min="1" max="31" aria-label="Gün"><select id="e-month" aria-label="Ay"></select><select id="e-city" aria-label="Şehir"></select>
+    <label class="file" id="e-hdri-l"><input type="file" id="e-hdri" accept=".hdr"><span id="v-hdri">HDRI Dosyası Seç (.hdr)…</span></label>
+    <input type="color" id="e-color">
   </div>
 
-  <div id="side">
-  <div id="controls" class="card">
-    <label><input type="checkbox" id="c-follow" checked> SketchUp kamerasını izle</label>
-    <label title="Render penceresi SketchUp penceresiyle aynı en/boy oranında olur; ufuk ve kadraj birebir aynı görünür."><input type="checkbox" id="c-frame" checked> SketchUp ile aynı kadraj</label>
-    <label><input type="checkbox" id="c-shadows" checked> Gölgeler</label>
-    <label><input type="checkbox" id="c-ground" checked> Zemin</label>
-    <button id="b-fit">Görünüme sığdır</button>
-    <button id="b-resync">Sahneyi yeniden al</button>
-  </div>
+  <!-- Sahne yelpazesi: sol altta sahne yığını -->
+  <div id="dock"><div id="dock-body"><div id="vpad"></div><div id="stage"></div></div>
+    <button id="b-sahne" type="button" title="Sahne" aria-label="Sahne"><span class="tbi"><svg class="i"><use href="#i-klaket"/></svg></span></button></div>
 
-  <div id="env" class="card">
-    <div class="env-head"><b>Ortam</b><span><button id="env-reset" class="mini" title="Tüm ortam ayarlarını ve görünümü ilk hâline getirir: güneş SketchUp'tan, öğle gökyüzü, hava açık, kamera SketchUp'ı izler.">Varsayılana dön</button> <button id="env-toggle" class="mini">Gizle</button></span></div>
-    <div id="env-body">
-      <div id="presets"></div>
-
-      <details open>
-        <summary>Güneş ve saat</summary>
-        <label class="chk"><input type="checkbox" id="e-follow"> SketchUp gölge ayarını izle</label>
-        <div class="note" id="e-su"></div>
-        <div class="ctl hour"><span>Saat</span><input type="range" id="e-hour" min="0" max="24" step="0.0833"><b id="v-hour"></b><button id="e-play" class="mini" title="Günü oynat">▶</button></div>
-        <div class="ctl two"><span>Tarih</span><input type="number" id="e-day" min="1" max="31"><select id="e-month"></select></div>
-        <div class="ctl wide"><span>Şehir</span><select id="e-city"></select></div>
-        <div class="ctl two" id="e-custom"><span>Enlem / boylam</span><input type="number" id="e-lat" step="0.01" min="-90" max="90"><input type="number" id="e-lon" step="0.01" min="-180" max="180"></div>
-        <div class="ctl"><span title="Kuzeyin SketchUp yeşil ekseninden saat yönünde açısı">Kuzey yönü</span><input type="range" id="e-north" min="-180" max="180" step="1"><b id="v-north"></b></div>
-        <div class="ctl two"><span></span><button id="e-place-north" title="Zeminde iki nokta tıklayın: önce bir nokta, sonra kuzeyin olduğu yön">Kuzeyi elle yerleştir</button><label class="chk"><input type="checkbox" id="e-compass"> Pusula</label></div>
-        <div class="ctl two"><span></span><label class="chk" title="Modelin köşesinde, zeminde kalıcı kuzey işareti. Kuzeyi elle yerleştirince kendiliğinden açılır; .skp ile kaydedilir."><input type="checkbox" id="e-northBadge"> Kuzey rozeti</label><span></span></div>
-        <div class="ctl"><span>Güneş gücü</span><input type="range" id="e-sunPower" min="0" max="3" step="0.05"><b id="v-sunPower"></b></div>
-        <div class="note" id="e-suninfo"></div>
-      </details>
-
-      <details open>
-        <summary>Gökyüzü</summary>
-        <div class="seg" id="e-sky"><button data-v="fiziksel">Fiziksel</button><button data-v="hdri">HDRI</button><button data-v="renk">Düz renk</button></div>
-        <div id="hdri-box">
-          <label class="file"><input type="file" id="e-hdri" accept=".hdr"><span id="v-hdri">HDRI dosyası seç (.hdr)…</span></label>
-          <div class="ctl"><span>Döndür</span><input type="range" id="e-hdriRot" min="0" max="360" step="1"><b id="v-hdriRot"></b></div>
-          <div class="ctl"><span>Parlaklık</span><input type="range" id="e-hdriPower" min="0" max="3" step="0.05"><b id="v-hdriPower"></b></div>
-          <label class="chk"><input type="checkbox" id="e-hdriSun"> Güneşi HDRI'den bul</label>
-        </div>
-        <div class="ctl wide" id="color-box"><span>Renk</span><input type="color" id="e-color"></div>
-        <div class="ctl"><span>Gökyüzü ışığı</span><input type="range" id="e-skyPower" min="0" max="3" step="0.05"><b id="v-skyPower"></b></div>
-      </details>
-
-      <details open>
-        <summary>Hava durumu</summary>
-        <div class="ctl"><span>Bulut</span><input type="range" id="e-cloud" min="0" max="1" step="0.01"><b id="v-cloud"></b></div>
-        <div class="ctl"><span>Sis</span><input type="range" id="e-fog" min="0" max="1" step="0.01"><b id="v-fog"></b></div>
-        <div class="ctl"><span>Yağmur</span><input type="range" id="e-rain" min="0" max="1" step="0.01"><b id="v-rain"></b></div>
-        <div class="ctl"><span>Kar</span><input type="range" id="e-snow" min="0" max="1" step="0.01"><b id="v-snow"></b></div>
-        <label class="chk"><input type="checkbox" id="e-snowCover"> Yüzeylerde kar birikmesi</label>
-        <div class="ctl"><span>Islaklık</span><input type="range" id="e-wet" min="0" max="1" step="0.01"><b id="v-wet"></b></div>
-        <div class="ctl"><span>Rüzgar</span><input type="range" id="e-wind" min="0" max="1" step="0.01"><b id="v-wind"></b></div>
-      </details>
-
-      <details>
-        <summary>Pozlama</summary>
-        <label class="chk"><input type="checkbox" id="e-autoExp"> Otomatik pozlama (gece açılır)</label>
-        <div class="ctl"><span>Pozlama</span><input type="range" id="e-exposure" min="-3" max="3" step="0.1"><b id="v-exposure"></b></div>
-      </details>
-      <div class="note" id="e-saved"></div>
-    </div>
-  </div>
-  </div>
-
-  <div id="flash" class="panel"></div>
+  <div id="flash"></div>
 
   <script type="module" src="./viewer.js"></script>
 </body>

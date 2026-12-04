@@ -9,6 +9,7 @@ def decode_def(bytes)
   len = bytes.byteslice(0, 4).unpack1('V')
   header = JSON.parse(bytes.byteslice(4, len))
   body = bytes.byteslice(4 + len, bytes.bytesize - 4 - len)
+  (header['lines'] || []).each { |l| l['pos'] = body.byteslice(l['p'], l['vc'] * 12).unpack('e*') }
   header['meshes'].each do |m|
     m['pos'] = body.byteslice(m['p'], m['vc'] * 12).unpack('e*')
     m['nrm'] = body.byteslice(m['n'], m['vc'] * 3).unpack('c*')
@@ -399,16 +400,33 @@ class SyncTest < Minitest::Test
     @server.sent_to.clear
     env = { 'v' => 1, 'preset' => 'gece', 'hour' => 22.5, 'cloud' => 0.3 }
     @server.receive(a, t: 'env', env: env)
-    saved = JSON.parse(@model.get_attribute('LensRender', 'env'))
-    assert_equal env, saved
-    assert_equal ['Lens ortam ayarı'], @model.operations
+    assert_nil @model.get_attribute('LensRender', 'env'), 'düğmeye basınca modele yazılmaz'
+    assert_empty @model.operations
+    @model.notify(:onPreSaveModel, @model)
+    assert_equal env, JSON.parse(@model.get_attribute('LensRender', 'env'))
+    assert_equal [true, false, true], @model.op_flags.last, 'saydam işlem: Geri Al listesinde ayrı adım yok'
     to_b = @server.sent_to.select { |c, m| c.equal?(b) && m['t'] == 'env' }
     to_a = @server.sent_to.select { |c, m| c.equal?(a) && m['t'] == 'env' }
     assert_equal 1, to_b.size
     assert_equal env, to_b[0][1]['env']
     assert_empty to_a, 'gönderen pencereye geri yollanmamalı'
-    # Aynı ayar tekrar gelirse yeni geri-al adımı açılmaz.
+    # Aynı ayar tekrar gelirse hiçbir şey yazılmaz.
     @server.receive(a, t: 'env', env: env)
+    assert_equal 1, @model.operations.size
+  end
+
+  def test_env_changes_wait_for_save
+    a = @server.websocket_clients.first
+    @model.modified = true # kullanıcı zaten çizim yapmış
+    10.times { |i| @server.receive(a, t: 'env', env: { 'v' => 1, 'hour' => 8 + i }) }
+    assert_empty @model.operations, 'kaydırırken modele yazılmaz'
+    assert_nil @model.get_attribute('LensRender', 'env')
+    @model.notify(:onPreSaveModel, @model)
+    assert_equal 17, JSON.parse(@model.get_attribute('LensRender', 'env'))['hour']
+    assert_equal ['Lens ortam ayarı'], @model.operations
+    assert_equal [true, false, true], @model.op_flags.last
+    # Değişiklik yoksa ikinci kayıtta yazılmaz.
+    @model.notify(:onPreSaveModel, @model)
     assert_equal 1, @model.operations.size
   end
 
@@ -424,14 +442,16 @@ class SyncTest < Minitest::Test
     assert out.index(env) < out.index { |m| m['t'] == 'ready' }
   end
 
-  def test_undo_of_env_is_sent_back
+  def test_undo_does_not_revert_lens_env
     a = @server.websocket_clients.first
     @server.receive(a, t: 'env', env: { 'v' => 1, 'hour' => 9 })
     @server.take
+    # Saydam yazım katıldığı işlem geri alınınca modelde eski değer kalabilir.
     @model.set_attribute('LensRender', 'env', JSON.generate('v' => 1, 'hour' => 15))
     @model.notify(:onTransactionUndo, @model)
-    out = @server.take.select { |m| m['t'] == 'env' }
-    assert_equal 15, out.last['env']['hour']
+    assert_empty @server.take.select { |m| m['t'] == 'env' }, 'Lens bellekteki ayarı kullanır'
+    @model.notify(:onPreSaveModel, @model)
+    assert_equal 9, JSON.parse(@model.get_attribute('LensRender', 'env'))['hour'], 'kayıtta yeniden yazılır'
   end
 
   def test_oversized_or_bad_env_is_ignored
@@ -439,5 +459,221 @@ class SyncTest < Minitest::Test
     @server.receive(a, t: 'env', env: { 'x' => 'a' * 20_000 })
     @server.receive(a, t: 'env', env: 'metin')
     assert_nil @model.get_attribute('LensRender', 'env')
+  end
+  def test_initial_sync_lists_sketchup_scenes
+    @model.pages.add('Giriş')
+    @model.pages.add('Bahçe')
+    @server.connect
+    20.times { @sync.tick }
+    sc = @server.take.find { |m| m['t'] == 'scenes' }
+    assert_equal %w[Giriş Bahçe], sc['list'].map { |x| x['name'] }
+    cam = sc['list'].first['cam']
+    refute_nil cam, 'sahne kamerası (küçük resim için) gitmeli'
+    assert_equal 3, cam['eye'].size
+    assert_equal true, cam['persp']
+    assert_equal 'Bahçe', sc['selected']
+  end
+
+  def test_scene_added_from_lens_becomes_sketchup_scene_with_lens_camera
+    a = @server.websocket_clients.first
+    @server.receive(a, t: 'scene_add', name: '', cam: { eye: [2.54, -5.08, 1.27], target: [0, 0, 0.254], up: [0, 0, 1] })
+    @server.receive(a, t: 'scene_add', name: 'Lens sahne 1')
+    assert_equal ['Lens sahne 1', 'Lens sahne 1 (2)'], @model.pages.map(&:name)
+    cam = @model.pages.first.camera
+    assert_in_delta 100.0, cam.eye.x, 1e-6, 'metre inçe çevrilmeli'
+    assert_in_delta(-200.0, cam.eye.y, 1e-6)
+    assert_in_delta 10.0, cam.target.z, 1e-6
+    assert_equal ['Lens sahne ekle'] * 2, @model.operations
+    @sync.tick
+    sc = @server.take.select { |m| m['t'] == 'scenes' }.last
+    assert_equal ['Lens sahne 1', 'Lens sahne 1 (2)'], sc['list'].map { |x| x['name'] }
+    assert_equal 'Lens sahne 1 (2)', sc['selected']
+  end
+
+  def test_style_colors_are_sent_and_follow_changes
+    st = @initial.find { |m| m['t'] == 'style' }
+    refute_nil st, 'ilk gönderimde stil renkleri olmalı'
+    assert_equal [154, 214, 239], st['sky']
+    assert_equal [191, 191, 198], st['ground']
+    assert_equal true, st['draw_ground']
+    @sync.tick
+    assert_empty(@server.take.select { |m| m['t'] == 'style' }, 'değişmeyen stil yeniden gönderilmez')
+    @model.rendering_options['GroundColor'] = Sketchup::Color.new(120, 130, 90)
+    @model.rendering_options['DrawHorizon'] = false
+    @sync.instance_variable_set(:@style_next, 0.0)
+    @sync.tick
+    st = @server.take.select { |m| m['t'] == 'style' }.last
+    assert_equal [120, 130, 90], st['ground']
+    assert_equal false, st['draw_sky']
+  end
+
+  def test_viewer_files_change_triggers_reload_once_writes_settle
+    sigs = [[['a.js', 1, 1.0]], [['a.js', 2, 2.0]], [['a.js', 3, 3.0]], [['a.js', 3, 3.0]], [['a.js', 3, 3.0]]]
+    @sync.define_singleton_method(:viewer_signature) { sigs.shift || [['a.js', 3, 3.0]] }
+    out = []
+    5.times do
+      @sync.instance_variable_set(:@viewer_next, 0.0)
+      @sync.tick
+      out.concat(@server.take.select { |m| m['t'] == 'viewer_updated' })
+    end
+    assert_equal 1, out.size, 'yazma bitince bir kez yenile'
+  end
+
+  def test_choosing_scene_in_lens_switches_sketchup_scene
+    @model.pages.add('Ön')
+    @model.active_view.camera = Sketchup::Camera.new([900, 900, 900], [0, 0, 0], [0, 0, 1])
+    @model.pages.add('Arka')
+    @sync.tick
+    @server.take
+    @server.receive(@server.websocket_clients.first, t: 'scene_go', name: 'Ön')
+    @server.receive(@server.websocket_clients.first, t: 'scene_go', name: 'yok')
+    assert_equal 'Ön', @model.pages.selected_page.name
+    @sync.tick
+    out = @server.take
+    assert_equal 'Ön', out.select { |m| m['t'] == 'scenes' }.last['selected']
+    assert out.any? { |m| m['t'] == 'cam' }, 'kamera sahneye geçmeli'
+  end
+
+  def test_bad_scene_camera_is_ignored_but_scene_added
+    a = @server.websocket_clients.first
+    before = @model.active_view.camera.eye.x
+    @server.receive(a, t: 'scene_add', name: 'x' * 200, cam: { eye: [1, 2], target: [0, 0, 0], up: [0, 0, 1] })
+    assert_equal 64, @model.pages.first.name.size
+    assert_equal before, @model.active_view.camera.eye.x
+  end
+  # SketchUp sahne geçişinde etiket/gizleme değişiklikleri için olay göndermeyebilir
+  # (Özcan: "tam proje" sahnesinde Lens hâlâ bodrumu gösteriyordu).
+  def test_scene_switch_updates_tags_and_hidden_objects_without_events
+    upper = @model.layers.add('Üst katlar')
+    @scene[:cube].layer = upper
+    @model.pages.add('Bodrum')
+    @model.pages.add('Tam proje')
+    @model.pages.selected_page = @model.pages.find { |p| p.name == 'Bodrum' }
+    upper.visible = false # olay yok
+    @sync.instance_variable_set(:@scenes_next, 0.0)
+    @sync.instance_variable_set(:@tags_next, 0.0)
+    @sync.tick
+    @server.take
+    # SketchUp'ta "Tam proje" sekmesine tıklandı: etiket açılır, sandalye gizlenir; hiçbir olay gelmez.
+    @model.pages.instance_variable_set(:@selected_page, @model.pages.find { |p| p.name == 'Tam proje' })
+    upper.visible = true
+    chair = @model.entities.find { |e| e.is_a?(Sketchup::ComponentInstance) && !e.equal?(@scene[:cube]) && e.definition.name.include?('Sandalye') }
+    chair ||= @model.entities.find { |e| e.is_a?(Sketchup::ComponentInstance) && !e.equal?(@scene[:cube]) }
+    chair.hidden = true
+    @sync.instance_variable_set(:@scenes_next, 0.0)
+    10.times { @sync.tick }
+    out = @server.take
+    tags = out.select { |m| m['t'] == 'tags' }.last
+    refute_nil tags, 'etiket görünürlüğü yeniden gitmeli'
+    assert_equal true, tags['items']["l#{upper.entityID}"]
+    root = out.select { |m| m['t'] == 'def' && m['id'] == 'root' }.last
+    refute_nil root, 'gizlenen nesne için kök yeniden gitmeli'
+    refute(root['children'].any? { |c| c['id'] == "i#{chair.entityID}" }, 'gizli sandalye çizilmez')
+    # Olay olmadan etiket değişimi de yoklamayla yakalanır.
+    upper.visible = false
+    @sync.instance_variable_set(:@tags_next, 0.0)
+    @sync.tick
+    tags = @server.take.select { |m| m['t'] == 'tags' }.last
+    assert_equal false, tags['items']["l#{upper.entityID}"]
+    @sync.tick
+    assert_empty(@server.take.select { |m| m['t'] == 'tags' }, 'değişmeyen etiketler yeniden gitmez')
+  end
+  # Testçi: model kapandıktan sonra Lens her adımda 'selected_page for nil' hatası
+  # veriyordu. Kapanmış modelin nesnelerine dokunulmaz, adım sessizce geçer.
+  def test_closed_model_is_released_without_errors
+    @model.instance_variable_set(:@pages, nil)
+    @model.instance_variable_set(:@rendering_options, nil)
+    Sketchup.fake_model = nil if Sketchup.respond_to?(:fake_model=)
+    5.times { @sync.tick }
+    assert_nil @sync.model
+    @sync.model_closed(@model)
+    @sync.tick
+    assert_nil @sync.model
+  end
+  # Hürriyet bodrum: DWG'den gelen araba sembolleri yalnız kenar (yüz yok). Serbest
+  # kenarlar çizgi olarak gider; yüz kenarları gitmez.
+  def test_loose_edges_are_sent_as_lines
+    sym = @model.definitions.add('Otopark.dwg#1')
+    park = @model.layers.add('Otopark')
+    e1 = sym.entities.add_line([0, 0, 0], [M, 0, 0])
+    e1.layer = park
+    sym.entities.add_line([M, 0, 0], [M, 2 * M, 0]).layer = park
+    face_edge = sym.entities.add_line([0, 0, 0], [0, M, 0])
+    face_edge.faces = [:yuz]
+    sym.entities.add_line([5, 5, 0], [6, 6, 0]).hidden = true
+    @model.entities.add_instance(sym, Geom::Transformation.translation(2 * M, 0, 0))
+    10.times { @sync.tick }
+    d = defs_in(@server.take).find { |m| m['id'] == "d#{sym.entityID}" }
+    refute_nil d, 'sembol tanımı gitmeli'
+    assert_equal 1, d['lines'].size
+    l = d['lines'].first
+    assert_equal 4, l['vc'], 'iki serbest kenar = 4 uç; yüz kenarı ve gizli kenar yok'
+    assert_equal "l#{park.entityID}", l['tag']
+    assert_in_delta 1.0, l['pos'][3], 1e-4, 'uçlar metre'
+  end
+
+  # Çizgiler açılınca (Özcan 02.12 "ok") yüz kenarları da gider; yumuşak/pürüzsüz ve gizli
+  # kenarlar gitmez. Tanım başına bir kez, kapatınca yine yalnız serbest kenarlar.
+  def test_cizgi_on_sends_face_edges_once_per_definition
+    box = @model.definitions.add('Kutu')
+    box.entities.add_line([0, 0, 0], [M, 0, 0]).faces = [:yuz]
+    box.entities.add_line([M, 0, 0], [M, M, 0]).faces = [:yuz]
+    soft = box.entities.add_line([0, 0, 0], [M, M, 0])
+    soft.faces = [:yuz]
+    soft.soft = true
+    soft.smooth = true
+    3.times { |i| @model.entities.add_instance(box, Geom::Transformation.translation(i * 3 * M, 0, 0)) }
+    10.times { @sync.tick }
+    d = defs_in(@server.take).find { |m| m['id'] == "d#{box.entityID}" }
+    assert_nil d && d['lines'], 'kapalıyken yüz kenarı gitmez'
+    @server.receive(@server.websocket_clients.first, t: 'cizgi', on: true)
+    30.times { @sync.tick }
+    msgs = @server.take
+    assert(msgs.find { |m| m['t'] == 'hello' }['cizgi'])
+    boxes = defs_in(msgs).select { |m| m['id'] == "d#{box.entityID}" }
+    assert_equal 1, boxes.size, 'üç örnek, tek tanım gönderimi'
+    assert_equal 4, boxes.first['lines'].sum { |l| l['vc'] }, 'iki görünür kenar; yumuşak kenar yok'
+    ready = msgs.find { |m| m['t'] == 'ready' }
+    assert ready['cizgi']
+    assert_operator ready['edges'], :>=, 2
+    assert_equal true, Sketchup.read_default('LensRender', 'cizgi')
+    @server.receive(@server.websocket_clients.first, t: 'cizgi', on: false)
+    30.times { @sync.tick }
+    d = defs_in(@server.take).find { |m| m['id'] == "d#{box.entityID}" }
+    assert_nil d['lines'], 'kapatınca yine yalnız serbest kenarlar'
+  ensure
+    Sketchup.defaults.clear
+  end
+
+  # Görüntü ön ayarları (Özcan 02.12): klasörde ayar başına .json, klasör yolu Lens kütüphanesinde.
+  def test_onayar_save_load_default
+    require 'tmpdir'
+    Dir.mktmpdir do |dir|
+      genel = LensRender::Sync::GENEL_FILE
+      eski = [genel].map { |f| File.exist?(f) ? File.read(f) : nil }
+      begin
+        FileUtils.mkdir_p(File.dirname(genel))
+        File.write(genel, JSON.generate('onayar_klasor' => dir))
+        c = @server.websocket_clients.first
+        @server.receive(c, t: 'resync')
+        durum = @server.take.find { |m| m['t'] == 'oa_durum' }
+        assert_equal dir, durum['klasor']
+        assert_equal [], durum['liste']
+        @server.receive(c, t: 'oa_kaydet', ad: 'Akşam/ışık?', ayar: { 'kip' => 'keskin' })
+        durum = @server.take.find { |m| m['t'] == 'oa_durum' }
+        assert_equal ['Akşamışık'], durum['liste'], 'yasak karakterler ayıklanır'
+        ENV['DEMO_DOSYA'] = File.join(dir, 'Akşamışık.json')
+        @server.receive(c, t: 'oa_sec')
+        ayar = @server.take.find { |m| m['t'] == 'oa_ayar' }
+        ENV.delete('DEMO_DOSYA')
+        assert_equal ['Akşamışık', 'keskin'], [ayar['ad'], ayar['ayar']['kip']], 'Yükle dosya penceresinden seçileni uygular'
+        @server.receive(c, t: 'boyut', v: '50')
+        assert_equal '50', JSON.parse(File.read(genel))['boyut2'], 'arayüz boyu genel.json\'a yazılır (50 temelli kademe)'
+        @server.receive(c, t: 'boyut', v: '30')
+        assert_equal '50', JSON.parse(File.read(genel))['boyut2'], '30 artık yok'
+      ensure
+        [genel].zip(eski).each { |f, e| e ? File.write(f, e) : (File.delete(f) if File.exist?(f)) }
+      end
+    end
   end
 end

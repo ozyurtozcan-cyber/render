@@ -70,9 +70,14 @@ module LensRender
         dialog_title: 'Lens - Canlı Render',
         preferences_key: 'LensRender.viewer',
         scrollable: false,
+        # Kenardan boyutlama 0.4.86'da kilitlenmişti (Intel ekran kartı donmaları); Özcan Discrete GPU moduna geçti,
+        # Testçi donma olmadığını doğruladı → yeniden açık (Özcan 03.12 23:05 "test et sorun yoksa açalım").
         resizable: true,
         width: 1100,
         height: 720,
+        # Kenarından sıfıra kadar küçültülünce görüntü siyah kalıyordu (Özcan 03.12): en küçük boy.
+        min_width: 480,
+        min_height: 320,
         style: UI::HtmlDialog::STYLE_WINDOW
       )
       @dialog.set_url(url)
@@ -129,17 +134,17 @@ module LensRender
     File.join(ICON_DIR, "lens_#{size}.png")
   end
 
-  def self.command(text, tip, &block)
+  def self.command(text, tip, title = tip, &block)
     cmd = UI::Command.new(text, &block)
     cmd.small_icon = icon(16)
     cmd.large_icon = icon(32)
-    cmd.tooltip = tip
+    cmd.tooltip = title
     cmd.status_bar_text = tip
     cmd
   end
 
   unless file_loaded?(__FILE__)
-    open_cmd = command('Lens canlı render', 'Lens canlı render penceresini SketchUp içinde aç') do
+    open_cmd = command('Lens canlı render', 'Canlı Render', 'Lens') do
       LensRender.open_in_dialog
     end
     browser_cmd = command('Canlı görüntüleyiciyi tarayıcıda aç',

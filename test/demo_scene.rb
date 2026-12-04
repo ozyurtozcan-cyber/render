@@ -41,6 +41,63 @@ module DemoScene
     pane = model.entities.add_group_of(pane_def, Geom::Transformation.translation(1 * M, -2 * M, 0))
     pane.material = glass
 
+    # DEMO_CIZGI=1: yalnız kenardan oluşan otopark sembolü (DWG gibi), iki kopya.
+    if ENV['DEMO_CIZGI']
+      sym = model.definitions.add('Otopark.dwg#1')
+      w = 1.8 * M
+      h = 4.5 * M
+      [[[0, 0, 0], [w, 0, 0]], [[w, 0, 0], [w, h, 0]], [[w, h, 0], [0, h, 0]], [[0, h, 0], [0, 0, 0]],
+       [[0, 0, 0], [w, h, 0]]].each { |a, b| sym.entities.add_line(a, b) }
+      [-3.6, -1.4].each { |x| model.entities.add_instance(sym, Geom::Transformation.translation(x * M, -2.8 * M, 0.01 * M)) }
+    end
+
+    # DEMO_CIZGI=1: küp ve sandalyenin yüz kenarları da (Çizgiler açılınca gider).
+    # DEMO_KENAR=N: yük ölçümü için N yüz kenarlı ızgara tanımı, 10 kopya (N*10 kenar).
+    if ENV['DEMO_CIZGI']
+      [[cube_def, 1.0], [chair, 0.45]].each { |d, a| box_edges(d, a * M) }
+    end
+    n = ENV['DEMO_KENAR'].to_i
+    if n.positive?
+      grid = model.definitions.add('Izgara')
+      side = (n / 2.0).ceil
+      step = 0.6 * M / side
+      side.times do |i|
+        grid.entities.add_line([i * step, 0, 0], [i * step, 0, side * step]).faces = [:yuz]
+        grid.entities.add_line([0, 0, i * step], [side * step, 0, i * step]).faces = [:yuz]
+      end
+      10.times { |k| model.entities.add_instance(grid, Geom::Transformation.translation((-3 + k * 0.7) * M, 2.9 * M, 0)) }
+    end
+
+    # DEMO_KORKULUK=1: uzun teras + ince korkuluk dikmeleri + uzakta bina (gölge ek yeri denemesi).
+    if ENV['DEMO_KORKULUK']
+      slab = model.definitions.add('Teras')
+      slab.entities.add_box(40 * M, 6 * M, 0.2 * M)
+      model.entities.add_group_of(slab, Geom::Transformation.translation(-20 * M, 4 * M, 0))
+      post = model.definitions.add('Dikme')
+      post.entities.add_box(0.02 * M, 0.02 * M, 1.0 * M)
+      333.times { |i| model.entities.add_instance(post, Geom::Transformation.translation((-20 + i * 0.12) * M, 4.2 * M, 0.2 * M)) }
+      rail = model.definitions.add('Küpeşte')
+      rail.entities.add_box(40 * M, 0.05 * M, 0.05 * M)
+      model.entities.add_group_of(rail, Geom::Transformation.translation(-20 * M, 4.185 * M, 1.2 * M))
+      wire = model.definitions.add('Tel')
+      wire.entities.add_box(40 * M, 0.006 * M, 0.006 * M)
+      5.times { |k| model.entities.add_group_of(wire, Geom::Transformation.translation(-20 * M, 4.3 * M, (0.35 + k * 0.17) * M)) }
+      far = model.definitions.add('Uzak bina')
+      far.entities.add_box(10 * M, 10 * M, 20 * M)
+      model.entities.add_group_of(far, Geom::Transformation.translation(120 * M, 120 * M, 0))
+    end
+
     { model: model, cube: cube, red: red, chair: chair }
+  end
+
+  def self.box_edges(defn, a)
+    c = [[0, 0, 0], [a, 0, 0], [a, a, 0], [0, a, 0]]
+    t = c.map { |x, y, _| [x, y, a] }
+    4.times do |i|
+      j = (i + 1) % 4
+      defn.entities.add_line(c[i], c[j]).faces = [:yuz]
+      defn.entities.add_line(t[i], t[j]).faces = [:yuz]
+      defn.entities.add_line(c[i], t[i]).faces = [:yuz]
+    end
   end
 end
