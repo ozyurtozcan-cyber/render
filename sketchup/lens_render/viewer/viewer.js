@@ -283,7 +283,36 @@ function applyMaterial(msg) {
 // Ağaç oluşturma
 // ---------------------------------------------------------------------------
 
+// İlk yüklemede çok kopyalı bir tanım gelince tüm kopyaların içi tek iletide kuruluyordu (satış ofisi:
+// 50-95 ms'lik takılmalar, Testçi 0.4.98). Kurulum dilimli (0.4.99): süre dolunca kalan kopyalar kuyruğa
+// girer, her çizilen karede KURULUM_MS kadar kurulur. kurulumSonu 0 iken sınır yok.
+const KURULUM_MS = 6;
+const kurulumKuyrugu = [];
+let kurulumSonu = 0;
+function kurulumDolu() { return kurulumSonu > 0 && performance.now() > kurulumSonu; }
+function kuyrugaAl(g, depth) {
+  if (g.userData.bekliyor) return;
+  g.userData.bekliyor = true;
+  g.userData.derinlik = depth;
+  kurulumKuyrugu.push(g);
+}
+function kurulumDilimi() {
+  if (!kurulumKuyrugu.length) return;
+  kurulumSonu = performance.now() + KURULUM_MS;
+  let i = 0;
+  while (i < kurulumKuyrugu.length && !kurulumDolu()) {
+    const g = kurulumKuyrugu[i++];
+    if (g.userData.bekliyor && !g.userData.olu) buildContent(g, g.userData.derinlik || 0);
+  }
+  kurulumKuyrugu.splice(0, i);
+  kurulumSonu = 0;
+  boundsDirty = true;
+  golgeSurum++;
+  batch.invalidate();
+}
+
 function buildContent(container, depth = 0) {
+  container.userData.bekliyor = false;
   const { defId, inheritMat } = container.userData;
   const def = defs.get(defId);
   if (!def || depth > 64) return;
@@ -308,12 +337,13 @@ function buildContent(container, depth = 0) {
     const g = new THREE.Group();
     g.matrixAutoUpdate = false;
     g.matrix.fromArray(c.m);
-    g.userData = { instId: c.id, defId: c.def, inheritMat: c.mat || inheritMat, tag: c.tag };
+    g.userData = { instId: c.id, defId: c.def, inheritMat: c.mat || inheritMat, tag: c.tag, derinlik: depth + 1 };
     if (c.tag) g.visible = tagVisible.get(c.tag) !== false;
     registry(instNodes, c.id).add(g);
     registry(defNodes, c.def).add(g);
     container.add(g);
-    buildContent(g, depth + 1);
+    if (kurulumDolu()) kuyrugaAl(g, depth + 1);
+    else buildContent(g, depth + 1);
   }
 }
 
@@ -321,6 +351,7 @@ function unregister(node) {
   node.traverse((o) => {
     if (o === node) return;
     const u = o.userData;
+    u.olu = true; // kurulum kuyruğunda bekliyorsa atlanır
     if (u.instId) instNodes.get(u.instId)?.delete(o);
     if (u.defId) defNodes.get(u.defId)?.delete(o);
   });
@@ -389,10 +420,13 @@ function applyDef(msg) {
   for (const c of msg.children) cocukKaydi.set(c.id, c);
   golgeSurum++;
   defs.set(msg.id, { meshes: msg.meshes, lines: msg.lines || [], children: msg.children, tris: msg.tris });
+  kurulumSonu = performance.now() + KURULUM_MS;
   for (const node of [...(defNodes.get(msg.id) || [])]) {
     clearContent(node);
-    buildContent(node);
+    if (kurulumDolu()) kuyrugaAl(node, node.userData.derinlik || 0);
+    else buildContent(node, node.userData.derinlik || 0);
   }
+  kurulumSonu = 0;
   if (old) for (const part of [...old.meshes, ...(old.lines || [])]) part.geometry.dispose();
   boundsDirty = true;
   batch.invalidate();
@@ -446,6 +480,7 @@ function resetScene() {
   golgeSurum++;
   defNodes.clear();
   pendingParts.clear();
+  kurulumKuyrugu.length = 0;
   registry(defNodes, 'root').add(world);
   totalExpected = 0;
   batch.invalidate();
@@ -2340,8 +2375,65 @@ function viewMoved() {
   return moved;
 }
 function sceneBusy() {
-  return perf.on || nav.orbiting || batch.pending || thumbQueue.length > 0 || env.envDirty ||
+  return perf.on || nav.orbiting || batch.pending || kurulumKuyrugu.length > 0 || isinma.bekliyor || thumbQueue.length > 0 || env.envDirty ||
     env.rain.visible || env.snow.visible;
+}
+
+// Gölgelendirici ısıtma (0.4.99): ışık/ortam düzeni değişince (açılış, ortam gelince) tüm gölgelendiriciler
+// yeniden derlenir; three bunu ilk çizimde ana iş parçacığını kilitleyerek yapıyordu (satış ofisi açılışta
+// 738 ms). Düzen değişince sahne ve model malzemelerinin örnekleri ekran kartında arka planda derlenir
+// (KHR_parallel_shader_compile); bitene kadar (en çok 1,5 sn) yeni kare çizilmez, eski görüntü kalır.
+const isinma = { imza: '', bekliyor: false, at: 0, sahne: null };
+function isinmaSahnesi() {
+  if (isinma.sahne) return isinma.sahne;
+  const s = new THREE.Scene();
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(9), 3, true));
+  g.setIndex(new THREE.BufferAttribute(new Uint16Array([0, 1, 2]), 1));
+  // Model malzemelerinin üç türü: malzemesiz (arka yüz rengi), malzemeli, saydam (iki geçişli).
+  const yuzey = patchMaterial(new THREE.MeshStandardMaterial({ color: 0xcccccc, roughness: 0.75, side: THREE.DoubleSide }));
+  const saydam = patchMaterial(new THREE.MeshStandardMaterial({ color: 0xcccccc, roughness: 0.75, side: THREE.DoubleSide, transparent: true, opacity: 0.5, depthWrite: false }));
+  for (const m of [defaultMaterial, yuzey, saydam]) {
+    const mesh = new THREE.Mesh(g, m);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    s.add(mesh);
+    // Hızlı çizim çok kopyalı parçaları BatchedMesh ile çizer: ayrı gölgelendirici türü.
+    const b = new THREE.BatchedMesh(1, 3, 3, m);
+    b.addInstance(b.addGeometry(g));
+    b.castShadow = true;
+    b.receiveShadow = true;
+    b.frustumCulled = false;
+    s.add(b);
+  }
+  isinma.sahne = s;
+  return s;
+}
+function isinmaImzasi() {
+  const e = scene.environment;
+  let k = e ? `${e.mapping}:${e.image?.height ?? ''}` : '-';
+  for (const o of scene.children) if (o.isLight) k += `|${o.type}${o.visible ? 1 : 0}${o.castShadow ? 1 : 0}`;
+  return `${k}|${!!scene.fog}|${renderer.toneMapping}|${renderer.shadowMap.enabled}|${renderer.shadowMap.type}|${effects.active}`;
+}
+function isinmaDenetle(now) {
+  const k = isinmaImzasi();
+  if (k === isinma.imza) return;
+  isinma.imza = k;
+  if (typeof renderer.compileAsync !== 'function') return;
+  const once = renderer.getRenderTarget();
+  try {
+    renderer.setRenderTarget(effects.hedef());
+    const bekle = [renderer.compileAsync(isinmaSahnesi(), camera, scene), renderer.compileAsync(scene, camera)];
+    isinma.bekliyor = true;
+    isinma.at = now;
+    Promise.allSettled(bekle).then(() => { isinma.bekliyor = false; wake(); });
+  } catch (e) {
+    isinma.bekliyor = false;
+  } finally {
+    renderer.setRenderTarget(once);
+  }
 }
 
 function frame(now) {
@@ -2353,6 +2445,7 @@ function frame(now) {
   if (perf.on) perf.tick(now);
   if (perf.mode === 'bos') { frames++; hitch.prev = 0; return; }
   if (!perf.on && KARE_SINIR > 0) { if (now - sonCizim < 1000 / KARE_SINIR - 2) return; sonCizim = now; }
+  kurulumDilimi();
   controls.update();
   if (viewMoved() || sceneBusy()) activeAt = now;
   const idle = now - activeAt > IDLE_AFTER_MS;
@@ -2385,6 +2478,7 @@ function frame(now) {
   }
   env.fitShadow(camera);
   const hid = batch.before();
+  isinmaDenetle(now);
   { const k = golgeAnahtari(); if (perf.on || k !== sonGolgeAnahtari || now - sonGolgeAt > 2000) { sun.shadow.needsUpdate = true; sonGolgeAnahtari = k; sonGolgeAt = now; golgeYenileme++; } }
   const gl = perf.on ? renderer.getContext() : null;
   const timing = gl && gpuTimer.begin(gl);
@@ -2400,7 +2494,8 @@ function frame(now) {
   }
   const r0 = performance.now();
   updateDepthTone();
-  if (!batch.waiting) effects.render(scene, camera); // ilk hızlı çizim kurulumu sürüyor: görüntü bekler
+  const derleniyor = isinma.bekliyor && !perf.on && now - isinma.at < 1500;
+  if (!batch.waiting && !derleniyor) effects.render(scene, camera); // ilk hızlı çizim kurulumu sürüyor ya da gölgelendiriciler derleniyor: görüntü bekler
   const r1 = performance.now();
   // Boşta seyrek çizilen kareler ortalamaya girmez (boyutlanma başlayınca yanlış "ağır" sanılmasın).
   if (perf.on) scene.matrixWorldAutoUpdate = true;
@@ -2560,4 +2655,4 @@ $('perf-run').addEventListener('click', () => perf.run());
 requestAnimationFrame(frame);
 
 // Test ve hata ayıklama için.
-window.lens = { effects, defaultMaterial, panel, nav, axes, setView, viewPad, stage, thumbs, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get golgeYenileme() { return golgeYenileme; }, cocukKaydi, gpuPick, secim, get pixelRatio() { return pixelRatio; }, ekran, setResolution, batch, get suCam() { return lastCamMsg; }, get viewport() { return { ...viewport, suAspect, suFov, suScale2d, fov: perspCamera.fov }; } };
+window.lens = { effects, defaultMaterial, panel, nav, axes, setView, viewPad, stage, thumbs, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get golgeYenileme() { return golgeYenileme; }, get kurulumKuyrugu() { return kurulumKuyrugu.length; }, isinma, cocukKaydi, gpuPick, secim, get pixelRatio() { return pixelRatio; }, ekran, setResolution, batch, get suCam() { return lastCamMsg; }, get viewport() { return { ...viewport, suAspect, suFov, suScale2d, fov: perspCamera.fov }; } };

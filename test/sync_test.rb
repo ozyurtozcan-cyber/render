@@ -729,6 +729,32 @@ class SyncTest < Minitest::Test
   end
 
   # Görüntü ön ayarları (Özcan 02.12): klasörde ayar başına .json, klasör yolu Lens kütüphanesinde.
+  # 0.4.99 (Testçi, satış ofisi 44 -> 53 sn): yavaş (dokulu) malzemeler geometrinin payını yemez.
+  def test_slow_materials_do_not_hold_back_geometry
+    model = DemoScene.build[:model]
+    40.times { |i| model.materials.add("Doku #{i}", [i, i, i]) }
+    server = CaptureServer.new
+    sync = LensRender::Sync.new(server)
+    sync.attach(model)
+    yavas = LensRender::SceneExporter.singleton_class
+    yavas.alias_method(:hizli_material_message, :material_message)
+    yavas.define_method(:material_message) { |m| sleep 0.01; hizli_material_message(m) }
+    begin
+      server.connect
+      sync.tick
+      ilk = server.take
+      assert defs_in(ilk).size >= 3, 'ilk tikte malzemeler beklerken de tanımlar gider'
+      assert ilk.count { |m| m['t'] == 'mat' } < 43, 'malzemeler tek tikte bitmez (kendi payı)'
+      80.times { sync.tick }
+      kalan = server.take
+      assert_equal 43, (ilk + kalan).count { |m| m['t'] == 'mat' }
+      assert_equal 'ready', kalan.last['t']
+    ensure
+      yavas.alias_method(:material_message, :hizli_material_message)
+      yavas.remove_method(:hizli_material_message)
+    end
+  end
+
   def test_onayar_save_load_default
     require 'tmpdir'
     Dir.mktmpdir do |dir|

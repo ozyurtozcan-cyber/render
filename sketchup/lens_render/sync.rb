@@ -29,6 +29,7 @@ module LensRender
     MAX_ENV_BYTES = 16 * 1024 # ortam ayarı JSON'u için üst sınır
     MAX_PENDING = 64 * 1024 * 1024 # istemci başına bekleyen veri sınırı
     SWEEP_S = 30.0                # silinmiş örnek kayıtlarını bırakma taraması aralığı
+    MAT_BUDGET_S = 0.004          # ilk gönderimde malzemelere tik başına ayrı süre (geometrinin payından değil)
     SCENES_POLL_S = 0.5           # sahne listesi/seçili sahne denetim aralığı
     MAX_SCENE_NAME = 64
     STYLE_POLL_S = 0.5            # SketchUp stil renkleri (gökyüzü/zemin) denetim aralığı
@@ -758,6 +759,10 @@ module LensRender
       flush_dirty_defs
       flush_xf
       flush_camera
+      # İlk gönderimde malzemeler kendi küçük payıyla (0.4.99): 0.4.98'de geometrinin payından yiyordu,
+      # dokulu malzemelerin rengi hesaplanırken tanımlar bekledi (satış ofisi 44 -> 53 sn, Testçi).
+      mat_deadline = now + MAT_BUDGET_S
+      @server.websocket_clients.each { |c| send_pending_materials(c, mat_deadline) }
       # Teslim et -> eksik tanımları dışa aktar -> tekrar teslim et; süre
       # bitene ya da yapılacak iş kalmayana kadar.
       loop do
@@ -1078,7 +1083,6 @@ module LensRender
       @server.websocket_clients.each do |c|
         d = c.data
         next if d[:queue].nil?
-        send_pending_materials(c, deadline)
         if d[:need_camera]
           send_to(c, camera_payload)
           d[:need_camera] = false
