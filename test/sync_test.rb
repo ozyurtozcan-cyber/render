@@ -755,6 +755,32 @@ class SyncTest < Minitest::Test
     end
   end
 
+  # v1.0 Kütüphane: katalog.json açılışta görüntüleyiciye gider; yoksa ya da bozuksa boş liste.
+  def test_library_catalog_is_sent
+    Dir.mktmpdir do |dir|
+      yol = File.join(dir, 'katalog.json')
+      @sync.define_singleton_method(:katalog_yolu) { yol }
+      a = @server.websocket_clients.first
+      @server.receive(a, t: 'lib_yenile')
+      assert_equal [], @server.take.find { |m| m['t'] == 'lib_list' }['ogeler'], 'katalog yoksa boş'
+      File.write(yol, "\uFEFF" + JSON.generate(surum: 1, ogeler: [
+        { id: 'malzeme/Travertine009', tur: 'malzeme', ad: 'Traverten', kategori: 'tas', haritalar: 'Travertine009_1K-JPG_Color.jpg' },
+        { id: 'hdri/qwantani', tur: 'hdri', ad: 'Saf gök', dosya: 'hdri/q_1k.hdr' },
+        { id: 'tuhaf', tur: 'bilinmiyor' }, 'bozuk'
+      ]))
+      @server.receive(a, t: 'lib_yenile')
+      ls = @server.take.find { |m| m['t'] == 'lib_list' }
+      assert_equal '/kutuphane/', ls['kok']
+      assert_equal %w[malzeme/Travertine009 hdri/qwantani], ls['ogeler'].map { |o| o['id'] }
+      assert_equal ['Travertine009_1K-JPG_Color.jpg'], ls['ogeler'][0]['haritalar'], 'tek harita da dizi olur'
+      File.write(yol, '{bozuk')
+      @server.receive(a, t: 'lib_yenile')
+      ls = @server.take.find { |m| m['t'] == 'lib_list' }
+      assert_equal [], ls['ogeler']
+      refute_nil ls['hata']
+    end
+  end
+
   def test_onayar_save_load_default
     require 'tmpdir'
     Dir.mktmpdir do |dir|

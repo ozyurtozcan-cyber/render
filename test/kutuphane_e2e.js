@@ -1,0 +1,35 @@
+// Kütüphane iskeleti (v1.0): sol üst düğme, dikey şerit, panel, Esc, üst çubuk. Sunucu APPDATA ile örnek katalog
+// verilerek açılırsa (16 malzeme) panel sayıyı gösterir; katalog yoksa "henüz yok".
+const { chromium } = require('playwright');
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1200, height: 760 } });
+  const hatalar = []; page.on('pageerror', (e) => hatalar.push(e.message));
+  await page.goto('http://127.0.0.1:' + (process.env.LENS_PORT || 8765) + '/');
+  await page.waitForFunction(() => window.lens && window.lens.batch.builds > 0, null, { timeout: 30000 });
+  const q = (s) => page.evaluate((s) => { const e = document.querySelector(s); if (!e || !e.getClientRects().length) return null; const b = e.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height }; }, s);
+  const r = {};
+  r.kapaliSerit = await q('#kutup-serit');
+  const d = await q('#b-kutup'), t = await q('#b-tema');
+  r.ayna = Math.abs(d.l - (1200 - t.r)) < 1 && d.t === t.t && d.w === t.w;
+  await page.click('#b-kutup');
+  const s = await q('#kutup-serit');
+  r.seritAltinda = !!s && Math.abs(s.l - d.l) < 1 && s.t > d.b && s.w === d.w;
+  r.dortDugme = await page.evaluate(() => [...document.querySelectorAll('#kutup-serit .rb')].map((b) => b.dataset.k).join());
+  await page.click('#kutup-serit .rb[data-k="nesne"]');
+  const p = await q('#kutup-panel');
+  r.panelSagda = !!p && p.l > s.r && p.t >= s.t - 1;
+  r.panelYazi = await page.evaluate(() => document.querySelector('#kutup-panel b').textContent);
+  r.renkli = await page.evaluate(() => document.querySelector('#kutup-serit .rb[data-k="nesne"]').classList.contains('on') && !document.querySelector('#kutup-serit .rb[data-k="malzeme"]').classList.contains('on'));
+  await page.keyboard.press('Escape');
+  r.esc1 = !(await q('#kutup-panel')) && !!(await q('#kutup-serit'));
+  await page.keyboard.press('Escape');
+  r.esc2 = !(await q('#kutup-serit')) && !(await page.evaluate(() => document.getElementById('b-kutup').classList.contains('on')));
+  r.bar = await page.evaluate(() => [...document.querySelectorAll('#bar .tb')].map((b) => b.id || b.getAttribute('aria-label')));
+  r.hatalar = hatalar;
+  r.ok = !r.kapaliSerit && r.ayna && r.seritAltinda && r.dortDugme === 'malzeme,nesne,aydinlatma,cephe' && r.panelSagda && r.panelYazi === 'Nesne'
+    && r.renkli && r.esc1 && r.esc2 && r.bar.length === 2 && r.bar[0] === 'b-live' && !hatalar.length;
+  console.log(JSON.stringify(r, null, 1));
+  await browser.close();
+  process.exit(r.ok ? 0 : 1);
+})();

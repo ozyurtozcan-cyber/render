@@ -287,6 +287,29 @@
     :is(#hava-pop, #gok-pop, #goruntu-pop) button.on { --ac-f: #FFD35A; --ac-o: #F6A623; --ac-b: #4FA6EE; --ac-lb: #9BD3F7; --ac-r: #E5483A; --ac-s: #B9C9D8; --ac-m: #2ECC71; }
     /* Seçili olmayanlar soluk gri değil, beyaz (koyu temada) (Testçi 02.12) */
     :is(#hava-pop, #gok-pop, #goruntu-pop) .pi > button { color: var(--tx); }
+    /* Kütüphane (v1.0, lens/kutuphane_sol_ust.png): düğme tema düğmesinin aynası, şerit sağ sütunla aynı kap, ara = kenarlık (ölçü standardı v3). */
+    #b-kutup { position: fixed; z-index: 10; top: 16px; left: 16px; display: grid; place-items: center; width: var(--k1); height: var(--k1); padding: 0; box-sizing: border-box; border-radius: var(--r1); cursor: pointer;
+      color: var(--mut); background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: var(--kn) solid var(--bl); box-shadow: var(--sh); }
+    #b-kutup svg.i { width: var(--i1); height: var(--i1); }
+    #b-kutup:hover:not(.on) { color: var(--tx); }
+    #b-kutup.on { color: #FF8A5F; }
+    #b-kutup:is(:hover, .on) svg { stroke-width: var(--cz-k); }
+    #kutup-serit { position: fixed; z-index: 10; left: 16px; top: calc(16px + var(--k1) + var(--ga)); width: var(--k1); box-sizing: border-box; display: flex; flex-direction: column; gap: var(--ga); padding: var(--pk1);
+      background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: var(--kn) solid var(--bl); border-radius: var(--r1); box-shadow: var(--sh); }
+    #kutup-serit.hidden, #kutup-panel.hidden { display: none; }
+    #kutup-serit .rb { display: grid; place-items: center; width: var(--k2); height: var(--k2); flex: none; border: 0; border-radius: var(--r2); background: none; color: var(--mut); opacity: .6; cursor: pointer; padding: 0; }
+    #kutup-serit .rb svg.i { width: var(--i2); height: var(--i2); }
+    #kutup-serit .rb:hover { opacity: 1; background: var(--hov); }
+    #kutup-serit .rb:hover:not(.on) { color: var(--tx); }
+    #kutup-serit .rb.on { opacity: 1; background: rgba(255,106,61,.16); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
+    #kutup-serit .rb:is(:hover, .on) svg { stroke-width: var(--cz-k); }
+    #kutup-panel { position: fixed; z-index: 10; width: 320px; box-sizing: border-box; padding: calc(var(--ga) * 3); display: flex; flex-direction: column; gap: calc(var(--ga) * 3);
+      color: var(--tx); background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: var(--kn) solid var(--bl); border-radius: var(--r1); box-shadow: var(--sh); }
+    #kutup-panel .kp-bas { display: flex; align-items: center; gap: calc(var(--ga) * 2); }
+    #kutup-panel .kp-bas svg.i { width: var(--i2); height: var(--i2); color: #FF8A5F; flex: none; }
+    #kutup-panel .kp-bas b { display: block; font-size: var(--y2); font-weight: 700; }
+    #kutup-panel .kp-bas small { display: block; font-size: var(--y3); color: var(--mut); }
+    #kutup-panel .kp-yakinda { font-size: var(--y3); color: var(--mut); text-align: center; padding: calc(var(--ga) * 4) 0; border: 1px dashed var(--bl); border-radius: var(--r2); }
     #b-tema { position: fixed; z-index: 10; top: 16px; right: 16px; display: grid; place-items: center; width: var(--k1); height: var(--k1); padding: 0; border-radius: var(--r1); cursor: pointer;
       color: var(--tx); background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: var(--kn) solid var(--bl); box-shadow: var(--sh); }
     #b-tema svg.i { width: var(--i1); height: var(--i1); } /* ikon standardı 60 → 40 (Özcan 02.12) */
@@ -745,6 +768,12 @@
     <symbol id="i-r-pusula2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" vector-effect="non-scaling-stroke"/><path d="M15.5 8.5l-2 5-5 2 2-5z" vector-effect="non-scaling-stroke"/></symbol>
     <symbol id="i-r-yagmur" viewBox="0 0 24 24"><path d="M12 3s6 6.8 6 11a6 6 0 0 1-12 0c0-4.2 6-11 6-11z" vector-effect="non-scaling-stroke"/></symbol>
     <symbol id="i-r-kar" viewBox="0 0 24 24"><path d="M12 12L12.00 2.50M12.00 7.80L13.56 6.24M12.00 7.80L10.44 6.24M12.00 4.80L13.27 3.53M12.00 4.80L10.73 3.53M12 12L20.23 7.25M15.64 9.90L17.76 10.47M15.64 9.90L16.21 7.77M18.24 8.40L19.97 8.87M18.24 8.40L18.70 6.66M12 12L20.23 16.75M15.64 14.10L16.21 16.23M15.64 14.10L17.76 13.53M18.24 15.60L18.70 17.34M18.24 15.60L19.97 15.13M12 12L12.00 21.50M12.00 16.20L10.44 17.76M12.00 16.20L13.56 17.76M12.00 19.20L10.73 20.47M12.00 19.20L13.27 20.47M12 12L3.77 16.75M8.36 14.10L6.24 13.53M8.36 14.10L7.79 16.23M5.76 15.60L4.03 15.13M5.76 15.60L5.30 17.34M12 12L3.77 7.25M8.36 9.90L7.79 7.77M8.36 9.90L6.24 10.47M5.76 8.40L5.30 6.66M5.76 8.40L4.03 8.87" vector-effect="non-scaling-stroke"/></symbol>
+    <!-- Kütüphane ikonları (Özcan seçti 03.12: A Kitaplar, B Boya rulosu, D Küp, C Sarkıt, B Bina) -->
+    <symbol id="i-k-kutuphane" viewBox="0 0 24 24"><rect x="3" y="4" width="4.5" height="16" rx="1" vector-effect="non-scaling-stroke"/><rect x="9.5" y="6.5" width="4.5" height="13.5" rx="1" vector-effect="non-scaling-stroke"/><path d="M15.6 7.6l4-1.1 3.4 12.6-4 1.1z" vector-effect="non-scaling-stroke"/><path d="M3 8h4.5M9.5 10h4.5" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-k-malzeme" viewBox="0 0 24 24"><rect x="3" y="3.5" width="14" height="5" rx="1.5" vector-effect="non-scaling-stroke"/><path d="M17 6h3.5v5.5H11.5v3" vector-effect="non-scaling-stroke"/><rect x="9.8" y="14.5" width="3.4" height="6.5" rx="1" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-k-nesne" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z" vector-effect="non-scaling-stroke"/><path d="M4 7.5l8 4.5 8-4.5" vector-effect="non-scaling-stroke"/><path d="M12 12v9" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-k-aydinlatma" viewBox="0 0 24 24"><path d="M12 2.5v5.5" vector-effect="non-scaling-stroke"/><path d="M6 14a6 6 0 0 1 12 0z" vector-effect="non-scaling-stroke"/><path d="M10 17.5a2 2 0 0 0 4 0" vector-effect="non-scaling-stroke"/><path d="M5 18.5l-1.5 1.5M19 18.5l1.5 1.5" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-k-cephe" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1.5" vector-effect="non-scaling-stroke"/><rect x="8" y="6" width="3" height="3" rx="0.5" vector-effect="non-scaling-stroke"/><rect x="13" y="6" width="3" height="3" rx="0.5" vector-effect="non-scaling-stroke"/><rect x="8" y="11" width="3" height="3" rx="0.5" vector-effect="non-scaling-stroke"/><rect x="13" y="11" width="3" height="3" rx="0.5" vector-effect="non-scaling-stroke"/><path d="M10.5 21v-4h3v4" vector-effect="non-scaling-stroke"/></symbol>
     <symbol id="i-bilgi" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" vector-effect="non-scaling-stroke"/><path d="M12 11v5.5M12 7.6v.1" vector-effect="non-scaling-stroke"/></symbol>
   </svg>
 
@@ -766,11 +795,7 @@
     </button>
     <span class="sep"></span>
     <nav id="modules">
-      <!-- Ortam düğmesi kalktı (Özcan 02.12 "ortamı silelim"): ayarları sağ sütundaki menülerde; "Varsayılan" Görüntü menüsünde. -->
-      <button class="tb" disabled data-tip="Malzeme (yakında)" aria-label="Malzeme"><svg class="i"><use href="#i-malz"/></svg></button>
-      <button class="tb" disabled data-tip="Kütüphane (yakında)" aria-label="Kütüphane"><svg class="i"><use href="#i-kut"/></svg></button>
-      <button class="tb" disabled data-tip="Aydınlatma (yakında)" aria-label="Aydınlatma"><svg class="i"><use href="#i-isik"/></svg></button>
-      <button class="tb" disabled data-tip="Cephe kaplama (yakında)" aria-label="Cephe kaplama"><svg class="i"><use href="#i-cephe"/></svg></button>
+      <!-- v1.0: Malzeme, Nesne, Aydınlatma ve Cephe kaplama sol üstteki Kütüphane'ye taşındı; üst çubukta Live ve Görsel kalır. -->
       <button class="tb" disabled data-tip="Görsel / Video (yakında)" aria-label="Görsel / Video"><svg class="i"><use href="#i-foto"/></svg></button>
     </nav>
     <div id="progress"><div></div></div>
@@ -783,6 +808,10 @@
   </div>
 
   <!-- Sağ kenar: Lens grupları yerine yalnız ikonlu açma/kapama düğmeleri (viewer.js doldurur). -->
+  <!-- Kütüphane (v1.0): sol üstte tema düğmesinin aynası; altında dikey şerit, panel şeridin sağında. -->
+  <button id="b-kutup" class="rb kutup" aria-label="Kütüphane" aria-pressed="false"></button>
+  <div id="kutup-serit" class="hidden" role="toolbar" aria-label="Kütüphane"></div>
+  <div id="kutup-panel" class="hidden" role="dialog" aria-label="Kütüphane paneli"></div>
   <button id="b-tema" class="rb tema" aria-label="Tema"></button>
   <div id="rail" role="toolbar" aria-label="Görünüm düğmeleri"></div>
   <div id="rail-alt" role="toolbar" aria-label="Ayarlar"></div>

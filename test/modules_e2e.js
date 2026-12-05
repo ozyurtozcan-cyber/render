@@ -16,10 +16,10 @@ const { chromium } = require('playwright');
   r.cubuk = await box('#bar');
   // Ada: ikonların altında yazı yok, ad fare üstüne gelince ipucu olarak çıkar.
   r.ikonlar = await page.evaluate(() => [...document.querySelectorAll('#bar .tb')].map((b) => ({ yazi: b.textContent.trim(), ipucu: b.dataset.tip })));
-  // Ortam düğmesi kalktı (Özcan 02.12); ipucu denetimi Malzeme düğmesiyle.
+  // Ortam düğmesi kalktı (Özcan 02.12); ipucu denetimi Görsel düğmesiyle (v1.0: Malzeme Kütüphane'ye taşındı).
   r.ortamYok = await page.evaluate(() => !document.querySelector('#bar button[data-mod="ortam"]') && !document.querySelector('#info-card #env-reset'));
-  await page.hover('#bar button[aria-label="Malzeme"]');
-  r.ipucuGorunur = await page.evaluate(() => getComputedStyle(document.querySelector('#bar button[aria-label="Malzeme"]'), '::after').content);
+  await page.hover('#bar button[aria-label="Görsel / Video"]');
+  r.ipucuGorunur = await page.evaluate(() => getComputedStyle(document.querySelector('#bar button[aria-label="Görsel / Video"]'), '::after').content);
   // Tema: varsayılan koyu, açığa geçince renkler değişir ve hatırlanır.
   r.temaVarsayilan = await page.evaluate(() => document.documentElement.dataset.t);
   r.acikBaslangic = await visible();
@@ -75,10 +75,10 @@ const { chromium } = require('playwright');
     const biner = [...document.querySelectorAll('button, .rb')].filter((x) => x !== document.querySelector(sel) && x.offsetParent).some((x) => { const r = x.getBoundingClientRect(); return r.width && r.left < q.right && r.right > q.left && r.top < q.bottom && r.bottom > q.top; });
     return { goster: getComputedStyle(t).display === 'block', yon: ['sag', 'ust', 'alt'].find((k) => t.classList.contains(k)) || 'sol', dy: Math.round((q.top + q.height / 2) - (b.top + b.height / 2)), biner, ekranda: q.left >= 0 && q.right <= innerWidth, yazi: t.textContent }; }, sel); };
   r.ipucuRay = await ipucu('#rail .rb.hava');
-  r.ipucuBar = await ipucu('#bar button[aria-label="Malzeme"]');
+  r.ipucuBar = await ipucu('#bar button[aria-label="Görsel / Video"]');
   await page.mouse.move(600, 400);
   r.ipucuOk = r.ipucuRay.goster && Math.abs(r.ipucuRay.dy) <= 1 && !r.ipucuRay.biner && r.ipucuRay.ekranda
-    && r.ipucuBar.goster && !r.ipucuBar.biner && r.ipucuBar.ekranda && r.ipucuBar.yazi === 'Malzeme (Yakında)';
+    && r.ipucuBar.goster && !r.ipucuBar.biner && r.ipucuBar.ekranda && r.ipucuBar.yazi === 'Görsel / Video (Yakında)';
   r.fpsTiklamaKartAcmaz = await page.evaluate(() => document.getElementById('test-card').classList.contains('hidden'));
   await page.click('#b-test');
   r.fpsKarti = await page.evaluate(() => { const t = document.getElementById('test-card'); return !t.classList.contains('hidden') && !t.querySelector('#c-res-auto') && !!t.querySelector('#perf-run'); });

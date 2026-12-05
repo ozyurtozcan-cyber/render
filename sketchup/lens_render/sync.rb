@@ -368,6 +368,7 @@ module LensRender
       send_env(client)
       send_lscenes(client)
       send_onayar(client)
+      send_lib_list(client)
       scenes = scenes_message
       send_to(client, scenes) if scenes
       style = style_message
@@ -386,6 +387,39 @@ module LensRender
       d[:sent_edges] = 0
       d[:initial] = true
       d[:need_camera] = true
+    end
+
+    # ------------------------------------------------------------------
+    # Kütüphane kataloğu (v1.0): indir.ps1'in yazdığı katalog.json (plan bölüm 3). Görüntüleyici dosyaları
+    # /kutuphane/ adresinden okur. Dosya yoksa ya da bozuksa boş liste gider; Lens çalışmaya devam eder.
+    # ------------------------------------------------------------------
+    KATALOG_MAX_BYTES = 4 * 1024 * 1024
+    KATALOG_TURLER = %w[malzeme nesne hdri isik aydinlatma cephe].freeze
+
+    def katalog_yolu
+      File.join(LIB_DIR, 'katalog.json')
+    end
+
+    def lib_list_message
+      yol = katalog_yolu
+      return { t: 'lib_list', kok: '/kutuphane/', ogeler: [] } unless File.file?(yol)
+      raise 'katalog çok büyük' if File.size(yol) > KATALOG_MAX_BYTES
+      veri = JSON.parse(File.read(yol, mode: 'rb').force_encoding('UTF-8').scrub('').delete_prefix("\uFEFF"))
+      ogeler = veri.is_a?(Hash) ? veri['ogeler'] : nil
+      ogeler = [ogeler] if ogeler.is_a?(Hash) # PowerShell tek öğeli diziyi nesneye çevirir
+      ogeler = (ogeler || []).select { |o| o.is_a?(Hash) && o['id'].is_a?(String) && KATALOG_TURLER.include?(o['tur']) }
+      ogeler.each do |o|
+        # PowerShell tek elemanlı listeyi düz yazıya çevirebiliyor: hep dizi olsun.
+        o['haritalar'] = [o['haritalar']] if o.key?('haritalar') && !o['haritalar'].is_a?(Array)
+      end
+      { t: 'lib_list', kok: '/kutuphane/', ogeler: ogeler }
+    rescue StandardError => e
+      log("kütüphane kataloğu okunamadı: #{e.message}")
+      { t: 'lib_list', kok: '/kutuphane/', ogeler: [], hata: e.message }
+    end
+
+    def send_lib_list(client)
+      send_to(client, lib_list_message)
     end
 
     # HDRI "Dosya aç": SketchUp'ın dosya penceresiyle seçilir, Lens kütüphanesine kopyalanır
@@ -527,6 +561,7 @@ module LensRender
       when 'camera_set' then set_camera(msg['cam'])
       when 'scene_move' then move_scene(msg['name'])
       when 'perf' then save_perf(msg['data'])
+      when 'lib_yenile' then send_lib_list(client)
       when 'hdri_pick' then UI.start_timer(0, false) { pick_hdri(client) }
       when 'cizgi' then set_all_edges(client, msg['on'] == true)
       when 'oa_klasor' then UI.start_timer(0, false) { pick_onayar_folder(client) }

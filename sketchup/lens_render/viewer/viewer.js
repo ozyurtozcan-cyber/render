@@ -16,6 +16,7 @@ import { initViewPad } from './view_pad.js';
 import { makeFill } from './ui_kit.js';
 import { createBatcher } from './batcher.js';
 import { Effects } from './effects.js';
+import { initKutuphane } from './kutuphane.js';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 
@@ -2090,6 +2091,9 @@ function send(obj) {
   if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
 }
 
+// Kütüphane (v1.0): sol üst düğme, şerit ve paneller.
+const kutuphane = initKutuphane({ $, send });
+
 // HDRI dosyası: SketchUp'a bağlıyken SketchUp'ın dosya penceresi açılır, dosya Lens kütüphanesine kopyalanır
 // ve oradan yüklenir (Özcan 02.12). Bağlı değilse (tarayıcı) false döner, tarayıcının dosya seçicisi kullanılır.
 function hdriPick() {
@@ -2188,6 +2192,9 @@ function handle(msg) {
       // Yeni Lens sürümü kuruldu: pencere kendini yeniler.
       flash('Lens güncellendi, yenileniyor…');
       setTimeout(() => location.reload(), 600);
+      break;
+    case 'lib_list':
+      kutuphane.katalog(msg);
       break;
     case 'hdri_file':
       if (msg.error) flash(`HDRI kopyalanamadı: ${msg.error}`);
@@ -2668,4 +2675,4 @@ $('perf-run').addEventListener('click', () => perf.run());
 requestAnimationFrame(frame);
 
 // Test ve hata ayıklama için.
-window.lens = { effects, defaultMaterial, panel, nav, axes, setView, viewPad, stage, thumbs, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get golgeYenileme() { return golgeYenileme; }, get kurulumKuyrugu() { return kurulumKuyrugu.length; }, isinma, cocukKaydi, gpuPick, secim, get pixelRatio() { return pixelRatio; }, ekran, setResolution, batch, get suCam() { return lastCamMsg; }, get viewport() { return { ...viewport, suAspect, suFov, suScale2d, fov: perspCamera.fov }; } };
+window.lens = { effects, defaultMaterial, panel, nav, axes, setView, viewPad, stage, thumbs, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get golgeYenileme() { return golgeYenileme; }, get kurulumKuyrugu() { return kurulumKuyrugu.length; }, kutuphane, isinma, cocukKaydi, gpuPick, secim, get pixelRatio() { return pixelRatio; }, ekran, setResolution, batch, get suCam() { return lastCamMsg; }, get viewport() { return { ...viewport, suAspect, suFov, suScale2d, fov: perspCamera.fov }; } };
