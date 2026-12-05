@@ -11,7 +11,7 @@ export const BOLUMLER = [
   { k: 'cephe', ad: 'Cephe kaplama', ikon: 'i-k-cephe', turler: ['cephe'], birim: 'kaplama' },
 ];
 
-export function initKutuphane({ $, send }) {
+export function initKutuphane({ $, send, digerleriniKapat = () => {} }) {
   const dugme = $('b-kutup');
   const serit = $('kutup-serit');
   const panel = $('kutup-panel');
@@ -71,6 +71,7 @@ export function initKutuphane({ $, send }) {
   }
 
   function ac(v) {
+    if (v && !acik) digerleriniKapat(); // sağdaki menüler kapanır
     acik = !!v;
     dugme.classList.toggle('on', acik);
     dugme.setAttribute('aria-pressed', String(acik));
@@ -97,6 +98,8 @@ export function initKutuphane({ $, send }) {
       if (bolum) paneliDoldur();
     },
     get ogeler() { return katalog.ogeler; },
+    /** Modelde kütüphaneden bir şey kullanıldıysa düğme kapalıyken de renkli (Özcan 05.12 23:10). Malzeme adımında bağlanır. */
+    kullanildi(v) { dugme.classList.toggle('degisti', !!v); },
     get acik() { return acik; },
     get bolum() { return bolum; },
     ac,

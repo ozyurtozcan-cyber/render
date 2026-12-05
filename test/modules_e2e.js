@@ -11,6 +11,8 @@ const { chromium } = require('playwright');
   await page.waitForFunction(() => window.lens && window.lens.defs.size >= 5, null, { timeout: 20000 });
   await page.evaluate(() => { try { localStorage.clear(); } catch (e) {} });
   const r = {};
+  // Tema düğmesi Ayarlar şeridinde (1.0.1): şerit kapalıysa önce açılır.
+  const temaBas = async () => { if (await page.evaluate(() => document.getElementById('ayar-pop').classList.contains('hidden'))) await page.click('#rail-alt .rb.ayar'); await page.click('#ayar-pop > button.tema'); };
   const box = (sel) => page.evaluate((s) => { const b = document.querySelector(s).getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom].map(Math.round); }, sel);
   const visible = () => page.evaluate(() => [...document.querySelectorAll('section.mod')].filter((s) => !s.classList.contains('hidden')).map((s) => s.id));
   r.cubuk = await box('#bar');
@@ -39,7 +41,7 @@ const { chromium } = require('playwright');
   r.sagKenar = await page.evaluate(() => {
     const rail = document.getElementById('rail').getBoundingClientRect(), k = document.getElementById('corner').getBoundingClientRect();
     const bs = [...document.querySelectorAll('#rail .rb:not(.pm):not(.saat):not(.hava)')], pm = [...document.querySelectorAll('#rail .rb.pm')].map((b) => b.dataset.mod);
-    return { grupDugmesiYok: !document.querySelector('[data-mod="gruplar"]'), ayarDisliYok: !document.querySelector('[data-mod="ayarlar"]'), panelDugmeleri: pm.join() === '', oniki: bs.length === 2, temaSagUstte: (() => { const t = document.getElementById('b-tema').getBoundingClientRect(); return Math.round(t.right) === 1264 && Math.round(t.top) === 16 && ['Koyu', 'Açık', 'Cam', 'Pafta', 'Kâğıt'].includes(document.getElementById('b-tema').getAttribute('aria-label')); })(), kameraBolumuYok: getComputedStyle(document.getElementById('controls')).display === 'none', yaziYok: bs.every((b) => b.textContent.trim() === ''),
+    return { grupDugmesiYok: !document.querySelector('[data-mod="gruplar"]'), ayarDisliYok: !document.querySelector('[data-mod="ayarlar"]'), panelDugmeleri: pm.join() === '', oniki: bs.length === 2, temaSagUstte: !document.getElementById('b-tema') && ['Koyu', 'Açık', 'Cam', 'Pafta', 'Kâğıt'].includes(document.querySelector('#ayar-pop > button.tema').getAttribute('aria-label')) /* 1.0.1: tema Ayarlar şeridinde */, kameraBolumuYok: getComputedStyle(document.getElementById('controls')).display === 'none', yaziYok: bs.every((b) => b.textContent.trim() === ''),
       sagda: Math.round(rail.right) === 1264, hapOrtada: Math.abs((k.left + k.right) / 2 - 640) <= 1 && Math.abs((rail.top + rail.bottom) / 2 - 360) <= 1 /* sütun sağ kenarda ortada, Ayarlar ayrı kapta altta (Özcan 03.12 14:22-14:23) */ && (() => { const a = document.getElementById('rail-alt').getBoundingClientRect(); return Math.round(a.bottom) === 704 && Math.round(a.right) === 1264 && a.top - rail.bottom >= 4 && document.querySelectorAll('#rail-alt .rb').length === 1; })(), adlar: bs.every((b) => b.getAttribute('aria-label')) };
   });
   r.ikinciBasinKapanir = (await visible()).length === 0;
@@ -89,7 +91,7 @@ const { chromium } = require('playwright');
   r.ayarSerit = await page.evaluate(() => {
     const g = document.querySelector('#rail-alt .rb.ayar'), s = document.getElementById('ayar-pop'), q = s.getBoundingClientRect(), k = document.getElementById('rail').getBoundingClientRect();
     return !s.classList.contains('hidden') && g.classList.contains('on') && g === document.querySelector('#rail-alt .rb') && !document.querySelector('#rail .rb.ayar')
-      && [...s.children].map((b) => b.getAttribute('aria-label')).join() === 'Kenarlık,Çizgiler,Zemin,Fare,Arayüz Boyu' && Math.round(q.height) === 50 && Math.round(k.left - q.right) === 4
+      && [...s.children].map((b) => b.getAttribute('aria-label')).join() === 'Koyu,Kenarlık,Çizgiler,Zemin,Fare,Arayüz Boyu' && Math.round(q.height) === 50 && Math.round(k.left - q.right) === 4
       && !document.querySelector('#rail .rb[aria-label="Zemin"], #rail .rb[aria-label="Çizgiler"], #rail .rb.fare');
   });
   // Kenarlık düğmesi (Özcan 03.12 12:58): bastıkça kap kenarı var/yok, kalınlık değişmez, tercih saklanır.
@@ -362,17 +364,17 @@ const { chromium } = require('playwright');
   r.testKapanir = await page.evaluate(() => document.getElementById('test-card').classList.contains('hidden'));
   await page.click('#b-info');
   r.bilgiKapanir = await page.evaluate(() => document.getElementById('info-card').classList.contains('hidden')) && r.bilgiDugmesi && r.bilgiSagda && Object.values(r.hava).every(Boolean) && r.konum && r.kuzeyListe && r.kuzeyKapanir && r.pusulaRaydaYok && r.fare && r.goruntu && r.fpsKarti && r.fpsTiklamaKartAcmaz && Object.values(r.testKarti).every(Boolean) && r.testKapanir;
-  await page.click('#b-tema');
+  await temaBas();
   r.temaAcik = await page.evaluate(() => ({ t: document.documentElement.dataset.t, bg: getComputedStyle(document.getElementById('bar')).backgroundColor }));
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}_acik.png` });
   // Bastıkça sıradaki tema (Özcan 03.12): Koyu → Açık → Cam → Pafta → Kâğıt → Koyu; son seçilen açılışta gelir.
   r.temaSirasi = [];
-  for (let i = 0; i < 3; i++) { await page.click('#b-tema'); r.temaSirasi.push(await page.evaluate(() => [document.documentElement.dataset.t, document.getElementById('b-tema').getAttribute('aria-label'), getComputedStyle(document.getElementById('bar')).backgroundImage !== 'none' || getComputedStyle(document.getElementById('bar')).backgroundColor].join('/'))); if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}_tema${i}.png` }); }
+  for (let i = 0; i < 3; i++) { await temaBas(); r.temaSirasi.push(await page.evaluate(() => [document.documentElement.dataset.t, document.querySelector('#ayar-pop > button.tema').getAttribute('aria-label'), getComputedStyle(document.getElementById('bar')).backgroundImage !== 'none' || getComputedStyle(document.getElementById('bar')).backgroundColor].join('/'))); if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}_tema${i}.png` }); }
   r.temaSirasiOk = r.temaSirasi.join() === 'cam/Cam/true,pafta/Pafta/rgba(20, 26, 43, 0.88),kagit/Kâğıt/rgb(244, 239, 230)' && await page.evaluate(() => getComputedStyle(document.getElementById('bar')).backdropFilter === 'none');
   await page.reload();
   await page.waitForFunction(() => window.lens && window.lens.defs.size >= 5, null, { timeout: 20000 });
-  r.temaKagitHatirlandi = await page.evaluate(() => document.documentElement.dataset.t === 'kagit' && document.getElementById('b-tema').getAttribute('aria-label') === 'Kâğıt');
-  await page.click('#b-tema');
+  r.temaKagitHatirlandi = await page.evaluate(() => document.documentElement.dataset.t === 'kagit' && document.querySelector('#ayar-pop > button.tema').getAttribute('aria-label') === 'Kâğıt');
+  await temaBas();
   r.temaBasaDoner = await page.evaluate(() => document.documentElement.dataset.t === 'koyu');
   await page.evaluate(() => localStorage.setItem('lens.tema', 'acik'));
   await page.reload();

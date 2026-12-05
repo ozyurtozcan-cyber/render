@@ -10,8 +10,8 @@ const { chromium } = require('playwright');
   const q = (s) => page.evaluate((s) => { const e = document.querySelector(s); if (!e || !e.getClientRects().length) return null; const b = e.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height }; }, s);
   const r = {};
   r.kapaliSerit = await q('#kutup-serit');
-  const d = await q('#b-kutup'), t = await q('#b-tema');
-  r.ayna = Math.abs(d.l - (1200 - t.r)) < 1 && d.t === t.t && d.w === t.w;
+  const d = await q('#b-kutup'), s0 = await q('#rail');
+  r.ayna = d.l === 16 && d.t === 16 && Math.abs(d.w - s0.w) < 1; // sol üst köşe, sağ sütunla aynı kap boyu
   await page.click('#b-kutup');
   const s = await q('#kutup-serit');
   r.seritAltinda = !!s && Math.abs(s.l - d.l) < 1 && s.t > d.b && s.w === d.w;

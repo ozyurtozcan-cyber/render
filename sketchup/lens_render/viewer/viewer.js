@@ -720,7 +720,7 @@ function flash(text, ms = 1600, act = null) {
   }
   flashEl.classList.add('on');
   clearTimeout(flashTimer);
-  flashTimer = setTimeout(() => flashEl.classList.remove('on', 'act'), ms);
+  flashTimer = setTimeout(() => flashEl.classList.remove('on', 'act'), Math.max(ms, 3000)); // en az 3 sn (Özcan 05.12 23:08)
 }
 
 function fmt(n) {
@@ -819,6 +819,7 @@ function setTheme(t) {
     const th = THEMES.find((x) => x[0] === t) || THEMES[0];
     themeBtn.innerHTML = `<svg class="i"><use href="#${th[2]}"/></svg>`;
     themeBtn.setAttribute('aria-label', th[1]); // ipucunda yalnız "Koyu" / "Açık" (Özcan: "Tema : olmasın")
+    themeBtn.classList.toggle('on', t !== 'koyu'); // varsayılan (Koyu) renksiz, değişince renkli (Özcan 05.12 23:09)
   }
 }
 const nextTheme = () => { const i = THEMES.findIndex((x) => x[0] === document.documentElement.dataset.t); return THEMES[(i + 1) % THEMES.length][0]; };
@@ -1500,11 +1501,10 @@ const POPS = {
   let box = $('rail'); const tip = $('rail-tip');
   const item = (label) => { for (const g of groups.groups) for (const it of g.items) if (it.label === label) return it; return null; };
   const showTip = (b) => ipucuGoster(b, b.getAttribute('aria-label'));
-  // Tema tuşu pencerenin sağ üst köşesinde, tek başına (Özcan 01.12 23:35 "Tema burda olsun").
-  themeBtn = $('b-tema');
+  // Tema tuşu Ayarlar şeridinde (Özcan 05.12 23:08 "temayı ayarlar içine koy"); bastıkça sıradaki tema.
+  themeBtn = document.createElement('button');
+  themeBtn.className = 'tema';
   themeBtn.addEventListener('click', () => { setTheme(nextTheme()); showTip(themeBtn); });
-  themeBtn.addEventListener('mouseenter', () => showTip(themeBtn));
-  themeBtn.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
   setTheme(document.documentElement.dataset.t);
   // Güneş şeridi (Özcan 03.12 11:52, gunes_seridi_v4): gün, ay, şehir, Gölge, kuzey, saat tek sırada.
   // Gölge, kuzey ve saat düğmelerinin listesi altında dik açılır. SU izle açıkken tarih, şehir, kuzey ve saat
@@ -1886,15 +1886,18 @@ const POPS = {
       box.appendChild(b);
       continue;
     }
+    let kenarIsaretle = () => {};
     if (r[2] === 'ayarlar') { // Ayarlar çarkı (Özcan 03.12 "Çizgi Zemin Fare burdan açılsın"): solunda şerit, sağdan sola Fare, Zemin, Çizgi.
       const g = document.createElement('button');
       g.className = 'rb ayar'; g.setAttribute('aria-label', r[0]);
       g.innerHTML = `<svg class="i"><use href="#i-${r[1]}"/></svg>`;
       const serit = $('ayar-pop');
+      serit.appendChild(themeBtn);
       // Kenarlık (Özcan 03.12 12:58): kapların kenar çizgisi var/yok; bastıkça değişir, tercih saklanır. Varsayılan: var.
       { const x = document.createElement('button'); x.className = 'kenar'; x.title = 'Kenarlık'; x.setAttribute('aria-label', 'Kenarlık');
         x.innerHTML = '<svg class="i"><use href="#i-r-kenar"/></svg>';
         const isaret = () => { const on = document.documentElement.dataset.kenar !== 'yok'; x.classList.toggle('on', renkliMi(x, on)); x.setAttribute('aria-pressed', String(on)); };
+        kenarIsaretle = isaret;
         x.addEventListener('click', () => {
           const yok = document.documentElement.dataset.kenar !== 'yok';
           if (yok) document.documentElement.dataset.kenar = 'yok'; else delete document.documentElement.dataset.kenar;
@@ -1940,8 +1943,44 @@ const POPS = {
           list.style.left = `${c.offsetLeft + (c.offsetWidth - list.offsetWidth) / 2}px`;
         };
         c.querySelector('button').addEventListener('click', ac);
-        c.querySelector('.fb').addEventListener('click', ac);
+        c.querySelector('.fb').addEventListener('click', () => { if (!c.querySelector('.fb').dataset.surukledi) ac(); });
         c.querySelector('button').addEventListener('contextmenu', (e) => { e.preventDefault(); listeyiKapat(); nav.setMouse(MOUSE_DEFAULTS); renderMouse(); flash(VARS); });
+        c.querySelector('button').addEventListener('dblclick', () => { listeyiKapat(); nav.setMouse(MOUSE_DEFAULTS); renderMouse(); flash(VARS); });
+        // Atanmış işlevi basılı tutup sağa/sola sürükleyince bırakılan fare tuşuna geçer; o tuşun işlevi buraya gelir
+        // (takas; Özcan 05.12 23:08 "basılı tutulunca sağa sola verilebilsin"). Kısa tık eskisi gibi listeyi açar.
+        { const fb = c.querySelector('.fb'); let surukle = null;
+          fb.addEventListener('pointerdown', (e) => {
+            if (e.button !== 0 || nav.mouse[k] === 'yok') return;
+            surukle = { x: e.clientX, id: e.pointerId, oldu: false, hedef: null };
+          });
+          fb.addEventListener('pointermove', (e) => {
+            if (!surukle || e.pointerId !== surukle.id) return;
+            const dx = e.clientX - surukle.x;
+            if (!surukle.oldu && Math.abs(dx) < 6) return;
+            if (!surukle.oldu) { surukle.oldu = true; fb.setPointerCapture(e.pointerId); fb.classList.add('tasiniyor'); listeyiKapat(); }
+            fb.style.transform = `translateX(${dx}px)`;
+            surukle.hedef = null;
+            for (const d of pop.querySelectorAll('.fi')) {
+              const q = d.getBoundingClientRect(), ust = d !== c && e.clientX >= q.left && e.clientX <= q.right;
+              d.classList.toggle('hedef', ust);
+              if (ust) surukle.hedef = d.dataset.btn;
+            }
+          });
+          const bitir = (e) => {
+            if (!surukle || e.pointerId !== surukle.id) return;
+            const { oldu, hedef } = surukle; surukle = null;
+            fb.classList.remove('tasiniyor'); fb.style.transform = '';
+            for (const d of pop.querySelectorAll('.fi')) d.classList.remove('hedef');
+            if (!oldu) return;
+            fb.dataset.surukledi = '1'; setTimeout(() => { delete fb.dataset.surukledi; }, 0); // ardından gelen tık listeyi açmasın
+            if (!hedef || e.type === 'pointercancel') return;
+            const m = { ...nav.mouse }; [m[k], m[hedef]] = [m[hedef], m[k]];
+            nav.setMouse(m); renderMouse();
+            const ad = (x) => TUS.find((t) => t[0] === x)[1];
+            flash(m[k] === 'yok' ? `${ADI[m[hedef]]} → ${ad(hedef)}` : `${ADI[m[hedef]]} → ${ad(hedef)}, ${ADI[m[k]]} → ${ad(k)}`);
+          };
+          fb.addEventListener('pointerup', bitir);
+          fb.addEventListener('pointercancel', bitir); }
         pop.appendChild(c);
       }
       for (const [v, l] of ISLEV) {
@@ -1970,8 +2009,11 @@ const POPS = {
           const bt = c.querySelector('button'); bt.title = `${l}: ${ADI[v]}`; bt.dataset.v = v;
           const fb = c.querySelector('.fb'); fb.title = ADI[v]; fb.classList.toggle('bos', v === 'yok'); fb.classList.toggle('on', v !== 'yok'); fb.querySelector('use').setAttribute('href', v === 'yok' ? '' : `#i-f-${v}`);
         }
-        // Liste yalnız öbür işlevleri gösterir, düğmenin kendi sütununda yukarı açılır (Özcan 03.12 13:03).
-        for (const it of list.children) { const ayni = !!secili && m[secili] === it.dataset.v; it.classList.toggle('on', ayni); it.hidden = ayni; }
+        // Liste yalnız boşta kalan işlevleri gösterir (Özcan 05.12 23:08 "seçilmiş işlev açılır listede olmasın");
+        // atanmış işlev tuşlar arasında sürüklenerek taşınır. Düğmenin kendi sütununda yukarı açılır (Özcan 03.12 13:03).
+        const atanmis = new Set(Object.values(m));
+        for (const it of list.children) { it.classList.remove('on'); it.hidden = atanmis.has(it.dataset.v); }
+        list.classList.toggle('bos', ![...list.children].some((it) => !it.hidden));
       };
       fareRender();
       // Fare menüsü şeridin üstünde, bir arayla, sağ kenarları hizalı; şerit açık kalır (Özcan 03.12).
@@ -1985,6 +2027,9 @@ const POPS = {
         pop.style.top = `${s.top - ara() - (alt - p.bottom) - p.height / 2}px`; // pop translateY(-50%) ile ortalanır
       };
       b.addEventListener('click', () => show(pop.classList.contains('hidden')));
+      // Çift tık: fare atamaları varsayılana döner (Özcan 05.12 23:08).
+      const fareVarsayilan = () => { listeyiKapat(); nav.setMouse(MOUSE_DEFAULTS); renderMouse(); flash(VARS); };
+      b.addEventListener('dblclick', fareVarsayilan);
       // Şerit açıkken çark seçili; dışarı tıklayınca ya da çarka yeniden basınca şerit ve fare menüsü birlikte kapanır.
       const seritShow = (on) => {
         if (on) for (const f of popShows) if (f !== seritShow) f(false);
@@ -2003,6 +2048,18 @@ const POPS = {
         if (!pop.classList.contains('hidden')) show(true);
       });
       g.addEventListener('click', () => seritShow(serit.classList.contains('hidden')));
+      // Çift tık: Ayarlar varsayılana döner: tema Koyu, kenarlık var, boy 50, çizgiler kapalı, zemin açık, fare varsayılan (Özcan 05.12 23:08).
+      g.addEventListener('dblclick', () => {
+        setTheme('koyu');
+        delete document.documentElement.dataset.kenar; try { localStorage.setItem('lens.kenar', 'var'); } catch (e) { /* yok say */ }
+        if (arayuzBoyu.v !== '50') arayuzBoyu.ayarla('50', true);
+        const cz = item('Çizgiler'), zm = item('Zemin');
+        if (cz && cz.get()) cz.set(false);
+        if (zm && !zm.get()) zm.set(true);
+        listeyiKapat(); nav.setMouse(MOUSE_DEFAULTS); renderMouse();
+        groups.refresh(); kenarIsaretle();
+        flash('Ayarlar varsayılana döndü.');
+      });
       g.addEventListener('mouseenter', () => { if (serit.classList.contains('hidden')) showTip(g); });
       g.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
       canvas.addEventListener('pointerdown', () => seritShow(false));
@@ -2042,7 +2099,7 @@ function railRefresh() { for (const [b, it] of railBtns) { const on = !!it.get()
 const ACILIS = { north: 0, ayar: null };
 const ayarDurumu = () => {
   const g = (l) => groups.groups.flatMap((x) => x.items).find((x) => x.label === l)?.get();
-  return JSON.stringify([document.documentElement.dataset.kenar === 'yok', document.documentElement.dataset.boy || '', !!g('Çizgiler'), g('Zemin') !== false, nav.mouse]);
+  return JSON.stringify([document.documentElement.dataset.t || 'koyu', document.documentElement.dataset.kenar === 'yok', document.documentElement.dataset.boy || '', !!g('Çizgiler'), g('Zemin') !== false, nav.mouse]);
 };
 function acilisKaydet() { ACILIS.north = env.settings.north || 0; ACILIS.ayar = ayarDurumu(); degistiGuncelle(); }
 const DEGISTI = {
@@ -2092,7 +2149,9 @@ function send(obj) {
 }
 
 // Kütüphane (v1.0): sol üst düğme, şerit ve paneller.
-const kutuphane = initKutuphane({ $, send });
+const kutuphane = initKutuphane({ $, send, digerleriniKapat: () => { for (const f of popShows) f(false); } });
+// Sağdaki bir menü açılınca Kütüphane kapanır (biri açıkken öbürü kapalı).
+popShows.push((on) => { if (!on && kutuphane.acik) kutuphane.ac(false); });
 
 // HDRI dosyası: SketchUp'a bağlıyken SketchUp'ın dosya penceresi açılır, dosya Lens kütüphanesine kopyalanır
 // ve oradan yüklenir (Özcan 02.12). Bağlı değilse (tarayıcı) false döner, tarayıcının dosya seçicisi kullanılır.

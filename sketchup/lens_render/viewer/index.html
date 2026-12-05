@@ -292,8 +292,8 @@
       color: var(--mut); background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: var(--kn) solid var(--bl); box-shadow: var(--sh); }
     #b-kutup svg.i { width: var(--i1); height: var(--i1); }
     #b-kutup:hover:not(.on) { color: var(--tx); }
-    #b-kutup.on { color: #FF8A5F; }
-    #b-kutup:is(:hover, .on) svg { stroke-width: var(--cz-k); }
+    #b-kutup:is(.on, .degisti) { color: #FF8A5F; } /* .degisti: modelde kütüphaneden bir şey kullanıldı (Özcan 05.12 23:10) */
+    #b-kutup:is(:hover, .on, .degisti) svg { stroke-width: var(--cz-k); }
     #kutup-serit { position: fixed; z-index: 10; left: 16px; top: calc(16px + var(--k1) + var(--ga)); width: var(--k1); box-sizing: border-box; display: flex; flex-direction: column; gap: var(--ga); padding: var(--pk1);
       background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: var(--kn) solid var(--bl); border-radius: var(--r1); box-shadow: var(--sh); }
     #kutup-serit.hidden, #kutup-panel.hidden { display: none; }
@@ -310,10 +310,7 @@
     #kutup-panel .kp-bas b { display: block; font-size: var(--y2); font-weight: 700; }
     #kutup-panel .kp-bas small { display: block; font-size: var(--y3); color: var(--mut); }
     #kutup-panel .kp-yakinda { font-size: var(--y3); color: var(--mut); text-align: center; padding: calc(var(--ga) * 4) 0; border: 1px dashed var(--bl); border-radius: var(--r2); }
-    #b-tema { position: fixed; z-index: 10; top: 16px; right: 16px; display: grid; place-items: center; width: var(--k1); height: var(--k1); padding: 0; border-radius: var(--r1); cursor: pointer;
-      color: var(--tx); background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: var(--kn) solid var(--bl); box-shadow: var(--sh); }
-    #b-tema svg.i { width: var(--i1); height: var(--i1); } /* ikon standardı 60 → 40 (Özcan 02.12) */
-    #b-tema:hover { background: var(--fld, var(--bg)); }
+    /* Tema düğmesi Ayarlar şeridine taşındı (Özcan 05.12 23:08 "temayı ayarlar içine koy"). */
     #rail .rb.gok.on { --ac-o: #F6A623; --ac-f: #FFD35A; --ac-g: #2ECC71; }
     /* Arka Plan varsayılandayken (Fiziksel %100) sütun düğmesi ve seçenekler renksiz; değişen renkli (Özcan 03.12 23:58). */
     /* Hava ikonu etkinken renkli: güneş sarı, bulut beyaz, yağmur mavi (Özcan 04.12 03:59 "icon renkli olsun aktifken"). */
@@ -492,19 +489,21 @@
     #fare-pop .fi > button svg.i { width: var(--i3); height: var(--i3); }
     /* Her farenin altında, şeridin dışında ayrı işlev düğmesi (hava menüsündeki alt düğmeler gibi). */
     #fare-pop .fi { position: relative; }
-    #fare-pop .fi > .fb { position: absolute; left: 50%; bottom: calc(100% + var(--ks) + var(--ga)); /* işlevler farelerin üstünde (Özcan 03.12 13:02) */ width: var(--k1); height: var(--k1); margin-left: calc(var(--k1) / -2); border-radius: var(--r1); color: #FF8A5F;
+    #fare-pop .fi > .fb { position: absolute; left: 50%; bottom: calc(100% + var(--ks) + var(--ga)); /* işlevler farelerin üstünde (Özcan 03.12 13:02) */ width: var(--k3); height: var(--k3); margin-left: calc(var(--k3) / -2); border-radius: var(--r3); color: #FF8A5F; /* fare sütunuyla aynı en (Özcan 05.12 23:08 "yanlardan birbirine girmişler") */
       background: rgba(28,27,30,.58); backdrop-filter: blur(22px) saturate(1.5); border: var(--ks) solid var(--bl); box-shadow: var(--sh); }
     [data-t=acik] #fare-pop .fi > .fb { background: rgba(251,249,246,.62); }
     #fare-pop .fi > .fb:hover { background: var(--hov); }
     #fare-pop .fi > .fb svg.i { width: var(--i3); height: var(--i3); }
     #fare-pop .fi > .fb.bos { color: var(--mut); }
+    #fare-pop .fi > .fb.tasiniyor { z-index: 3; cursor: grabbing; transition: none; } /* işlevi başka fare tuşuna sürükleme (Özcan 05.12) */
+    #fare-pop .fi.hedef > button:not(.fb) { background: var(--hov); }
     #fare-pop .fi > .fb.on { background: linear-gradient(rgba(255,106,61,.16), rgba(255,106,61,.16)), rgba(28,27,30,.58); box-shadow: inset 0 0 0 1px rgba(255,106,61,.55), var(--sh); } /* seçilen işlev alttaki düğmede etkin */
     #fare-pop .fi.secili > button:not(.fb) { background: rgba(255,106,61,.16); box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
     /* İşlev listesi seçilen farenin altında: 44x34 ikon düğmeleri, dikey, koyu kap. */
     #fare-pop .fl { position: absolute; top: calc(100% + 7px); left: 0; display: flex; flex-direction: column; gap: var(--ga); padding: 0; box-sizing: border-box;
       background: rgba(28,27,30,.82); backdrop-filter: blur(22px) saturate(1.5); border: var(--ks) solid var(--bl); border-radius: var(--r1); box-shadow: var(--sh); }
     #fare-pop .fl.hidden { display: none; }
-    #fare-pop .fl.yukari { top: auto; bottom: calc(100% + var(--ks) + var(--ga) * 2 + var(--k1)); } /* işlev düğmelerinin üstünde açılır */
+    #fare-pop .fl.yukari { top: auto; bottom: calc(100% + var(--ks) + var(--ga) * 2 + var(--k3)); } /* işlev düğmelerinin üstünde açılır */
     #fare-pop .fl > button { display: grid; place-items: center; width: var(--k3); height: var(--k3); padding: 0; border: 0; border-radius: var(--r3); background: none; color: var(--tx); cursor: pointer; }
     #fare-pop .fl > button:hover { background: rgba(255,255,255,.12); }
     #fare-pop .fl > button svg.i { width: var(--i3); height: var(--i3); }
@@ -645,7 +644,7 @@
       box-shadow: 0 14px 30px rgba(0,0,0,.45); pointer-events: none; opacity: 0; transition: opacity .12s; }
     #stage .stage-pv.show { opacity: 1; }
     #stage .stage-pv img, #stage .stage-pv .ph { display: block; width: 100%; height: 84px; object-fit: cover; }
-    #flash { position: fixed; z-index: 11; bottom: 18px; left: 50%; transform: translateX(-50%); opacity: 0; transition: opacity .25s;
+    #flash { position: fixed; z-index: 11; bottom: calc(16px + var(--k1) + var(--ga) * 2); /* alt hapın üstünde, örtmez (Özcan 05.12) */ left: 50%; transform: translateX(-50%); opacity: 0; transition: opacity .25s;
       pointer-events: none; background: var(--bg); backdrop-filter: blur(18px); border: var(--kn) solid var(--bl); border-radius: var(--r3);
       box-shadow: var(--sh); height: var(--k3); box-sizing: border-box; display: flex; align-items: center; padding: 0 14px; color: var(--tx); max-width: calc(100vw - 32px); }
     #flash.on { opacity: 1; }
@@ -812,7 +811,6 @@
   <button id="b-kutup" class="rb kutup" aria-label="Kütüphane" aria-pressed="false"></button>
   <div id="kutup-serit" class="hidden" role="toolbar" aria-label="Kütüphane"></div>
   <div id="kutup-panel" class="hidden" role="dialog" aria-label="Kütüphane paneli"></div>
-  <button id="b-tema" class="rb tema" aria-label="Tema"></button>
   <div id="rail" role="toolbar" aria-label="Görünüm düğmeleri"></div>
   <div id="rail-alt" role="toolbar" aria-label="Ayarlar"></div>
   <div id="saat-pop" class="hidden" role="group" aria-label="Güneş"></div>
