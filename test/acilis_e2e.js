@@ -23,7 +23,7 @@ const { chromium } = require('playwright');
     gorTuruncuDegil: !document.querySelector('#rail .rb.goruntu').classList.contains('degisti'), kip: window.lens.pixelRatio }));
   r.varsayilanOk = r.varsayilan.golge && r.varsayilan.gorSecimYok && r.varsayilan.gorTuruncuDegil;
   r.acilisOk = r.acilis.zaman === 'ogle' && r.acilis.hava === '' && r.acilis.exposure === 0 && r.acilis.sky === 'fiziksel' && r.acilis.skyPower === 1 && r.acilis.city === 'İstanbul'
-    && Math.round(r.acilis.north) === 25 /* modelin kuzeyi kalır */ && r.acilis.turuncu.length === 0 /* açılışta hiçbir düğme turuncu değil (Özcan 04.12 06:01) */;
+    && Math.round(r.acilis.north) === 25 /* modelin kuzeyi kalır */ && r.acilis.turuncu.join() === 'rb ayar degisti' /* açılışta yalnız Ayarlar turuncu: kenar kapalı kaldı, çark fabrika ayarına bakar (Özcan 06.12 00:39); öbürleri renksiz (04.12 06:01) */;
   await page.evaluate(() => localStorage.removeItem('lens.kenar'));
   await page.evaluate(() => window.lens.env.set({ north: 0 }));
   // Ay ve İl listeleri

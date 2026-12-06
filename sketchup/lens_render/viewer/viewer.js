@@ -720,7 +720,7 @@ function flash(text, ms = 1600, act = null) {
   }
   flashEl.classList.add('on');
   clearTimeout(flashTimer);
-  flashTimer = setTimeout(() => flashEl.classList.remove('on', 'act'), Math.max(ms, 3000)); // en az 3 sn (Özcan 05.12 23:08)
+  flashTimer = setTimeout(() => flashEl.classList.remove('on', 'act'), Math.max(ms, 5000)); // en az 5 sn (Özcan 06.12 01:06; önce 3 sn)
 }
 
 function fmt(n) {
@@ -1253,7 +1253,9 @@ const stage = initSceneStage($('stage'), { scenes, getThumb: (n) => thumbs.get(n
 
 // Sol alttaki Sahne düğmesi: üstünde görünüm paneli, sahne kartları ve "Sahne ekle" açılır/kapanır.
 const DOCK_KEY = 'lens.sahneSol';
+let kutupRef = null; // Kütüphane aşağıda kurulur; Sahne açılınca kapanır (Özcan 06.12 01:08)
 function setDock(on) {
+  if (on && kutupRef?.acik) kutupRef.ac(false);
   $('dock-body').classList.toggle('hidden', !on);
   $('b-sahne').classList.toggle('on', on);
   try { localStorage.setItem(DOCK_KEY, on ? '1' : '0'); } catch (e) { /* yok say */ }
@@ -1427,7 +1429,7 @@ function acilirListe(sel) {
   window.addEventListener('resize', kapat);
   return kapat;
 }
-const RAIL = [['Güneş', 'r-gunes', 'saat'], ['Hava', 'r-hava', 'hava'], ['Arka Plan', 'r-gok', 'gok'] /* ad: Özcan 02.12 "Arka Plan ok" */, ['Görüntü', 'ekran', 'goruntu'] /* ad: Özcan 02.12 */, null,
+const RAIL = [['Zaman', 'r-gunes', 'saat'] /* ad: Özcan 06.12 01:10 "güneşin ismi zaman olsun" */, ['Hava', 'r-hava', 'hava'], ['Arka Plan', 'r-gok', 'gok'] /* ad: Özcan 02.12 "Arka Plan ok" */, ['Görüntü', 'ekran', 'goruntu'] /* ad: Özcan 02.12 */, null,
   ['Ayarlar', 'ayar', 'ayarlar']]; // en altta tek çark: Çizgi, Zemin, Fare buradan açılır (Özcan 03.12)
 const railBtns = [];
 // Varsayılanı açık olan aç/kapa düğmeleri açıkken de renksiz görünür; yalnız varsayılandan farklı seçim renklenir
@@ -2148,7 +2150,9 @@ function send(obj) {
 }
 
 // Kütüphane (v1.0): sol üst düğme, şerit ve paneller.
-const kutuphane = initKutuphane({ $, send, digerleriniKapat: () => { for (const f of popShows) f(false); } });
+// Kütüphane açılınca sağdaki menüler ve Sahne paneli kapanır (Özcan 06.12 01:08 "kütüphane açılınca sahne").
+const kutuphane = initKutuphane({ $, send, digerleriniKapat: () => { for (const f of popShows) f(false); if (!$('dock-body').classList.contains('hidden')) setDock(false); } });
+kutupRef = kutuphane;
 // Sağdaki bir menü açılınca Kütüphane kapanır (biri açıkken öbürü kapalı).
 popShows.push((on) => { if (!on && kutuphane.acik) kutuphane.ac(false); });
 
@@ -2620,16 +2624,17 @@ showFps();
 // Hız testi (Ayarlar > Görüntü kalitesi): görüntüyü değiştirmeden darboğazı ölçer.
 // Her aşama 3 sn; ilk 0,7 sn ısınma sayılmaz. Sonuç ekranda ve SketchUp'a gider
 // (lens_render/hiz_testi.json). Test bitince her şey eski hâline döner.
+// ad: hiz_testi.json'daki uzun ad (Testçi okur); kisa: kartta görünen ad, değer kesilmesin (Testçi 06.12).
 const PERF_PHASES = [
-  { id: 'normal', ad: 'Normal' },
-  { id: 'bos', ad: 'Çizim yok (pencerenin kare sınırı)' },
-  { id: 'golge', ad: 'Gölge haritası her karede yenilenmezse' },
-  { id: 'cam', ad: 'Buzlu cam (blur) kapalıyken' },
-  { id: 'yarim', ad: 'Çözünürlük %50 iken' },
-  { id: 'hizli', ad: 'Hızlı çizim açıkken (birleşik)' },
-  { id: 'camsiz', ad: 'Birleşik, saydam (cam) kopyalar gizli' },
-  { id: 'hizliEski', ad: 'Hızlı çizim, eski yol (0.4.29)' },
-  { id: 'normal2', ad: 'Normal (tekrar)' },
+  { id: 'normal', ad: 'Normal', kisa: 'Normal' },
+  { id: 'bos', ad: 'Çizim yok (pencerenin kare sınırı)', kisa: 'Kare sınırı' },
+  { id: 'golge', ad: 'Gölge haritası her karede yenilenmezse', kisa: 'Gölge sabit' },
+  { id: 'cam', ad: 'Buzlu cam (blur) kapalıyken', kisa: 'Blur kapalı' },
+  { id: 'yarim', ad: 'Çözünürlük %50 iken', kisa: 'Çözünürlük %50' },
+  { id: 'hizli', ad: 'Hızlı çizim açıkken (birleşik)', kisa: 'Hızlı çizim' },
+  { id: 'camsiz', ad: 'Birleşik, saydam (cam) kopyalar gizli', kisa: 'Cam gizli' },
+  { id: 'hizliEski', ad: 'Hızlı çizim, eski yol (0.4.29)', kisa: 'Eski hızlı yol' },
+  { id: 'normal2', ad: 'Normal (tekrar)', kisa: 'Normal (tekrar)' },
 ];
 const perf = {
   on: false, mode: null, i: 0, start: 0, n: 0, sum: 0, worst: 0, last: 0, res: [],
@@ -2722,9 +2727,14 @@ const perf = {
       tarayici: navigator.userAgent, asamalar: this.res,
       cizgiler: lineMaterial.visible, cizgiNokta: batch.stats.cizgiNokta ?? null, yukleme: sonYukleme,
     };
-    $('perf-out').innerHTML = this.res.map((r) => `<div class="row">${r.ad} <b>${r.fps} fps · ${r.cizim.toLocaleString('tr-TR')} çizim</b></div>`).join('')
-      + `<div class="row">Çizim çağrısı / üçgen <b>${info.calls} / ${info.triangles.toLocaleString('tr-TR')}</b></div>`
-      + `<div class="row">Ekran kartı <b title="${data.ekranKarti.replace(/"/g, '')}">${data.ekranKarti.replace(/^ANGLE \(|\)$/g, '')}</b></div>`;
+    // Ekran kartı kısa adı: "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x…) Direct3D11 …, D3D11)" → "NVIDIA GeForce RTX 4060".
+    const ekKisa = (() => { const t = data.ekranKarti.replace(/^ANGLE \(|\)$/g, '').split(', '); return (t.length > 2 ? t.slice(1, -1).join(', ') : t[0]).replace(/\s*\(0x[0-9a-f]+\).*$/i, '').replace(/\s+Direct3D.*$/i, '')
+      .replace(/^(NVIDIA|AMD|Intel\(R\)|Intel)\s+/i, '').replace(/\s+(Laptop\s+)?GPU$/i, '').replace(/\(R\)|\(TM\)/gi, ''); })();
+    const kisa = (r) => PERF_PHASES.find((p) => p.id === r.id)?.kisa || r.ad;
+    // Kartta yalnız fps; çizim sayısı ipucunda ve hiz_testi.json'da (değer kesilmesin, Testçi 06.12).
+    $('perf-out').innerHTML = this.res.map((r) => `<div class="row" title="${r.cizim.toLocaleString('tr-TR')} çizim">${kisa(r)} <b>${r.fps} fps</b></div>`).join('')
+      + `<div class="row">Çizim / üçgen <b>${info.calls} / ${info.triangles.toLocaleString('tr-TR')}</b></div>`
+      + `<div class="row">GPU <b title="${data.ekranKarti.replace(/"/g, '')}">${ekKisa.replace(/</g, '')}</b></div>`;
     send({ t: 'perf', data });
     window.lens.lastPerf = data;
   },

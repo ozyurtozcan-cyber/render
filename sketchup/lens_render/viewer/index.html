@@ -129,6 +129,7 @@
     body.perf-nocam #bar, body.perf-nocam #corner, body.perf-nocam #vpad, body.perf-nocam #b-sahne, body.perf-nocam #stage .stage-list, body.perf-nocam #stage .stage-pv { backdrop-filter: none !important; }
     #perf-run { width: 100%; margin: 6px 0 4px; }
     #perf-out .row { font-size: var(--y4); margin: 3px 0; white-space: nowrap; }
+    #perf-out .row b { flex: none; } /* değer kesilmez, adlar kısa (Testçi 06.12) */
     #progress { position: absolute; left: 18px; right: 18px; bottom: 2px; height: 2px; border-radius: 2px; overflow: hidden; pointer-events: none; }
     #progress div { height: 100%; width: 0; background: var(--fill); transition: width .2s; }
     /* Sağ kenar düğme sütunu (0.4.59): FPS hapının üstü; açık = yumuşak turuncu, kapalı = soluk. */
@@ -821,7 +822,7 @@
   <div id="kutup-panel" class="hidden" role="dialog" aria-label="Kütüphane paneli"></div>
   <div id="rail" role="toolbar" aria-label="Görünüm düğmeleri"></div>
   <div id="rail-alt" role="toolbar" aria-label="Ayarlar"></div>
-  <div id="saat-pop" class="hidden" role="group" aria-label="Güneş"></div>
+  <div id="saat-pop" class="hidden" role="group" aria-label="Zaman"></div>
   <div id="hava-pop" class="seg hidden" role="group" aria-label="Hava"></div>
   <div id="gok-pop" class="seg hidden" role="group" aria-label="Arka Plan"></div>
   <div id="ayar-pop" class="hidden" role="group" aria-label="Ayarlar"></div>

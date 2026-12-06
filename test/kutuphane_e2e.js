@@ -29,8 +29,14 @@ const { chromium } = require('playwright');
   // Görsel / Video sağ üstte, Kütüphane'nin aynası (Özcan 06.12 00:39).
   r.gorselSagUst = await page.evaluate(() => { const g = document.getElementById('b-gorsel').getBoundingClientRect(), k = document.getElementById('b-kutup').getBoundingClientRect();
     return Math.round(innerWidth - g.right) === 16 && Math.round(g.top) === 16 && Math.round(g.width) === Math.round(k.width) && Math.round(g.height) === Math.round(k.height); });
+  // Sahne açılınca Kütüphane, Kütüphane açılınca Sahne kapanır (Özcan 06.12 01:08).
+  const sahneAcik = () => page.evaluate(() => !document.getElementById('dock-body').classList.contains('hidden'));
+  await page.click('#b-kutup'); await page.evaluate(() => document.getElementById('b-sahne').click()); await page.waitForTimeout(100);
+  r.sahneKutupKapatir = (await sahneAcik()) && !(await q('#kutup-serit'));
+  await page.click('#b-kutup'); await page.waitForTimeout(100);
+  r.kutupSahneKapatir = !(await sahneAcik()) && !!(await q('#kutup-serit'));
   r.hatalar = hatalar;
-  r.ok = !r.kapaliSerit && r.ayna && r.seritAltinda && r.dortDugme === 'malzeme,nesne,aydinlatma,cephe' && r.panelSagda && r.panelYazi === 'Nesne'
+  r.ok = r.sahneKutupKapatir && r.kutupSahneKapatir && !r.kapaliSerit && r.ayna && r.seritAltinda && r.dortDugme === 'malzeme,nesne,aydinlatma,cephe' && r.panelSagda && r.panelYazi === 'Nesne'
     && r.renkli && r.esc1 && r.esc2 && r.bar.length === 1 && r.bar[0] === 'b-live' && r.gorselSagUst && !hatalar.length;
   console.log(JSON.stringify(r, null, 1));
   await browser.close();

@@ -1,5 +1,5 @@
 // 1.0.1 (Özcan 05.12 23:08): tema Ayarlar şeridinde, fare işlev düğmeleri birbirine girmez, listede atanmış işlev yok,
-// işlev sürüklenerek başka tuşa geçer (takas), çift tık varsayılana döndürür, bildirim 3 sn ve alt hapın üstünde,
+// işlev sürüklenerek başka tuşa geçer (takas), çift tık varsayılana döndürür, bildirim 5 sn ve alt hapın üstünde,
 // varsayılanda kapalı düğmeler renksiz.
 const { chromium } = require('playwright');
 (async () => {
@@ -39,10 +39,10 @@ const { chromium } = require('playwright');
   r.listeAcilmadi = await page.evaluate(() => document.querySelector('#fare-pop .fl').classList.contains('hidden'));
   const fl = await page.evaluate(() => { const f = document.getElementById('flash').getBoundingClientRect(), c = document.getElementById('corner').getBoundingClientRect(); return { ust: f.bottom <= c.top, acik: document.getElementById('flash').classList.contains('on') }; });
   r.bildirimUstte = fl.ust && fl.acik;
-  await page.waitForTimeout(3600);
+  await page.waitForTimeout(5600);
   // Bildirimin ekranda kaldığı süre sayfanın kendi saatiyle; yazılım çiziminde zamanlayıcı birkaç yüz ms gecikebilir.
   r.bildirimSure = await page.evaluate(() => { const a = window.__fl.find((x) => x[1]), b = a && window.__fl.find((x) => !x[1] && x[0] > a[0]); return a && b ? Math.round(b[0] - a[0]) : -1; });
-  r.bildirim3sn = r.bildirimSure >= 2950 && r.bildirimSure < 4500;
+  r.bildirim5sn = r.bildirimSure >= 4950 && r.bildirimSure < 6500; // en az 5 sn (Özcan 06.12)
   // Tema yeniden Koyu: Ayarlar'da yalnız fare farklı kalır.
   for (let i = 0; i < 4; i++) await page.evaluate(() => document.querySelector('#ayar-pop > button.tema').click());
   await page.waitForTimeout(100);
