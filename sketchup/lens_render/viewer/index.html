@@ -454,6 +454,7 @@
     /* Sayının çevresinde Kenar düğmesiyle aynı çerçeve (aynı sembol, aynı çizgi ve hover kalınlığı; Özcan 05.12 23:55). */
     #ayar-pop > button.boyut > svg.i { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: none; }
     #ayar-pop > button.boyut > span { position: relative; }
+    #ayar-pop > button.boyut:not(.on) > span { color: var(--tx); } /* sayı beyaz, çerçeve soluk (Özcan 06.12 00:12 "sayı beyaz olsun") */
     #ayar-pop > button svg.i { width: var(--i3); height: var(--i3); }
     #ayar-pop > button:is(.kenar, .boyut) svg.i { overflow: visible; } /* büyük çerçeve ikon kutusunun dışına taşar, kesilmesin */
     #ayar-pop > button:hover:not(.on) { background: var(--hov); }
@@ -656,7 +657,9 @@
     html body :is(#corner .ib, #ayar-pop > button, #fare-pop .fi > button, #fare-pop .fl > button, #saat-pop .gs button, #saat-pop .gl > button, #hava-pop .pi > button, #gok-pop .pi > button, #goruntu-pop .pi > button, #b-tema, #vpad .vp-b):not(.on):not(.ib[aria-pressed="true"]) { color: var(--mut); }
     html body :is(#corner .ib, #ayar-pop > button, #fare-pop .fi > button, #fare-pop .fl > button, #saat-pop .gs button, #saat-pop .gl > button, #hava-pop .pi > button, #gok-pop .pi > button, #goruntu-pop .pi > button, #b-tema, #vpad .vp-b):not(.on):not(.ib[aria-pressed="true"]):hover { color: var(--tx); }
     html body :is(#rail .rb, #rail-alt .rb, #corner .ib, #bar .tb:not(.lens), #ayar-pop > button, #fare-pop .fi > button, #fare-pop .fl > button, #saat-pop .gs button, #saat-pop .gl > button, #hava-pop .pi > button, #gok-pop .pi > button, #goruntu-pop .pi > button, #b-tema, #b-sahne, #vpad .vp-b, #stage .vp-head button):is(:hover, .on, .degisti, .ib[aria-pressed="true"]) svg { stroke-width: var(--cz-k); }
-    html body :is(#rail .rb, #rail-alt .rb, #corner .ib, #bar .tb:not(.lens), #ayar-pop > button, #fare-pop .fi > button, #fare-pop .fl > button, #saat-pop .gs button, #saat-pop .gl > button, #hava-pop .pi > button, #gok-pop .pi > button, #goruntu-pop .pi > button, #b-tema, #vpad .vp-b):is(.on, .degisti, .ib[aria-pressed="true"]) { font-weight: 800; }</style>
+    html body :is(#rail .rb, #rail-alt .rb, #corner .ib, #bar .tb:not(.lens), #ayar-pop > button, #fare-pop .fi > button, #fare-pop .fl > button, #saat-pop .gs button, #saat-pop .gl > button, #hava-pop .pi > button, #gok-pop .pi > button, #goruntu-pop .pi > button, #b-tema, #vpad .vp-b):is(.on, .degisti, .ib[aria-pressed="true"]) { font-weight: 800; }
+    /* Kenar açıkken (varsayılan) ikon beyaz, kapalıyken soluk; turuncu değil (Özcan 06.12 00:12 "kenarlık seçili iken beyaz olsun"). */
+    html body #ayar-pop > button.kenar.kenar[aria-pressed="true"]:not(.on) { color: var(--tx); }</style>
   <script type="importmap">
     { "imports": { "three": "./vendor/three.module.min.js" } }
   </script>
