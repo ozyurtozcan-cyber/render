@@ -112,7 +112,22 @@ export function initKutuphane({ $, send, flash = () => {}, malzeme = null, nesne
     su.setAttribute('aria-pressed', String(suDa));
     su.innerHTML = '<svg class="i"><use href="#i-km-su"/></svg>';
     su.addEventListener('click', () => { suDa = !suDa; paneliDoldur(); flash(suDa ? 'Boya SketchUp\'a da uygulanır.' : 'Boya yalnız Lens\'te görünür.', 5000); });
-    return [sil, su];
+    const gonder = document.createElement('button');
+    gonder.className = 'kp-kat kp-gonder';
+    gonder.dataset.tip = 'SketchUp\'a gönder: Lens\'teki bütün kaplamalar SketchUp yüzeylerine geçer (Ctrl+Z geri alır)';
+    gonder.setAttribute('aria-label', 'SketchUp\'a gönder');
+    gonder.innerHTML = '<svg class="i"><use href="#i-km-gonder"/></svg>';
+    gonder.addEventListener('click', kaplamaGonder);
+    return [sil, su, gonder];
+  }
+  // Lens'teki kaplamaları SketchUp'a geçir (1.2.2). Cephe desenlerini SketchUp çizemez: buradan gider.
+  function kaplamaGonder() {
+    const desenler = {};
+    for (const m of malzeme?.kaplamalar?.() || []) {
+      const oge = uretilenCephe(m.uret.id);
+      if (oge) desenler[m.id] = uretBilgisi(oge, { derz: m.uret.derz ?? oge.derz, olcek: m.uret.olcek });
+    }
+    send({ t: 'kaplama_gonder', desenler });
   }
 
   dugme.innerHTML = '<svg class="i"><use href="#i-k-kutuphane"/></svg>';
@@ -122,6 +137,7 @@ export function initKutuphane({ $, send, flash = () => {}, malzeme = null, nesne
     e.className = 'rb';
     e.dataset.k = b.k;
     e.setAttribute('aria-label', b.ad);
+    e.dataset.tip = b.ad;
     e.setAttribute('aria-pressed', 'false');
     e.innerHTML = `<svg class="i"><use href="#${b.ikon}"/></svg>`;
     e.addEventListener('click', () => bolumAc(bolum === b.k ? null : b.k));
@@ -637,7 +653,10 @@ export function initKutuphane({ $, send, flash = () => {}, malzeme = null, nesne
   function kullanimiGoster(nesneVar) {
     if (nesneVar) nesneKullanildi = true;
     if (!malzeme) return;
-    dugme.classList.toggle('degisti', nesneKullanildi || malzeme.liste().some((m) => m.lib));
+    // Yalnız geometride gerçekten kullanılan kütüphane malzemesi ya da Lens kaplaması sayılır (Özcan 06.12 18:19
+    // "ilk açılışta renkli geliyor": modelde duran ama kullanılmayan eski kütüphane malzemeleri renklendiriyordu).
+    const kul = malzeme.kullanilan?.() || null;
+    dugme.classList.toggle('degisti', malzeme.liste().some((m) => m.kaplama || (m.lib && (!kul || kul.has(m.id)))));
   }
 
   let yenileRaf = 0;
@@ -685,6 +704,10 @@ export function initKutuphane({ $, send, flash = () => {}, malzeme = null, nesne
     /** SketchUp'ın cevabı: mat_sonuc (boyandı) ya da pipet. */
     sonuc(msg) {
       if (msg.t === 'nesne_sonuc') { nesne?.yer.sonuc(msg); if (msg.ok) kullanimiGoster(true); if (bolum === 'nesne') paneliDoldur(); return; }
+      if (msg.t === 'kaplama_gonder_sonuc') {
+        flash(!msg.ok ? 'SketchUp\'a gönderilemedi.' : msg.n ? 'Lens kaplamaları SketchUp\'a geçti. Ctrl+Z geri alır.' : 'Lens\'te gönderilecek kaplama yok.', 5000);
+        return;
+      }
       if (msg.t === 'cephe_sonuc') {
         if (!msg.ok) flash({ bos: 'Orada yüzey yok.', kisa: 'Çizgi çok kısa.' }[msg.neden] || 'Cephe işlemi yapılamadı.', 5000);
         return;

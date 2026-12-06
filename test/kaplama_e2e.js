@@ -32,7 +32,10 @@ const { chromium } = require('playwright');
   });
   const harita = (id) => page.evaluate((id) => { const m = id === '_v' ? window.lens.defaultMaterial : window.lens.materials.get(id); return !!m?.map; }, id);
 
+  r.surumUyarisiYok = await page.evaluate(() => !/güncellendi/.test(document.getElementById('flash').textContent));
+  r.renksiz = await page.evaluate(() => !document.getElementById('b-kutup').classList.contains('degisti'));
   await page.click('#b-kutup');
+  r.ipuclari = await page.evaluate(() => [...document.querySelectorAll('#kutup-serit .rb')].map((b) => b.dataset.tip).join());
   await page.click('#kutup-serit .rb[data-k="cephe"]');
   const view = await zeminNoktasi();
   r.nokta = !!view;
@@ -61,11 +64,23 @@ const { chromium } = require('playwright');
   await page.mouse.click(view.x, view.y);
   const s3 = await sonucBekle(3);
   r.sketchup = !!(s3?.ok && !s3.lens && s3.id && s3.id.startsWith('m'));
+  // SketchUp'a gönder: yalnız Lens'te kaplanan yüz tek işlemle SketchUp'a geçer.
+  await page.click('#kutup-panel .kp-su'); // fırça (kompozit) seçili kalır
+  await page.keyboard.down('Shift');
+  await page.mouse.click(view.x, view.y);
+  await page.keyboard.up('Shift');
+  const s4 = await sonucBekle(4);
+  r.tekYuz = !!(s4?.ok && s4.lens && /^k\d+$/.test(s4.id));
+  await page.click('#kutup-panel .kp-gonder');
+  let g = null;
+  for (let i = 0; i < 50 && !g; i++) { await bekle(100); g = sonuclar.find((m) => m.t === 'kaplama_gonder_sonuc'); }
+  r.gonder = !!(g?.ok && g.n >= 1);
   await page.keyboard.press('Escape');
 
   r.hatalar = hatalar;
-  r.ok = r.dugmeler.includes('kp-pipet,kp-silgi,kp-su') && r.suKapali && r.lens && r.lensHarita && r.listede === 'cephe/lens/kompozit-antrasit'
-    && r.derzAcik && r.silindi && r.suAcik && r.sketchup && !hatalar.length;
+  r.renkli = await page.evaluate(() => document.getElementById('b-kutup').classList.contains('degisti'));
+  r.ok = r.surumUyarisiYok && r.renksiz && r.renkli && r.ipuclari === 'Malzeme,Nesne,Aydınlatma,Cephe kaplama' && r.dugmeler.includes('kp-pipet,kp-silgi,kp-su,kp-gonder') && r.suKapali && r.lens && r.lensHarita && r.listede === 'cephe/lens/kompozit-antrasit'
+    && r.derzAcik && r.silindi && r.suAcik && r.sketchup && r.tekYuz && r.gonder && !hatalar.length;
   console.log(JSON.stringify(r, null, 1));
   await browser.close();
   process.exit(r.ok ? 0 : 1);

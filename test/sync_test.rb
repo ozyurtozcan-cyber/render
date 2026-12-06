@@ -930,6 +930,54 @@ class SyncTest < Minitest::Test
     end
   end
 
+  # 1.2.2: görüntüleyici sürümü yükleyicideki VERSION ile aynı (uyuşmazsa "SketchUp'ı yeniden açın" uyarısı çıkar).
+  def test_viewer_version_matches_loader
+    kok = File.expand_path('../sketchup', __dir__)
+    v = File.read(File.join(kok, '000_lens_render.rb'), encoding: 'UTF-8')[/VERSION = '([^']+)'/, 1]
+    g = File.read(File.join(kok, 'lens_render', 'viewer', 'viewer.js'), encoding: 'UTF-8')[/const LENS_SURUM = '([^']+)'/, 1]
+    assert_equal v, g
+    assert_equal v, LensRender::Sync::SURUM
+  end
+
+  # 1.2.2: SketchUp'a gönder. Bütün Lens kaplamaları tek işlemle yüzlere geçer, eşlemeler silinir.
+  def test_send_lens_covering_to_sketchup
+    Dir.mktmpdir do |dir|
+      klasor = File.join(dir, 'Malzeme', 'tas', 'T1')
+      FileUtils.mkdir_p(klasor)
+      File.write(File.join(klasor, 'T1_1K-JPG_Color.jpg'), 'x')
+      File.write(File.join(dir, 'katalog.json'), JSON.generate(ogeler: [
+        { id: 'malzeme/T1', tur: 'malzeme', ad: 'Traverten', kategori: 'tas', r: 0.45, klasor: 'Malzeme/tas/T1', haritalar: ['T1_1K-JPG_Color.jpg'] }
+      ]))
+      @sync.define_singleton_method(:kutup_dir) { dir }
+      a = @server.websocket_clients.first
+      zemin = { o: [0, -2.5, 5], d: [0, 0, -1] }
+      ust = { o: [0, 0, 5], d: [0, 0, -1] }
+      floor = @model.entities.find { |e| e.is_a?(Sketchup::Face) }
+      red = @scene[:red]
+      @server.receive(a, t: 'mat_uygula', ray: ust, lib: 'malzeme/T1', mod: 'malzeme', lens: true)
+      @server.receive(a, t: 'mat_uygula', ray: zemin, uret: { id: 'cephe/lens/sari', ad: 'Sarı', renk: [230, 200, 90] }, mod: 'yuz', lens: true)
+      @server.take
+      ops = @model.operations.length
+      @server.receive(a, t: 'kaplama_gonder', desenler: {})
+      10.times { @sync.tick }
+      out = @server.take
+      s = out.find { |m| m['t'] == 'kaplama_gonder_sonuc' }
+      assert s['ok']
+      assert_operator s['n'], :>=, 2
+      assert_equal ops + 1, @model.operations.length, 'tek geri alma adımı'
+      assert_equal 'Sarı', floor.material.name
+      refute floor.get_attribute('LensRender', 'kaplama')
+      kup = @scene[:cube]
+      assert_equal 'Traverten', kup.material.name, 'kırmızı örnek traverten oldu'
+      refute red.get_attribute('LensRender', 'kaplama').to_s.length.positive?
+      assert_equal({}, JSON.parse(@model.get_attribute('LensRender', 'kaplamalar')))
+      rm = out.find { |m| m['t'] == 'mat' && m['id'] == "m#{red.entityID}" }
+      assert_nil rm['lib'], 'kırmızı yine kırmızı'
+      @server.receive(a, t: 'kaplama_gonder', desenler: {})
+      assert_equal 0, @server.take.find { |m| m['t'] == 'kaplama_gonder_sonuc' }['n'], 'gönderilecek kalmadı'
+    end
+  end
+
   # Kütüphane v1 Adım 3: üretilen nesne bir kez tanım olur, kopyaları yerleşir; takım tek grup, +1 yeniden yazar.
   def kup_tanimi(ad = 'Deneme')
     { 'ad' => ad, 'parcalar' => [

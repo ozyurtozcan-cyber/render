@@ -22,6 +22,9 @@ import { initYerlestirme, TAKIMLAR } from './yerlestirme.js';
 import { URETILEN, uret } from './nesne_uret.js';
 import { SIVA_RENK, KAPLAMA_URET, desen as cepheDeseni } from './cephe_doku.js';
 
+// Görüntüleyicinin sürümü: SketchUp'taki Ruby'nin sürümüyle (hello.surum) aynı olmalı. 000_lens_render.rb ile birlikte artar.
+const LENS_SURUM = '1.2.2';
+
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 
 // ---------------------------------------------------------------------------
@@ -581,6 +584,7 @@ function applyDef(msg) {
   for (const c of msg.children) cocukKaydi.set(c.id, c);
   golgeSurum++;
   defs.set(msg.id, { meshes: msg.meshes, lines: msg.lines || [], children: msg.children, tris: msg.tris });
+  kutuphane.malzemelerDegisti(); // Kütüphane düğmesinin rengi kullanılan malzemelere bakar
   kurulumSonu = performance.now() + KURULUM_MS;
   for (const node of [...(defNodes.get(msg.id) || [])]) {
     clearContent(node);
@@ -868,6 +872,7 @@ function setStatus(kind, text) {
 }
 
 // act: { label, run } verilirse yazının yanında tıklanır bir düğme çıkar (ör. "Geri al").
+// ms = Infinity: kendiliğinden kaybolmaz (düğmeyle ya da yeni bildirimle kapanır).
 function flash(text, ms = 1600, act = null) {
   flashEl.textContent = text;
   flashEl.classList.toggle('act', !!act);
@@ -880,7 +885,7 @@ function flash(text, ms = 1600, act = null) {
   }
   flashEl.classList.add('on');
   clearTimeout(flashTimer);
-  flashTimer = setTimeout(() => flashEl.classList.remove('on', 'act'), Math.max(ms, 5000)); // en az 5 sn (Özcan 06.12 01:06; önce 3 sn)
+  if (ms !== Infinity) flashTimer = setTimeout(() => flashEl.classList.remove('on', 'act'), Math.max(ms, 5000)); // en az 5 sn (Özcan 06.12 01:06; önce 3 sn)
 }
 
 function fmt(n) {
@@ -2366,9 +2371,21 @@ const isinci = new THREE.Raycaster();
 const malzemeApi = {
   liste: () => [...matMesaj.values()].map((mm) => {
     const m = materials.get(mm.id), u = m?.userData || {};
-    return { id: mm.id, ad: mm.name || '', renk: mm.c || [200, 200, 200], tex: !!mm.tex, lib: mm.lib || null, url: u.dokuUrl || null, tw: u.tw || 0, r: u.r, r0: u.r0 };
+    return { id: mm.id, ad: mm.name || '', renk: mm.c || [200, 200, 200], tex: !!mm.tex, lib: mm.lib || null, kaplama: !!mm.kaplama, url: u.dokuUrl || null, tw: u.tw || 0, r: u.r, r0: u.r0 };
   }),
   katalog: () => kutupKatalog,
+  /** Geometride gerçekten kullanılan malzeme kimlikleri (yüzler ve örnekler). Modelde duran ama hiçbir yerde
+   *  kullanılmayan malzeme (silinmiş nesnenin parçaları, denemeden kalan boya) sayılmaz. */
+  kullanilan() {
+    const s = new Set();
+    for (const d of defs.values()) {
+      for (const p of d.meshes) if (p.mat) s.add(p.mat);
+      for (const c of d.children || []) if (c.mat) s.add(c.mat);
+    }
+    return s;
+  },
+  /** Lens'te kaplanmış cephe desenleri (SketchUp'a gönderirken desen resmi buradan çizilir). */
+  kaplamalar: () => [...matMesaj.values()].filter((mm) => mm.kaplama && mm.uret).map((mm) => ({ id: mm.id, uret: mm.uret })),
   yol: yolKodla,
   onizle(id, { r, olcek } = {}) {
     const m = materials.get(id);
@@ -2398,7 +2415,15 @@ function yerNoktasi(cx, cy) {
   isinci.setFromCamera(new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1), camera);
   return isinci.ray.intersectPlane(zeminDuzlemi, new THREE.Vector3());
 }
-const yer = initYerlestirme({ scene, nokta: yerNoktasi, isin: (x, y) => malzemeApi.isin(x, y), send, flash: (t, ms) => flash(t, ms), uret, katalog: () => URETILEN, etiket: $('yer-etiket') });
+// SketchUp'a giden yerleştirme isteği yanıtsız kalırsa (eski Ruby yeni isteği tanımaz) bildirim (Testçi 06.12).
+let yanitSaati = 0;
+function istekGonder(m) {
+  send(m);
+  if (m.t !== 'nesne_koy') return;
+  clearTimeout(yanitSaati);
+  yanitSaati = setTimeout(() => flash('SketchUp yanıt vermedi: SketchUp\'ı kapatıp yeniden açın.', 8000), 4000);
+}
+const yer = initYerlestirme({ scene, nokta: yerNoktasi, isin: (x, y) => malzemeApi.isin(x, y), send: istekGonder, flash: (t, ms) => flash(t, ms), uret, katalog: () => URETILEN, etiket: $('yer-etiket') });
 // Kart resimleri: üretilen nesne küçük bir sahnede bir kez çizilir (kare başına bir tane, takılma olmasın).
 const kucuk = { rt: null, sahne: null, kam: null, kuyruk: [], hazir: new Map() };
 function nesneResmi(id) {
@@ -2534,6 +2559,9 @@ function handle(msg) {
   switch (msg.t) {
     case 'hello':
       modelName = msg.model || '-';
+      // Dosyalar yeni, SketchUp'taki Ruby eski (kurulumdan sonra SketchUp yeniden açılmadı): Ruby yeni istekleri
+      // tanımaz, sessizce düşürür (Testçi 06.12). Kalıcı uyarı.
+      if (msg.surum !== LENS_SURUM) flash('Lens güncellendi: SketchUp\'ı kapatıp yeniden açın.', Infinity, { label: 'Tamam', run: () => {} });
       // Başka modele geçildi (0.4.98): açılış gibi davranılır; eski modelin sahneleri, küçük resimleri ve bekleyen
       // ortam kaydı yeni modele taşınmaz.
       if (msg.oturum !== undefined && oturum !== undefined && msg.oturum !== oturum) {
@@ -2541,6 +2569,8 @@ function handle(msg) {
         // Eski modelin malzemeleri bırakılır (paylaşılan varsayılan malzeme kalır); yeni model kendi malzemelerini yollar.
         for (const m of materials.values()) m.dispose();
         materials.clear();
+        matMesaj.clear();
+        applyMaterial({ t: 'mat', id: '_v', c: [230, 227, 222], a: 1, r: 0.8, varsayilan: true }); // eski modelin Lens kaplaması kalmasın
       }
       oturum = msg.oturum;
       if (typeof msg.cizgi === 'boolean') { cizgiSunucu = msg.cizgi; cizgiIste(lineMaterial.visible); }
@@ -2625,7 +2655,9 @@ function handle(msg) {
     case 'mat_sonuc':
     case 'pipet':
     case 'nesne_sonuc':
+      clearTimeout(yanitSaati);
     case 'cephe_sonuc':
+    case 'kaplama_gonder_sonuc':
       kutuphane.sonuc(msg);
       break;
     case 'mevsim':

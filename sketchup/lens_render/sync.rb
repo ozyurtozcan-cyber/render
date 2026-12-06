@@ -24,6 +24,10 @@ module LensRender
     include KutuphaneIslem
     include KaplamaIslem
     PROTOCOL = 3
+    # Yüklü Ruby'nin sürümü (1.2.2): görüntüleyici dosyaları yeni, SketchUp yeniden açılmamışsa ikisi farklı olur.
+    SURUM = if defined?(LensRender::VERSION) then LensRender::VERSION
+            else (File.read(File.join(__dir__, '..', '000_lens_render.rb'), encoding: 'UTF-8')[/VERSION = '([^']+)'/, 1] rescue nil)
+            end
     ENV_DICT = 'LensRender'
     ENV_KEY = 'env'
     LSCENES_KEY = 'scenes'      # Lens sahneleri (SketchUp sahnesi değil; 0.4.72)
@@ -399,7 +403,7 @@ module LensRender
     # Yeni bağlanan görüntüleyiciye tüm sahneyi parça parça yollar.
     def start_initial_sync(client)
       return unless @model
-      send_to(client, t: 'hello', protocol: PROTOCOL, model: model_title, units: 'm', up: 'z', cizgi: @all_edges, oturum: @oturum)
+      send_to(client, t: 'hello', protocol: PROTOCOL, surum: SURUM, model: model_title, units: 'm', up: 'z', cizgi: @all_edges, oturum: @oturum)
       send_to(client, t: 'reset')
       sun = SceneExporter.sun_message(@model)
       send_to(client, sun) if sun
@@ -851,6 +855,7 @@ module LensRender
       when 'cephe_mantola' then cephe_mantola(client, msg)
       when 'cephe_bol' then cephe_bol(client, msg)
       when 'cephe_derz' then cephe_derz(client, msg)
+      when 'kaplama_gonder' then kaplama_gonder(client, msg)
       end
     rescue JSON::ParserError
       nil

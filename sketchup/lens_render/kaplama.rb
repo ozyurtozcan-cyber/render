@@ -258,6 +258,101 @@ module LensRender
       log("Lens kaplama ayarı yazılamadı: #{e.message}")
     end
 
+    # ---------------------------------------------------------------- SketchUp'a gönder
+    # 1.2.2 (Özcan 06.12 "devam"): Lens'teki bütün kaplamalar tek işlemle SketchUp yüzeylerine geçer, tek Ctrl+Z
+    # geri alır. Eşlenen malzemenin geçtiği yüzler (ön/arka) ve örnekler yeni malzemeyi alır; varsayılan ('_v')
+    # boyasız yüzlere (boyalı örneklerin içindekiler hariç: orada örneğin rengi görünüyordu); tek yüz kaplamaları
+    # o yüze. Cephe desenlerini görüntüleyici çizip gönderir (desenler: görüntülenen kimlik => uretBilgisi).
+    def kaplama_gonder(client, msg)
+      return send_to(client, t: 'kaplama_gonder_sonuc', ok: false, n: 0) unless @model
+      desenler = msg['desenler'].is_a?(Hash) ? msg['desenler'] : {}
+      tab = kaplama_tablosu
+      eslenen = []
+      @model.materials.each { |m| t = malzeme_kaplamasi(m); eslenen << [m, t] if t }
+      return send_to(client, t: 'kaplama_gonder_sonuc', ok: true, n: 0) if eslenen.empty? && tab.empty?
+      n = 0
+      @model.start_operation("Lens kaplamasını SketchUp'a gönder", true)
+      begin
+        hedef = lambda do |id, t|
+          if t['mat'] then malzeme_adla(t['mat'])
+          elsif t['lib']
+            oge = katalog_oge(t['lib'])
+            m = oge && kutup_malzemesi(oge)
+            if m
+              m.texture.size = t['olcek'].to_f / SceneExporter::INCH if t['olcek'].is_a?(Numeric) && m.texture
+              m.set_attribute(KD, 'r', t['r'].to_f) if t['r'].is_a?(Numeric)
+            end
+            m
+          elsif t['uret']
+            u = desenler[id].is_a?(Hash) ? desenler[id] : { 'id' => t['uret'], 'ad' => t['ad'], 'renk' => t['renk'], 'r' => t['r'] }
+            u = u.merge('id' => t['uret'])
+            m = uretilen_malzeme(u)
+            cephe_dokusu_yaz(m, u) if m && u['png'] && m.get_attribute(KD, 'derz') != u['derz']
+            m
+          end
+        end
+        degis = {} # eski malzeme => yeni
+        eslenen.each { |m, t| y = hedef.(SceneExporter.mat_id(m), t); degis[m] = y if y && !y.equal?(m) }
+        v = tab['_v'] && hedef.('_v', tab['_v'])
+        kler = tab.select { |k, _| k.match?(/\Ak\d+\z/) }.to_h { |k, t| [k, hedef.(k, t)] }
+        # Boyalı örneklerin tanımları: içlerindeki boyasız yüzler örneğin rengini gösteriyordu.
+        listeler = [@model.entities]
+        @model.definitions.each { |d| listeler << d.entities unless d.respond_to?(:image?) && d.image? }
+        boyali = {}
+        listeler.each { |ents| ents.each { |e| boyali[e.definition] = true if SceneExporter.instance?(e) && e.material } }
+        listeler.each do |ents|
+          sahip = ents.parent
+          kok = !sahip.is_a?(Sketchup::ComponentDefinition)
+          dokundu = false
+          ents.each do |e|
+            if e.is_a?(Sketchup::Face)
+              kid = e.get_attribute(KD, 'kaplama')
+              if kid.is_a?(String) && !kid.empty?
+                e.material = kler[kid] if kler[kid]
+                e.respond_to?(:delete_attribute) ? e.delete_attribute(KD, 'kaplama') : e.set_attribute(KD, 'kaplama', nil)
+                dokundu = true
+                n += 1
+                next
+              end
+              if e.material.nil? && e.back_material.nil?
+                if v && (kok || !boyali[sahip])
+                  e.material = v
+                  dokundu = true
+                  n += 1
+                end
+                next
+              end
+              if (y = degis[e.material]) then e.material = y; dokundu = true; n += 1 end
+              if (y = degis[e.back_material]) then e.back_material = y; dokundu = true end
+            elsif SceneExporter.instance?(e) && (y = degis[e.material])
+              e.material = y
+              n += 1
+            end
+          end
+          if dokundu
+            @kaplama_ents ||= {}
+            @kaplama_ents[ents.object_id] = ents
+            mark_dirty(ents)
+          end
+        end
+        eslenen.each do |m, _|
+          m.respond_to?(:delete_attribute) ? m.delete_attribute(KD, 'kaplama') : m.set_attribute(KD, 'kaplama', '')
+          (@kaplamali ||= {})[m.entityID] = m
+          material_changed(m)
+        end
+        eski = tab
+        kaplama_tablosu_yaz({})
+        eski.each_key { |k| m = kaplama_satiri_mesaji(k, nil); broadcast(m) if m }
+        @model.commit_operation
+      rescue StandardError => e
+        @model.abort_operation if @model.respond_to?(:abort_operation)
+        @kaplama_tablo = nil
+        log("Lens kaplaması SketchUp'a gönderilemedi: #{e.message}")
+        return send_to(client, t: 'kaplama_gonder_sonuc', ok: false, n: 0)
+      end
+      send_to(client, t: 'kaplama_gonder_sonuc', ok: true, n: n)
+    end
+
     # ---------------------------------------------------------------- geri al
     # Ctrl+Z / yinele: tablo yeniden okunur, değişen satırlar, eşlenmiş malzemeler ve yüz kaplaması olan
     # tanımlar yeniden gönderilir.
