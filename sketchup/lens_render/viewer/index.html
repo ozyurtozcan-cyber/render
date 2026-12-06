@@ -381,15 +381,17 @@
     #corner .ib:hover { background: var(--hov); color: var(--tx); }
     #corner .ib[aria-pressed="true"] { background: rgba(255,106,61,.16); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
     #corner #b-test { margin-left: 0; } /* sağ uçta, i ile simetrik (Özcan 01.12, A · Hız göstergesi) */
-    #info-card { position: fixed; z-index: 9; bottom: 16px; width: 250px; padding: 16px; background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: var(--kn) solid var(--bl); border-radius: var(--r1); box-shadow: var(--sh); }
+    #info-card { position: fixed; z-index: 9; bottom: 16px; width: 250px; padding: var(--r1); box-sizing: border-box; background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: var(--kn) solid var(--bl); border-radius: var(--r1); box-shadow: var(--sh); }
     #info-card.hidden { display: none; }
     /* Test bulguları: hapın sağına açılır, Bilgi kartıyla simetrik (Özcan 01.12 21:51). */
-    #test-card { position: fixed; z-index: 9; bottom: 16px; width: 250px; padding: 16px; background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: var(--kn) solid var(--bl); border-radius: var(--r1); box-shadow: var(--sh); }
+    #test-card { position: fixed; z-index: 9; bottom: 16px; width: 250px; padding: var(--r1); box-sizing: border-box; background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: var(--kn) solid var(--bl); border-radius: var(--r1); box-shadow: var(--sh); }
     #test-card.hidden { display: none; }
-    #test-card .btn { margin-top: 10px; }
-    :is(#test-card, #info-card) .btn { height: var(--k3); }
+    /* Kartların altı alttaki hapla aynı hizada (bottom 16), yazının üst ve alt boşluğu eşit (pah kadar); Hız Testi düğmesi
+       hap düğmeleri gibi kartın altına oturur: kenarlık = ara, boy k2, pah r2 (Özcan 06.12 00:54 "altlar eşit olsun"). */
+    :is(#test-card, #info-card) .row:first-child { margin-top: 0; }
+    #info-card .row:last-child { margin-bottom: 0; }
+    #test-card .btn { display: block; width: calc(100% + 2 * var(--r1)); height: var(--k2); margin: var(--r1) calc(-1 * var(--r1)) calc(-1 * var(--r1)); border-radius: var(--r2); }
     #test-card #perf-out:not(:empty) { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); }
-    #info-card .btn { margin-top: 10px; }
     /* Hazır ayarlar */
     .presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; margin-bottom: 2px; }
     input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 18px; margin: 0; background: transparent; --v: 50%; cursor: pointer; }
@@ -841,8 +843,8 @@
     <div class="row">Üçgen <b id="t-tris">-</b></div>
     <div class="row">Bellek <b id="t-mem">-</b></div>
     <div class="row">Takılma <b id="t-hitch">-</b></div>
-    <button id="perf-run" class="btn">Hız Testi</button>
     <div id="perf-out"></div>
+    <button id="perf-run" class="btn">Hız Testi</button>
   </section>
 
   <!-- "Sahneyi yeniden al" Bilgi kartından tamamen çıktı (Testçi 02.12); sahne panelindeki Lens logosu (Yenile) bu gizli düğmeyi çalıştırır. -->

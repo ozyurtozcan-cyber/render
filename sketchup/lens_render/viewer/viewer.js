@@ -1030,11 +1030,7 @@ let testTimer = 0;
 function placeTest() {
   const c = $('test-card'), k = $('corner').getBoundingClientRect();
   c.style.left = `${Math.round(k.right + 8)}px`;
-  // Hız testi düğmesi alttaki hapla aynı hizada (Özcan 02.12).
-  const b = $('perf-run').getBoundingClientRect();
-  if (!b.height) return;
-  const cur = parseFloat(c.style.bottom) || (innerHeight - c.getBoundingClientRect().bottom);
-  c.style.bottom = `${Math.round(cur + (b.top + b.height / 2) - (k.top + k.height / 2))}px`;
+  // Kartın altı hapın altıyla aynı hizada (CSS bottom 16; Özcan 06.12 00:54). Hız Testi düğmesi kartın altına oturur.
 }
 function fillTest() {
   const info = renderer.info.render, tr = (n) => n.toLocaleString('tr-TR');

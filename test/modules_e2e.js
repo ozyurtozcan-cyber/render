@@ -359,7 +359,7 @@ const { chromium } = require('playwright');
   await page.click('#b-test'); // test kartını yalnız hız göstergesi düğmesi açar (Özcan 02.12)
   await page.waitForTimeout(700);
   r.testKarti = await page.evaluate(() => { const q = document.getElementById('test-card').getBoundingClientRect(), h = document.getElementById('corner').getBoundingClientRect();
-    return { acik: !document.getElementById('test-card').classList.contains('hidden'), sagda: q.left >= h.right && q.left < h.right + 20 && (() => { const b = document.getElementById('perf-run').getBoundingClientRect(); return Math.abs((b.top + b.height / 2) - (h.top + h.height / 2)) <= 1; })(),
+    return { acik: !document.getElementById('test-card').classList.contains('hidden'), sagda: q.left >= h.right && q.left < h.right + 20 && (() => { const b = document.getElementById('perf-run').getBoundingClientRect(), kn = parseFloat(getComputedStyle(document.getElementById('test-card')).borderBottomWidth); return Math.abs(q.bottom - h.bottom) <= 1 && Math.abs(b.bottom - (q.bottom - kn)) <= 1; })(), // altlar hapla eşit (Özcan 06.12)
       dolu: document.getElementById('t-tris').textContent !== '-', hizTesti: !!document.querySelector('#test-card #perf-run') && !document.querySelector('#mod-goruntu #perf-run') }; });
   await page.click('#b-test'); // test kartını yalnız hız göstergesi düğmesi açar (Özcan 02.12)
   r.testKapanir = await page.evaluate(() => document.getElementById('test-card').classList.contains('hidden'));
