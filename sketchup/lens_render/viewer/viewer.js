@@ -2099,8 +2099,11 @@ function railRefresh() { for (const [b, it] of railBtns) { const on = !!it.get()
 const ACILIS = { north: 0, ayar: null };
 const ayarDurumu = () => {
   const g = (l) => groups.groups.flatMap((x) => x.items).find((x) => x.label === l)?.get();
-  return JSON.stringify([document.documentElement.dataset.t || 'koyu', document.documentElement.dataset.kenar === 'yok', document.documentElement.dataset.boy || '', !!g('Çizgiler'), g('Zemin') !== false, nav.mouse]);
+  return JSON.stringify([document.documentElement.dataset.t || 'koyu', document.documentElement.dataset.kenar === 'yok', document.documentElement.dataset.boy || '', !!g('Çizgiler'), g('Zemin') !== false, Object.entries(nav.mouse).sort()]);
 };
+// Ayarlar çarkı fabrika ayarına göre renklenir (Özcan 06.12 00:39 "default 50 ise 50 tıklanınca ayarlar çarkı renksiz olsun"):
+// Koyu, kenar var, boy 50, çizgiler kapalı, zemin açık, fare varsayılan. Açılıştaki kişisel tercih değişti sayılır.
+const AYAR_FABRIKA = () => JSON.stringify(['koyu', false, '', false, true, Object.entries(MOUSE_DEFAULTS).sort()]);
 function acilisKaydet() { ACILIS.north = env.settings.north || 0; ACILIS.ayar = ayarDurumu(); degistiGuncelle(); }
 const DEGISTI = {
   saat: () => {
@@ -2110,7 +2113,7 @@ const DEGISTI = {
   },
   hava: () => { const s = env.settings, d = DEFAULTS; return !!s.hava || Math.abs(s.exposure - d.exposure) > 0.01 || Math.abs(s.wet - d.wet) > 0.005 || Math.abs(s.wind - d.wind) > 0.005 || Math.abs((s.birikme || 0) - d.birikme) > 0.005; },
   goruntu: () => kip !== 'dengeli' || renkler.v !== 'sketchup',
-  ayar: () => ACILIS.ayar !== null && ayarDurumu() !== ACILIS.ayar,
+  ayar: () => ayarDurumu() !== AYAR_FABRIKA(),
 };
 function degistiGuncelle() {
   for (const [k, f] of Object.entries(DEGISTI)) { const b = document.querySelector(`#rail .rb.${k}, #rail-alt .rb.${k}`); if (b) b.classList.toggle('degisti', !!f()); }

@@ -26,9 +26,12 @@ const { chromium } = require('playwright');
   await page.keyboard.press('Escape');
   r.esc2 = !(await q('#kutup-serit')) && !(await page.evaluate(() => document.getElementById('b-kutup').classList.contains('on')));
   r.bar = await page.evaluate(() => [...document.querySelectorAll('#bar .tb')].map((b) => b.id || b.getAttribute('aria-label')));
+  // Görsel / Video sağ üstte, Kütüphane'nin aynası (Özcan 06.12 00:39).
+  r.gorselSagUst = await page.evaluate(() => { const g = document.getElementById('b-gorsel').getBoundingClientRect(), k = document.getElementById('b-kutup').getBoundingClientRect();
+    return Math.round(innerWidth - g.right) === 16 && Math.round(g.top) === 16 && Math.round(g.width) === Math.round(k.width) && Math.round(g.height) === Math.round(k.height); });
   r.hatalar = hatalar;
   r.ok = !r.kapaliSerit && r.ayna && r.seritAltinda && r.dortDugme === 'malzeme,nesne,aydinlatma,cephe' && r.panelSagda && r.panelYazi === 'Nesne'
-    && r.renkli && r.esc1 && r.esc2 && r.bar.length === 2 && r.bar[0] === 'b-live' && !hatalar.length;
+    && r.renkli && r.esc1 && r.esc2 && r.bar.length === 1 && r.bar[0] === 'b-live' && r.gorselSagUst && !hatalar.length;
   console.log(JSON.stringify(r, null, 1));
   await browser.close();
   process.exit(r.ok ? 0 : 1);

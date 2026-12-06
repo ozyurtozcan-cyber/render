@@ -20,8 +20,8 @@ const { chromium } = require('playwright');
   r.ikonlar = await page.evaluate(() => [...document.querySelectorAll('#bar .tb')].map((b) => ({ yazi: b.textContent.trim(), ipucu: b.dataset.tip })));
   // Ortam düğmesi kalktı (Özcan 02.12); ipucu denetimi Görsel düğmesiyle (v1.0: Malzeme Kütüphane'ye taşındı).
   r.ortamYok = await page.evaluate(() => !document.querySelector('#bar button[data-mod="ortam"]') && !document.querySelector('#info-card #env-reset'));
-  await page.hover('#bar button[aria-label="Görsel / Video"]');
-  r.ipucuGorunur = await page.evaluate(() => getComputedStyle(document.querySelector('#bar button[aria-label="Görsel / Video"]'), '::after').content);
+  await page.hover('#b-gorsel');
+  r.ipucuGorunur = await page.evaluate(() => getComputedStyle(document.querySelector('#b-gorsel'), '::after').content);
   // Tema: varsayılan koyu, açığa geçince renkler değişir ve hatırlanır.
   r.temaVarsayilan = await page.evaluate(() => document.documentElement.dataset.t);
   r.acikBaslangic = await visible();
@@ -77,7 +77,7 @@ const { chromium } = require('playwright');
     const biner = [...document.querySelectorAll('button, .rb')].filter((x) => x !== document.querySelector(sel) && x.offsetParent).some((x) => { const r = x.getBoundingClientRect(); return r.width && r.left < q.right && r.right > q.left && r.top < q.bottom && r.bottom > q.top; });
     return { goster: getComputedStyle(t).display === 'block', yon: ['sag', 'ust', 'alt'].find((k) => t.classList.contains(k)) || 'sol', dy: Math.round((q.top + q.height / 2) - (b.top + b.height / 2)), biner, ekranda: q.left >= 0 && q.right <= innerWidth, yazi: t.textContent }; }, sel); };
   r.ipucuRay = await ipucu('#rail .rb.hava');
-  r.ipucuBar = await ipucu('#bar button[aria-label="Görsel / Video"]');
+  r.ipucuBar = await ipucu('#b-gorsel');
   await page.mouse.move(600, 400);
   r.ipucuOk = r.ipucuRay.goster && Math.abs(r.ipucuRay.dy) <= 1 && !r.ipucuRay.biner && r.ipucuRay.ekranda
     && r.ipucuBar.goster && !r.ipucuBar.biner && r.ipucuBar.ekranda && r.ipucuBar.yazi === 'Görsel / Video (Yakında)';

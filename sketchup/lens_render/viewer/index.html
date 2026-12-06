@@ -294,6 +294,9 @@
     #b-kutup:hover:not(.on) { color: var(--tx); }
     #b-kutup:is(.on, .degisti) { color: #FF8A5F; } /* .degisti: modelde kütüphaneden bir şey kullanıldı (Özcan 05.12 23:10) */
     #b-kutup:is(:hover, .on, .degisti) svg { stroke-width: var(--cz-k); }
+    #b-gorsel { position: fixed; z-index: 10; top: 16px; right: 16px; display: grid; place-items: center; width: var(--k1); height: var(--k1); padding: 0; box-sizing: border-box; border-radius: var(--r1); cursor: default;
+      color: var(--mut); background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: var(--kn) solid var(--bl); box-shadow: var(--sh); }
+    #b-gorsel svg.i { width: var(--i1); height: var(--i1); }
     #kutup-serit { position: fixed; z-index: 10; left: 16px; top: calc(16px + var(--k1) + var(--ga)); width: var(--k1); box-sizing: border-box; display: flex; flex-direction: column; gap: var(--ga); padding: var(--pk1);
       background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: var(--kn) solid var(--bl); border-radius: var(--r1); box-shadow: var(--sh); }
     #kutup-serit.hidden, #kutup-panel.hidden { display: none; }
@@ -796,13 +799,12 @@
         <circle cx="45" cy="45" r="3.4" fill="#fff" opacity=".85"/>
       </svg></span>
     </button>
-    <span class="sep"></span>
-    <nav id="modules">
-      <!-- v1.0: Malzeme, Nesne, Aydınlatma ve Cephe kaplama sol üstteki Kütüphane'ye taşındı; üst çubukta Live ve Görsel kalır. -->
-      <button class="tb" disabled data-tip="Görsel / Video (yakında)" aria-label="Görsel / Video"><svg class="i"><use href="#i-foto"/></svg></button>
-    </nav>
+    <!-- v1.0: Malzeme, Nesne, Aydınlatma ve Cephe kaplama sol üstteki Kütüphane'ye, Görsel / Video sağ üst köşeye taşındı (Özcan 06.12 00:39); çubukta yalnız Live. -->
     <div id="progress"><div></div></div>
   </header>
+
+  <!-- Görsel / Video sağ üst köşede, Kütüphane düğmesinin aynası (Özcan 06.12 00:39). -->
+  <button id="b-gorsel" type="button" disabled data-tip="Görsel / Video (yakında)" aria-label="Görsel / Video"><svg class="i"><use href="#i-foto"/></svg></button>
 
   <div id="corner">
     <button id="b-info" class="ib" title="Bilgi" aria-label="Bilgi" aria-pressed="false"><svg class="i"><use href="#i-bilgi"/></svg></button>

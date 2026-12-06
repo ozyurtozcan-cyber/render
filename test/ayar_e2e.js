@@ -54,6 +54,11 @@ const { chromium } = require('playwright');
   // Şerit açıkken çift tıkla dönünce Ayarlar düğmesinin "değişti" işareti de hemen kalkar (Testçi 05.12).
   await page.waitForTimeout(100);
   r.degistiHemen = await page.evaluate(() => !document.querySelector('.rb.ayar').classList.contains('degisti'));
+  // Boy döngüsü 50 → 60 → 40 → 50: 50'ye dönünce Ayarlar çarkı renksiz (Özcan 06.12 00:39).
+  const cark = () => page.evaluate(() => document.querySelector('.rb.ayar').classList.contains('degisti'));
+  await page.click('#ayar-pop .boyut'); await page.waitForTimeout(100); r.boy60Renkli = await cark();
+  await page.click('#ayar-pop .boyut'); await page.click('#ayar-pop .boyut'); await page.waitForTimeout(100);
+  r.boy50Renksiz = !(await cark()) && await page.evaluate(() => document.querySelector('#ayar-pop .boyut').textContent === '50');
   // Ayarlara çift tık: tema da varsayılan.
   await page.dblclick('.rb.ayar');
   r.ayarVarsayilan = await page.evaluate(() => document.documentElement.dataset.t === 'koyu');
