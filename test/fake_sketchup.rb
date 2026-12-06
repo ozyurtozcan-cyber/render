@@ -69,6 +69,15 @@ module Sketchup
     def erase!
       @valid = false
     end
+
+    # Öznitelikler (tanım, örnek, grup): Material kendi sözlüğünü tutar.
+    def get_attribute(dict, key, default = nil)
+      ((@attrs ||= {})[dict] || {}).fetch(key, default)
+    end
+
+    def set_attribute(dict, key, value)
+      ((@attrs ||= {})[dict] ||= {})[key] = value
+    end
   end
 
   class Layer < Entity
@@ -270,7 +279,51 @@ module Sketchup
     end
 
     def edges
-      []
+      @points.each_with_index.map do |p, k|
+        q = @points[(k + 1) % @points.length]
+        e = Edge.new([p.x, p.y, p.z], [q.x, q.y, q.z])
+        e.faces = [self]
+        e
+      end
+    end
+
+    def vertices
+      @points.map { |p| Vertex.new(p) }
+    end
+
+    Loop = Struct.new(:edges, :outer) do
+      def outer?
+        outer
+      end
+    end
+
+    def loops
+      [Loop.new(edges, true)]
+    end
+
+    def plane
+      n = raw_normal
+      a = @points[0]
+      [n.x, n.y, n.z, -(n.x * a.x + n.y * a.y + n.z * a.z)]
+    end
+
+    # İtme/çekme: yüz normali yönünde taşınır (yan yüzler kurulmaz; sınamada yeter).
+    def pushpull(d)
+      n = raw_normal
+      @points = @points.map { |p| Geom::Point3d.new(p.x + n.x * d, p.y + n.y * d, p.z + n.z * d) }
+      (@pushed ||= []) << d
+      nil
+    end
+
+    attr_reader :pushed
+
+    def raw_normal
+      a, b, c = @points
+      u = [b.x - a.x, b.y - a.y, b.z - a.z]
+      v = [c.x - a.x, c.y - a.y, c.z - a.z]
+      n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+      l = Math.sqrt(n.sum { |x| x * x })
+      Geom::Vector3d.new(*n.map { |x| x / l })
     end
 
     def normal
@@ -299,8 +352,8 @@ module Sketchup
 
     def initialize(a, b)
       super()
-      @a = Geom::Point3d.new(*a)
-      @b = Geom::Point3d.new(*b)
+      @a = a.is_a?(Geom::Point3d) ? a : Geom::Point3d.new(*a)
+      @b = b.is_a?(Geom::Point3d) ? b : Geom::Point3d.new(*b)
       @faces = []
     end
 
@@ -337,7 +390,19 @@ module Sketchup
     end
   end
 
-  class Group < ComponentInstance; end
+  class Group < ComponentInstance
+    attr_accessor :name
+
+    def entities
+      definition.entities
+    end
+
+    def erase!
+      return unless valid?
+      @valid = false
+      parent.entities.remove(self) if parent.respond_to?(:entities)
+    end
+  end
 
   class Entities
     include Observable
@@ -376,13 +441,30 @@ module Sketchup
       add(Group.new(defn, tr))
     end
 
+    def add_group
+      add(Group.new(ComponentDefinition.new('Grup'), Geom::Transformation.new))
+    end
+
+    def clear!
+      @items.dup.each { |e| remove(e) }
+    end
+
+    # Gerçek API gibi: çokgen ağdan yüzler (her çokgen bir yüz), hepsine aynı malzeme.
+    def add_faces_from_mesh(mesh, _flags = 0, mat = nil)
+      mesh.polygons.each do |poly|
+        f = add_face(*poly.map { |i| p = mesh.points[i.abs - 1]; [p.x, p.y, p.z] })
+        f.material = mat if mat
+      end
+      mesh.polygons.length
+    end
+
     def modified(e)
       notify(:onElementModified, self, e)
     end
 
     def remove(e)
-      @items.delete(e)
-      e.erase!
+      return unless @items.delete(e)
+      e.erase! if e.valid?
       notify(:onElementRemoved, self, e.entityID)
     end
 
@@ -713,6 +795,53 @@ module Sketchup
 end
 
 module Geom
+  # Görüntüleyicinin gönderdiği üçgenlerden tanım kurmak için (gerçek API: noktalar tekilleşir, 1'den başlar).
+  class PolygonMesh
+    AUTO_SOFTEN = 4
+    SMOOTH_SOFT_EDGES = 8
+    attr_reader :points, :polygons
+
+    def initialize(_np = 0, _npoly = 0)
+      @points = []
+      @polygons = []
+    end
+
+    def add_point(pt)
+      i = @points.index { |q| (q.x - pt.x).abs < 1e-9 && (q.y - pt.y).abs < 1e-9 && (q.z - pt.z).abs < 1e-9 }
+      return i + 1 if i
+      @points << pt
+      @points.length
+    end
+
+    def add_polygon(*idx)
+      @polygons << idx.flatten
+      @polygons.length
+    end
+  end
+
+  # İki doğrunun (nokta, yön) kesişimi; paralelse ya da kesişmiyorsa nil.
+  def self.intersect_line_line(l1, l2)
+    p, u = l1
+    q, v = l2
+    w = [p.x - q.x, p.y - q.y, p.z - q.z]
+    dot = ->(a, b) { a[0] * b[0] + a[1] * b[1] + a[2] * b[2] }
+    uu = [u.x, u.y, u.z]
+    vv = [v.x, v.y, v.z]
+    a = dot.(uu, uu)
+    b = dot.(uu, vv)
+    c = dot.(vv, vv)
+    d = dot.(uu, w)
+    e = dot.(vv, w)
+    den = a * c - b * b
+    return nil if den.abs < 1e-12
+    s = (b * e - c * d) / den
+    t = (a * e - b * d) / den
+    p1 = [p.x + uu[0] * s, p.y + uu[1] * s, p.z + uu[2] * s]
+    p2 = [q.x + vv[0] * t, q.y + vv[1] * t, q.z + vv[2] * t]
+    return nil if p1.zip(p2).sum { |x, y| (x - y)**2 } > 1e-8
+    Point3d.new(*p1)
+  end
+
   class Point3d
     attr_reader :x, :y, :z
 

@@ -852,6 +852,123 @@ class SyncTest < Minitest::Test
     end
   end
 
+  # Kütüphane v1 Adım 3: üretilen nesne bir kez tanım olur, kopyaları yerleşir; takım tek grup, +1 yeniden yazar.
+  def kup_tanimi(ad = 'Deneme')
+    { 'ad' => ad, 'parcalar' => [
+      { 'ad' => 'yaprak', 'renk' => [80, 140, 60], 'mevsim' => true,
+        'p' => [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 1],
+        'i' => [0, 1, 2, 0, 2, 3, 0, 1, 4] },
+      { 'ad' => 'govde', 'renk' => [110, 80, 50], 'p' => [0, 0, 0, 0.1, 0, 0, 0, 0.1, 0], 'i' => [0, 1, 2] },
+    ] }
+  end
+
+  def test_library_object_places_instances_groups_and_season
+    a = @server.websocket_clients.first
+    @server.receive(a, t: 'nesne_koy', tanimlar: { 'nesne/lens/deneme' => kup_tanimi },
+                       yerler: [{ id: 'nesne/lens/deneme', p: [1, 2, 0], a: 90, s: 1.1 }])
+    assert @server.take.find { |m| m['t'] == 'nesne_sonuc' }['ok']
+    defn = @model.definitions.find { |d| d.get_attribute('LensRender', 'lib') == 'nesne/lens/deneme' }
+    refute_nil defn
+    assert_equal 'Lens · Deneme', defn.name
+    assert_equal 4, defn.entities.grep(Sketchup::Face).length
+    inst = @model.entities.grep(Sketchup::ComponentInstance).find { |e| e.definition == defn }
+    m = inst.transformation.to_a
+    assert_in_delta 1 / 0.0254, m[12], 1e-6
+    assert_in_delta 2 / 0.0254, m[13], 1e-6
+    assert_in_delta 1.1, Math.hypot(m[0], m[1]), 1e-9, 'ölçek'
+    assert_in_delta 1.1, m[1], 1e-9, '90° döner'
+    yaprak = @model.materials.find { |x| x.get_attribute('LensRender', 'parca') == 'yaprak' }
+    assert yaprak.get_attribute('LensRender', 'mevsim')
+    # İkinci yerleştirmede aynı tanım ve malzeme kullanılır (parça gönderilmese de).
+    nd = @model.definitions.count
+    nm = @model.materials.count
+    @server.receive(a, t: 'nesne_koy', tanimlar: {}, yerler: [{ id: 'nesne/lens/deneme', p: [5, 5, 0] }])
+    assert_equal nd, @model.definitions.count
+    assert_equal nm, @model.materials.count
+    # Takım: tek grup, merkezine göre; aynı anahtarla yeniden yazılır, boş liste grubu siler.
+    tk = { ad: 'Kalabalık', takim: 'kalabalik', anahtar: 'tk_1', merkez: [10, 0, 0] }
+    yer = ->(x) { { id: 'nesne/lens/deneme', p: [10 + x, 0, 0] } }
+    @server.receive(a, t: 'nesne_koy', tanimlar: {}, yerler: [yer.(0), yer.(1)], grup: tk)
+    g = @model.entities.grep(Sketchup::Group).find { |e| e.get_attribute('LensRender', 'anahtar') == 'tk_1' }
+    refute_nil g
+    assert_equal 2, g.entities.count
+    assert_in_delta 10 / 0.0254, g.transformation.to_a[12], 1e-6
+    assert_in_delta 1 / 0.0254, g.entities.to_a[1].transformation.to_a[12], 1e-6, 'grup içinde yerel'
+    @server.receive(a, t: 'nesne_koy', tanimlar: {}, yerler: [yer.(0), yer.(1), yer.(2)], grup: tk)
+    assert_equal 1, @model.entities.grep(Sketchup::Group).count { |e| e.get_attribute('LensRender', 'anahtar') == 'tk_1' }
+    assert_equal 3, g.entities.count
+    @server.receive(a, t: 'nesne_koy', tanimlar: {}, yerler: [], grup: tk)
+    refute g.valid?, 'boş takım silinir'
+    # Mevsim: yaprak rengi değişir, yaz eski renge döner; katalogla birlikte gelir.
+    @server.take
+    @server.receive(a, t: 'mevsim', v: 'kis')
+    assert_equal 'kis', @model.get_attribute('LensRender', 'mevsim')
+    assert_equal [148, 136, 118], [yaprak.color.red, yaprak.color.green, yaprak.color.blue]
+    assert @server.take.any? { |x| x['t'] == 'mevsim' && x['v'] == 'kis' }
+    @server.receive(a, t: 'mevsim', v: 'yaz')
+    assert_equal [80, 140, 60], [yaprak.color.red, yaprak.color.green, yaprak.color.blue]
+    @server.receive(a, t: 'lib_yenile')
+    assert_equal 'yaz', @server.take.find { |x| x['t'] == 'lib_list' }['mevsim']
+  end
+
+  def test_light_fixture_hangs_from_ceiling_and_exports_light
+    a = @server.websocket_clients.first
+    tanim = kup_tanimi('Spot').merge('isik' => { 'tip' => 'spot', 'k' => 3000, 'guc' => 1, 'aci' => 40 })
+    # Zemine tıklandı: yukarıda tavan yok -> 2,7 m yukarı; örnek kendi Kelvin'ini taşır.
+    @server.receive(a, t: 'nesne_koy', tanimlar: { 'isik/lens/spot' => tanim },
+                       yerler: [{ id: 'isik/lens/spot', ray: { o: [0, -2.5, 5], d: [0, 0, -1] }, montaj: 'tavan', isik: { tip: 'spot', k: 2400 } }])
+    assert @server.take.find { |m| m['t'] == 'nesne_sonuc' }['ok']
+    defn = @model.definitions.find { |d| d.get_attribute('LensRender', 'lib') == 'isik/lens/spot' }
+    inst = @model.entities.grep(Sketchup::ComponentInstance).find { |e| e.definition == defn }
+    assert_in_delta 2.7 / 0.0254, inst.transformation.to_a[14], 1e-3
+    @model.entities.modified(inst)
+    10.times { @sync.tick }
+    root = @server.take.find { |m| m['t'] == 'def' && m['id'] == 'root' }
+    c = root['children'].find { |x| x['def'] == "d#{defn.entityID}" }
+    assert_equal({ 'tip' => 'spot', 'k' => 2400, 'guc' => 1.0, 'aci' => 40.0 }, c['isik'])
+    isik = @model.materials.find { |x| x.get_attribute('LensRender', 'parca') == 'yaprak' }
+    refute_nil isik
+  end
+
+  def test_facade_insulation_split_and_generated_material
+    Dir.mktmpdir do |dir|
+      @sync.define_singleton_method(:kutup_dir) { dir }
+      a = @server.websocket_clients.first
+      floor = @model.entities.find { |e| e.is_a?(Sketchup::Face) }
+      z0 = floor.points.first.z
+      zemin = { o: [0, -2.5, 5], d: [0, 0, -1] }
+      @server.receive(a, t: 'cephe_mantola', ray: zemin, mod: 'tek')
+      assert @server.take.find { |m| m['t'] == 'cephe_sonuc' }['ok']
+      assert_in_delta z0 + 0.05 / 0.0254, floor.points.first.z, 1e-6, 'görülen tarafa 5 cm'
+      assert_equal 'cephe/lens/mantolama', floor.material.get_attribute('LensRender', 'lib')
+      # Küpün ön yüzü (grup içinde): hafif eğik çizgi yataya düzelir ve yüzün iki kenarına uzar.
+      kup = @scene[:cube].definition.entities
+      n = kup.grep(Sketchup::Edge).length
+      @server.receive(a, t: 'cephe_bol', ray1: { o: [-0.2, -1.5, 0.3], d: [0, 1, 0] }, ray2: { o: [0.2, -1.5, 0.33], d: [0, 1, 0] })
+      r = @server.take.find { |m| m['t'] == 'cephe_sonuc' }
+      assert r['ok'], r.inspect
+      e = kup.grep(Sketchup::Edge)[n]
+      refute_nil e, 'çizgi yüzün kendi grubuna'
+      assert_in_delta M, (e.end.position.x - e.start.position.x).abs, 1e-3, 'kenardan kenara'
+      assert_in_delta 0.3 * M, e.start.position.z, 1e-3, 'yataya düzeltildi'
+      assert_in_delta 0.3 * M, e.end.position.z, 1e-3
+      # Lens'in ürettiği desen Kütüphane\Cephe'ye yazılır, malzeme bir kez eklenir.
+      png = 'data:image/png;base64,' + ['89504e470d0a1a0a'].pack('H*').then { |b| [b].pack('m0') }
+      u = { id: 'cephe/lens/kompozit-antrasit', ad: 'Kompozit antrasit', renk: [60, 62, 66], png: png, w: 1.2, h: 0.6, derz: 10 }
+      @server.receive(a, t: 'mat_uygula', ray: zemin, mod: 'tek', uret: u)
+      out = @server.take.find { |m| m['t'] == 'mat_sonuc' }
+      assert out['ok']
+      mat = floor.material
+      assert_equal 'Kompozit antrasit', mat.name
+      assert_in_delta 1.2 / 0.0254, mat.texture.width, 1e-6
+      assert_in_delta 0.6 / 0.0254, mat.texture.height, 1e-6
+      assert_equal 1, Dir[File.join(dir, 'Cephe', '*.png')].length
+      @server.receive(a, t: 'cephe_derz', mat: out['id'], png: png, w: 1.5, h: 0.5, derz: 4)
+      assert_in_delta 1.5 / 0.0254, mat.texture.width, 1e-6
+      assert_in_delta 4.0, mat.get_attribute('LensRender', 'derz'), 1e-9
+    end
+  end
+
   def test_onayar_save_load_default
     require 'tmpdir'
     Dir.mktmpdir do |dir|

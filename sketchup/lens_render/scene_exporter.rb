@@ -229,11 +229,23 @@ module LensRender
         msg[:lib] = lib if lib.is_a?(String) && !lib.empty?
         r = mat.get_attribute(LENS_DICT, 'r')
         msg[:r] = r.to_f.round(3) if r.is_a?(Numeric)
+        msg[:isik] = true if mat.get_attribute(LENS_DICT, 'isik') # armatürün ışık veren yüzü (gece parlar)
       end
       msg
     end
 
     LENS_DICT = 'LensRender'
+
+    # Lens armatürü: tanımın "isik" özniteliği {tip, k, guc, aci}, örnekteki aynı öznitelik üstüne yazılır.
+    def isik_bilgisi(inst, defn)
+      d = defn.respond_to?(:get_attribute) ? defn.get_attribute(LENS_DICT, 'isik') : nil
+      return nil unless d.is_a?(String)
+      h = (@isik_cache ||= {})[d] ||= JSON.parse(d)
+      o = inst.respond_to?(:get_attribute) ? inst.get_attribute(LENS_DICT, 'isik') : nil
+      o.is_a?(String) ? h.merge(JSON.parse(o)) : h
+    rescue StandardError
+      nil
+    end
     # SketchUp dokularının görüntüleyiciye verilen kopyaları: geçici klasörde, Lens açılınca temizlenir
     # (Özcan: dosya birikmesin; kütüphaneye ya da proje yanına yazılmaz).
     DOKU_DIR = File.join(Dir.tmpdir, 'Lens', 'doku')
@@ -534,6 +546,8 @@ module LensRender
           child[:mat] = mid if mid
           tid = SceneExporter.tag_id(e)
           child[:tag] = tid if tid
+          isik = SceneExporter.isik_bilgisi(e, defn)
+          child[:isik] = isik if isik
           @children << child
           @child_defs << defn
         end

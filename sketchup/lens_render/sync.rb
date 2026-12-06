@@ -16,9 +16,11 @@
 require 'json'
 require 'fileutils'
 require 'erb'
+require_relative 'kutuphane_islem'
 
 module LensRender
   class Sync
+    include KutuphaneIslem
     PROTOCOL = 3
     ENV_DICT = 'LensRender'
     ENV_KEY = 'env'
@@ -574,7 +576,10 @@ module LensRender
       return send_to(client, t: 'mat_sonuc', ok: false, neden: 'bos') unless hedef
       face, arka, = hedef
       oge = msg['lib'].is_a?(String) ? katalog_oge(msg['lib']) : nil
-      if oge
+      uret = msg['uret'].is_a?(Hash) && msg['uret']['id'].to_s.start_with?('cephe/') ? msg['uret'] : nil
+      if uret
+        nil
+      elsif oge
         renk = harita(oge, 'Color')
         return send_to(client, t: 'mat_sonuc', ok: false, neden: 'dosya') unless oge['tur'] == 'malzeme' && renk && File.file?(renk)
       else
@@ -584,6 +589,8 @@ module LensRender
       @model.start_operation('Lens malzeme', true)
       begin
         mat = kutup_malzemesi(oge) if oge
+        mat = uretilen_malzeme(uret) if uret
+        raise 'malzeme üretilemedi' unless mat
         boyanacak_yuzler(face, arka, msg['mod']).each { |f| arka ? f.back_material = mat : f.material = mat }
         @model.commit_operation
       rescue StandardError => e
@@ -654,7 +661,7 @@ module LensRender
 
     def lib_list_message
       yol = katalog_yolu
-      return { t: 'lib_list', kok: '/kutuphane/', ogeler: [] } unless File.file?(yol)
+      return { t: 'lib_list', kok: '/kutuphane/', ogeler: [], mevsim: mevsim } unless File.file?(yol)
       raise 'katalog çok büyük' if File.size(yol) > KATALOG_MAX_BYTES
       veri = JSON.parse(File.read(yol, mode: 'rb').force_encoding('UTF-8').scrub('').delete_prefix("\uFEFF"))
       ogeler = veri.is_a?(Hash) ? veri['ogeler'] : nil
@@ -664,7 +671,7 @@ module LensRender
         # PowerShell tek elemanlı listeyi düz yazıya çevirebiliyor: hep dizi olsun.
         o['haritalar'] = [o['haritalar']] if o.key?('haritalar') && !o['haritalar'].is_a?(Array)
       end
-      { t: 'lib_list', kok: '/kutuphane/', ogeler: ogeler }
+      { t: 'lib_list', kok: '/kutuphane/', ogeler: ogeler, mevsim: mevsim }
     rescue StandardError => e
       log("kütüphane kataloğu okunamadı: #{e.message}")
       { t: 'lib_list', kok: '/kutuphane/', ogeler: [], hata: e.message }
@@ -826,6 +833,11 @@ module LensRender
       when 'mat_ayar' then mat_ayar(msg['id'], msg['r'], msg['olcek'])
       when 'doku' then @doku_kuyrugu << [client, msg['id']] if @doku_kuyrugu.length < 4096
       when 'kutup_klasor' then UI.start_timer(0, false) { kutup_klasor_ac }
+      when 'nesne_koy' then nesne_koy(client, msg)
+      when 'mevsim' then mevsim_ayarla(client, msg['v'])
+      when 'cephe_mantola' then cephe_mantola(client, msg)
+      when 'cephe_bol' then cephe_bol(client, msg)
+      when 'cephe_derz' then cephe_derz(client, msg)
       end
     rescue JSON::ParserError
       nil
