@@ -14,7 +14,7 @@ import { VIEWS, placeView, makeAxes, scaleDashes } from './views.js';
 import { initSceneStage } from './scene_stage.js';
 import { initViewPad } from './view_pad.js';
 import { makeFill } from './ui_kit.js';
-import { createBatcher } from './batcher.js';
+import { createBatcher, uvProjeksiyon } from './batcher.js';
 import { Effects } from './effects.js';
 import { initKutuphane } from './kutuphane.js';
 
@@ -266,6 +266,7 @@ function materialFor(id) {
   if (!m) {
     // Malzeme mesajı henüz gelmediyse yer tutucu oluştur; gelince güncellenir.
     m = patchMaterial(new THREE.MeshStandardMaterial({ color: 0xcccccc, roughness: 0.75, side: THREE.DoubleSide }));
+    m.userData.matId = id;
     materials.set(id, m);
   }
   return m;
@@ -284,6 +285,121 @@ function applyMaterial(msg) {
   m.name = msg.name || '';
   m.needsUpdate = true;
   golgeSurum++; // saydamlık gölgeyi etkiler
+  matMesaj.set(msg.id, msg);
+  dokuUygula(m, msg);
+  kutuphane.malzemelerDegisti();
+}
+
+// ---------------------------------------------------------------------------
+// Gerçek dokular (v1 Adım 2). Kütüphane malzemesi (lib) haritalarıyla gelir: renk, normal, pürüzlülük, AO
+// (Belgeler\Lens\Kütüphane). Öbür SketchUp dokuları SketchUp'tan istenir (geçici kopya, açılışta tik başına bir
+// tane). Doku koordinatları metre; repeat = 1 / doku boyu. Koordinatı gelmeyen parçaya SketchUp'ın varsayılan
+// izdüşümü (uvProjeksiyon). Doku inene kadar ortalama renk görünür.
+// ---------------------------------------------------------------------------
+const matMesaj = new Map();   // matId -> son mat mesajı
+const kutupKatalog = { ogeler: new Map(), kok: '/kutuphane/' };
+const dokuYukleyici = new THREE.TextureLoader();
+const dokuKaynaklari = new Map(); // url -> Promise<Texture>
+const DOKU_YUVALARI = ['map', 'normalMap', 'roughnessMap', 'aoMap'];
+const yolKodla = (y) => String(y || '').split('/').map(encodeURIComponent).join('/');
+function dokuKaynak(url, srgb) {
+  let p = dokuKaynaklari.get(url);
+  if (!p) {
+    p = dokuYukleyici.loadAsync(url).then((t) => {
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+      t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+      return t;
+    });
+    p.catch(() => dokuKaynaklari.delete(url));
+    dokuKaynaklari.set(url, p);
+  }
+  return p;
+}
+// Haritası yeni gelen malzemenin parçalarına doku koordinatı: tek karede toplu gezilir.
+const uvBekleyen = new Set();
+let uvRaf = 0;
+function dokuluOldu(m) {
+  uvBekleyen.add(m);
+  if (uvRaf) return;
+  uvRaf = requestAnimationFrame(() => {
+    uvRaf = 0;
+    world.traverse((o) => { if (o.isMesh && uvBekleyen.has(o.material)) uvProjeksiyon(o.geometry); });
+    uvBekleyen.clear();
+    batch.invalidate();
+  });
+}
+function haritaKoy(m, yuva, url, srgb) {
+  const surum = m.userData.dokuSurum;
+  dokuKaynak(url, srgb).then((k) => {
+    if (m.userData.dokuSurum !== surum) return; // bu arada malzeme değişti
+    const t = k.clone();
+    t.repeat.set(m.userData.rx || 1, m.userData.ry || 1);
+    t.needsUpdate = true;
+    m[yuva]?.dispose();
+    m[yuva] = t;
+    if (yuva === 'map') { m.color.setRGB(1, 1, 1); dokuluOldu(m); }
+    m.needsUpdate = true;
+    golgeSurum++;
+    batch.invalidate();
+  }).catch(() => {});
+}
+function haritalariBirak(m) {
+  let vardi = false;
+  for (const y of DOKU_YUVALARI) if (m[y]) { m[y].dispose(); m[y] = null; vardi = true; }
+  if (vardi) { m.needsUpdate = true; batch.invalidate(); }
+}
+/** Pürüzlülük: kütüphane malzemesinde haritanın çarpanı (katalog r = 1), öbürlerinde doğrudan. */
+function puruzUygula(m) {
+  const u = m.userData;
+  const r = u.r ?? u.r0 ?? 0.75;
+  m.roughness = u.puruzHarita ? Math.min(2, r / (u.r0 || r || 1)) : r;
+}
+function dokuUygula(m, msg) {
+  const u = m.userData;
+  u.dokuSurum = (u.dokuSurum || 0) + 1;
+  u.lib = msg.lib || null;
+  u.tw = msg.tw || 0; u.th = msg.th || 0;
+  u.rx = msg.tw ? 1 / msg.tw : 1; u.ry = msg.th ? 1 / msg.th : 1;
+  u.r = msg.r ?? null;
+  const oge = msg.lib && kutupKatalog.ogeler.get(msg.lib);
+  u.r0 = oge?.r ?? null;
+  u.puruzHarita = false;
+  if (!msg.tex) { haritalariBirak(m); puruzUygula(m); return; }
+  // Aynı harita kalıyorsa yalnız ölçek değişir (Ölçek çubuğu): yeniden yükleme yok.
+  for (const y of DOKU_YUVALARI) if (m[y]) m[y].repeat.set(u.rx, u.ry);
+  if (m.map) m.color.setRGB(1, 1, 1); // harita rengi taşır (applyMaterial ortalama rengi yazmıştı)
+  if (oge) {
+    const h = (tur) => (oge.haritalar || []).find((f) => new RegExp(`_${tur}\\.(jpe?g|png)$`, 'i').test(f));
+    const url = (f) => `${kutupKatalog.kok}${yolKodla(oge.klasor)}/${encodeURIComponent(f)}`;
+    const imza = `lib:${msg.lib}`;
+    u.puruzHarita = !!h('Roughness');
+    if (u.dokuImza !== imza) {
+      haritalariBirak(m);
+      u.dokuImza = imza;
+      const harita = { map: h('Color'), normalMap: h('NormalGL'), roughnessMap: h('Roughness'), aoMap: h('AmbientOcclusion') };
+      for (const [yuva, f] of Object.entries(harita)) if (f) haritaKoy(m, yuva, url(f), yuva === 'map');
+    }
+  } else {
+    // SketchUp dokusu: resim her malzeme değişikliğinde yeniden istenir (SketchUp önbelleği aynıysa yeniden yazmaz).
+    if (u.dokuImza?.startsWith('lib:')) haritalariBirak(m);
+    u.dokuImza = 'su';
+    send({ t: 'doku', id: msg.id });
+  }
+  puruzUygula(m);
+}
+function dokuGeldi(msg) {
+  const m = materials.get(msg.id);
+  if (!m || !msg.url || m.userData.lib && kutupKatalog.ogeler.has(m.userData.lib)) return;
+  m.userData.dokuUrl = msg.url;
+  haritaKoy(m, 'map', msg.url, true);
+  kutuphane.malzemelerDegisti();
+}
+function kutupKatalogGeldi(msg) {
+  kutupKatalog.ogeler = new Map((msg.ogeler || []).map((o) => [o.id, o]));
+  kutupKatalog.kok = msg.kok || '/kutuphane/';
+  // Katalogdan önce gelen kütüphane malzemeleri şimdi haritalarıyla kurulur.
+  for (const [id, mm] of matMesaj) if (mm.lib) { const m = materials.get(id); if (m) { m.userData.dokuImza = null; dokuUygula(m, mm); } }
 }
 
 // ---------------------------------------------------------------------------
@@ -324,7 +440,9 @@ function buildContent(container, depth = 0) {
   const def = defs.get(defId);
   if (!def || depth > 64) return;
   for (const part of def.meshes) {
-    const mesh = new THREE.Mesh(part.geometry, materialFor(part.mat || inheritMat));
+    const mat = materialFor(part.mat || inheritMat);
+    if (mat.map) uvProjeksiyon(part.geometry);
+    const mesh = new THREE.Mesh(part.geometry, mat);
     mesh.castShadow = shadowsOn;
     mesh.receiveShadow = true;
     mesh.matrixAutoUpdate = false;
@@ -379,6 +497,8 @@ function makeGeometry(part, body) {
     : new Uint16Array(body.buffer, body.byteOffset + part.i, part.ic);
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3, true));
+  // Dokulu yüzlerin doku koordinatları (metre, v1 Adım 2).
+  if (part.uv !== undefined) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(body.buffer, body.byteOffset + part.uv, part.vc * 2), 2));
   g.setIndex(new THREE.BufferAttribute(idx, 1));
   g.computeBoundingSphere();
   return g;
@@ -2207,8 +2327,49 @@ function send(obj) {
 
 // Kütüphane (v1.0): sol üst düğme, şerit ve paneller.
 // Kütüphane açılınca sağdaki menüler ve Sahne paneli kapanır (Özcan 06.12 01:08 "kütüphane açılınca sahne").
-const kutuphane = initKutuphane({ $, send, digerleriniKapat: () => { for (const f of popShows) f(false); if (!$('dock-body').classList.contains('hidden')) setDock(false); } });
+// Malzeme paneli (v1 Adım 2) görüntüleyiciden şunları alır: modeldeki malzemeler, anında önizleme, tıklamanın ışını.
+const isinci = new THREE.Raycaster();
+const malzemeApi = {
+  liste: () => [...matMesaj.values()].map((mm) => {
+    const m = materials.get(mm.id), u = m?.userData || {};
+    return { id: mm.id, ad: mm.name || '', renk: mm.c || [200, 200, 200], tex: !!mm.tex, lib: mm.lib || null, url: u.dokuUrl || null, tw: u.tw || 0, r: u.r, r0: u.r0 };
+  }),
+  katalog: () => kutupKatalog,
+  yol: yolKodla,
+  onizle(id, { r, olcek } = {}) {
+    const m = materials.get(id);
+    if (!m) return;
+    const u = m.userData;
+    if (r != null) { u.r = r; puruzUygula(m); }
+    if (olcek && u.tw) {
+      u.th = u.th ? u.th * (olcek / u.tw) : olcek; u.tw = olcek;
+      u.rx = 1 / u.tw; u.ry = 1 / u.th;
+      for (const y of DOKU_YUVALARI) if (m[y]) m[y].repeat.set(u.rx, u.ry);
+    }
+  },
+  isin(x, y) {
+    const r = canvas.getBoundingClientRect();
+    isinci.setFromCamera(new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1), camera);
+    const o = isinci.ray.origin, d = isinci.ray.direction;
+    return { o: [o.x, o.y, o.z].map((v) => +v.toFixed(5)), d: [d.x, d.y, d.z].map((v) => +v.toFixed(6)) };
+  },
+};
+const kutuphane = initKutuphane({ $, send, flash, malzeme: malzemeApi, digerleriniKapat: () => { for (const f of popShows) f(false); if (!$('dock-body').classList.contains('hidden')) setDock(false); } });
 kutupRef = kutuphane;
+// Boyama ve pipet: görüntüde sol tuşla sürüklemeden tıklama (sürükleme gezinmeye kalır). Pencere düzeyinde
+// yakalanır: gezinme olayları durdursa da kaçmaz.
+{
+  let bas = null;
+  window.addEventListener('pointerdown', (e) => {
+    bas = e.button === 0 && e.target === canvas && kutuphane.boyaKipi ? { x: e.clientX, y: e.clientY, shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey } : null;
+  }, true);
+  window.addEventListener('pointerup', (e) => {
+    const b = bas;
+    bas = null;
+    if (!b || e.button !== 0 || Math.hypot(e.clientX - b.x, e.clientY - b.y) > 4) return;
+    kutuphane.tikla(e.clientX, e.clientY, b);
+  }, true);
+}
 // Sağdaki bir menü açılınca Kütüphane kapanır (biri açıkken öbürü kapalı).
 popShows.push((on) => { if (!on && kutuphane.acik) kutuphane.ac(false); });
 
@@ -2312,7 +2473,15 @@ function handle(msg) {
       setTimeout(() => location.reload(), 600);
       break;
     case 'lib_list':
+      kutupKatalogGeldi(msg);
       kutuphane.katalog(msg);
+      break;
+    case 'doku':
+      dokuGeldi(msg);
+      break;
+    case 'mat_sonuc':
+    case 'pipet':
+      kutuphane.sonuc(msg);
       break;
     case 'hdri_file':
       if (msg.error) flash(`HDRI kopyalanamadı: ${msg.error}`);
@@ -2664,7 +2833,10 @@ function showFps() {
   // FPS dairesi: 60 fps ve üstü tam boy yeşil; düştükçe küçülür, sarıdan kırmızıya döner (Özcan 02.12).
   const f = lastFps == null ? 0 : Math.min(1, lastFps / 60);
   $('status').style.setProperty('--f', String(f));
-  $('status').style.setProperty('--fc', `hsl(${Math.round(f * 135)} 72% 52%)`);
+  // Renk 240'a kadar kademeli (Özcan 06.12 03:03 "rahattan zorlanmaya"): 240 yeşil, 120 sarı-yeşil, 60 turuncu,
+  // 30 ve altı kırmızı. Ölçek logaritmik: her yarılanma bir kademe.
+  const t = lastFps == null ? 0 : Math.min(1, Math.max(0, (Math.log2(Math.max(lastFps, 1)) - Math.log2(30)) / 3));
+  $('status').style.setProperty('--fc', `hsl(${Math.round(t * 135)} 72% 52%)`);
 }
 
 // Görüntü kipi değişince çözünürlük (tampon) bir kez yeniden kurulur.

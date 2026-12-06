@@ -3,6 +3,8 @@
 # SketchUp olmadan test için en küçük sahte SketchUp Ruby API'si.
 # Yalnızca Lens'in kullandığı yöntemleri taklit eder.
 
+require 'fileutils'
+
 module Sketchup
   class << self
     attr_accessor :fake_model
@@ -109,13 +111,98 @@ module Sketchup
       @name
     end
 
-    def texture
-      nil
+    attr_reader :texture
+
+    # Doku: dosya yolu verilince (SketchUp gibi) varsayılan 1 m boyunda.
+    def texture=(path)
+      @texture = path ? Texture.new(path) : nil
+    end
+
+    def colorize_type
+      0
+    end
+
+    def get_attribute(dict, key, default = nil)
+      ((@attrs ||= {})[dict] || {}).fetch(key, default)
+    end
+
+    def set_attribute(dict, key, value)
+      ((@attrs ||= {})[dict] ||= {})[key] = value
     end
   end
 
+  class Texture
+    attr_reader :filename, :width, :height
+
+    def initialize(path)
+      @filename = path
+      @width = 39.3701
+      @height = 39.3701
+    end
+
+    def size=(v)
+      w, h = v.is_a?(Array) ? v : [v, v * @height / @width]
+      @width = w.to_f
+      @height = h.to_f
+    end
+
+    def image_width
+      256
+    end
+
+    def image_height
+      256
+    end
+
+    # Ortalama renk örneklemesi ve geçici kopya için.
+    def image_rep(_colorize = false)
+      src = @filename
+      Object.new.tap do |r|
+        r.define_singleton_method(:save_file) { |dst| FileUtils.cp(src, dst) }
+      end
+    end
+  end
+
+  # Doku koordinatı: düzlem izdüşümü (u = x, v = y ya da z) / doku boyu.
+  class UVHelper
+    def initialize(face, front)
+      @face = face
+      @front = front
+    end
+
+    def get_front_UVQ(pt)
+      uvq(pt)
+    end
+
+    def get_back_UVQ(pt)
+      uvq(pt)
+    end
+
+    def uvq(pt)
+      mat = @front ? @face.material : @face.back_material
+      t = mat&.texture
+      w = t ? t.width : 39.3701
+      h = t ? t.height : 39.3701
+      n = @face.normal
+      v = n.z.abs > 0.9 ? pt.y : pt.z
+      Geom::Point3d.new(pt.x / w, v / h, 1.0)
+    end
+  end
+
+  def self.create_texture_writer
+    Object.new
+  end
+
   class Drawingelement < Entity
-    attr_accessor :material, :hidden, :layer, :parent
+    attr_accessor :hidden, :layer, :parent
+    attr_reader :material
+
+    # SketchUp gibi: boyanınca içinde durduğu öğe listesine "değişti" bildirilir.
+    def material=(m)
+      @material = m
+      ents = @parent.respond_to?(:entities) ? @parent.entities : nil
+      ents.modified(self) if ents.respond_to?(:modified)
+    end
 
     # SketchUp, kullanıcı bir grubun içindeyken açık yoldaki HER tanımın
     # öğelerini o tanıma kadar birikmiş dönüşümle (dünya koordinatında) verir
@@ -172,6 +259,18 @@ module Sketchup
     def mesh(_flags = 0)
       tr = active_context_transform
       PolygonMesh.new(tr ? @points.map { |p| p.transform(tr) } : @points)
+    end
+
+    def points
+      @points
+    end
+
+    def get_UVHelper(front = true, _back = true, _tw = nil)
+      UVHelper.new(self, front)
+    end
+
+    def edges
+      []
     end
 
     def normal
@@ -347,7 +446,8 @@ module Sketchup
       @items.each(&blk)
     end
 
-    def add(name, rgb, alpha = 1.0)
+    def add(name, rgb = [200, 200, 200], alpha = 1.0)
+      name = "#{name}#{@items.count { |x| x.name.start_with?(name) }}" if @items.any? { |x| x.name == name }
       m = Material.new(name, rgb, alpha)
       @items << m
       notify(:onMaterialAdd, self, m)
@@ -562,6 +662,53 @@ module Sketchup
       @modified = true
       true
     end
+
+    def abort_operation
+      true
+    end
+
+    # Işın testi: kök ve iç içe gruplardaki yüzler (üçgen yelpazesi), en yakın vuruş.
+    def raytest(ray, _wysiwyg = true)
+      o, d = ray
+      best = nil
+      walk = lambda do |ents, tr, path|
+        ents.each do |e|
+          next if e.respond_to?(:hidden?) && e.hidden?
+          if e.is_a?(Sketchup::Face)
+            pts = e.points.map { |p| p.transform(tr) }
+            (1...(pts.length - 1)).each do |k|
+              t = Sketchup::Model.tri_hit(o, d, pts[0], pts[k], pts[k + 1])
+              best = [t, path + [e]] if t && (best.nil? || t < best[0])
+            end
+          elsif e.is_a?(Sketchup::ComponentInstance)
+            walk.call(e.definition.entities, tr * e.transformation, path + [e])
+          end
+        end
+      end
+      walk.call(@entities, Geom::Transformation.new, [])
+      return nil unless best
+      t = best[0]
+      [Geom::Point3d.new(o.x + d.x * t, o.y + d.y * t, o.z + d.z * t), best[1]]
+    end
+
+    def self.tri_hit(o, d, a, b, c)
+      e1 = [b.x - a.x, b.y - a.y, b.z - a.z]
+      e2 = [c.x - a.x, c.y - a.y, c.z - a.z]
+      dv = [d.x, d.y, d.z]
+      cr = ->(u, v) { [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]] }
+      dt = ->(u, v) { u[0] * v[0] + u[1] * v[1] + u[2] * v[2] }
+      pv = cr.(dv, e2)
+      det = dt.(e1, pv)
+      return nil if det.abs < 1e-12
+      tv = [o.x - a.x, o.y - a.y, o.z - a.z]
+      u = dt.(tv, pv) / det
+      return nil if u.negative? || u > 1
+      qv = cr.(tv, e1)
+      v = dt.(dv, qv) / det
+      return nil if v.negative? || u + v > 1
+      t = dt.(e2, qv) / det
+      t.positive? ? t : nil
+    end
   end
 end
 
@@ -596,6 +743,10 @@ module Geom
     def normalize
       l = Math.sqrt(x * x + y * y + z * z)
       Vector3d.new(x / l, y / l, z / l)
+    end
+
+    def dot(o)
+      x * o.x + y * o.y + z * o.z
     end
   end
 

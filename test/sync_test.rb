@@ -781,6 +781,77 @@ class SyncTest < Minitest::Test
     end
   end
 
+  # v1 Adım 2 (1.1.0): eski kütüphane (AppData) Belgeler\Lens\Kütüphane'ye bir kez taşınır, yollar yeni adlarla.
+  def test_old_library_moves_to_documents
+    Dir.mktmpdir do |dir|
+      eski = File.join(dir, 'eski')
+      yeni = File.join(dir, 'Lens', 'Kütüphane')
+      FileUtils.mkdir_p(File.join(eski, 'malzeme', 'tas', 'T1'))
+      FileUtils.mkdir_p(File.join(eski, 'hdri'))
+      File.write(File.join(eski, 'malzeme', 'tas', 'T1', 'a.jpg'), 'x')
+      File.write(File.join(eski, 'hdri', 'g_1k.hdr'), 'h')
+      File.write(File.join(eski, 'genel.json'), '{}')
+      File.write(File.join(eski, 'katalog.json'), JSON.generate(ogeler: [
+        { id: 'malzeme/T1', tur: 'malzeme', klasor: 'malzeme/tas/T1' }, { id: 'hdri/g', tur: 'hdri', dosya: 'hdri/g_1k.hdr' }
+      ]))
+      @sync.kutuphane_tasi(eski, yeni)
+      assert File.file?(File.join(yeni, 'Malzeme', 'tas', 'T1', 'a.jpg'))
+      assert File.file?(File.join(yeni, 'Gökyüzü', 'g_1k.hdr'))
+      assert File.file?(File.join(eski, 'genel.json')), 'ayarlar yerinde kalır'
+      refute File.exist?(File.join(eski, 'katalog.json'))
+      k = JSON.parse(File.read(File.join(yeni, 'katalog.json')))['ogeler']
+      assert_equal ['Malzeme/tas/T1', 'Gökyüzü/g_1k.hdr'], [k[0]['klasor'], k[1]['dosya']]
+      @sync.kutuphane_tasi(eski, yeni) # ikinci kez bir şey yapmaz
+      assert File.file?(File.join(yeni, 'katalog.json'))
+    end
+  end
+
+  # Boya kovası: kütüphane malzemesi tıklanan yüze, model malzemesi olarak bir kez eklenir; pipet görünen malzemeyi verir.
+  def test_library_material_paints_face_and_pipet_reads_visible_material
+    Dir.mktmpdir do |dir|
+      klasor = File.join(dir, 'Malzeme', 'tas', 'T1')
+      FileUtils.mkdir_p(klasor)
+      File.write(File.join(klasor, 'T1_1K-JPG_Color.jpg'), 'x')
+      File.write(File.join(dir, 'katalog.json'), JSON.generate(ogeler: [
+        { id: 'malzeme/T1', tur: 'malzeme', ad: 'Traverten', kategori: 'tas', r: 0.45, klasor: 'Malzeme/tas/T1', haritalar: ['T1_1K-JPG_Color.jpg'] }
+      ]))
+      @sync.define_singleton_method(:kutup_dir) { dir }
+      a = @server.websocket_clients.first
+      zemin = { o: [0, -2.5, 5], d: [0, 0, -1] }
+      @server.receive(a, t: 'mat_uygula', ray: zemin, lib: 'malzeme/T1', mod: 'tek')
+      3.times { @sync.tick }
+      out = @server.take
+      assert out.find { |m| m['t'] == 'mat_sonuc' }['ok']
+      floor = @model.entities.find { |e| e.is_a?(Sketchup::Face) }
+      mat = floor.material
+      assert_equal 'Traverten', mat.name
+      assert_equal 'malzeme/T1', mat.get_attribute('LensRender', 'lib')
+      assert_in_delta 1.2 * M, mat.texture.width, 1e-3, 'traverten 1,2 m'
+      mm = out.find { |m| m['t'] == 'mat' && m['lib'] == 'malzeme/T1' }
+      refute_nil mm
+      assert_in_delta 1.2, mm['tw'], 1e-3
+      assert_in_delta 0.45, mm['r'], 1e-6
+      n = @model.materials.count
+      @server.receive(a, t: 'mat_uygula', ray: zemin, lib: 'malzeme/T1', mod: 'tek')
+      assert_equal n, @model.materials.count, 'aynı kütüphane malzemesi yeniden eklenmez'
+      # Dokulu yüz doku koordinatıyla gider (metre).
+      @model.entities.modified(floor)
+      10.times { @sync.tick }
+      root = @server.take.find { |m| m['t'] == 'def' && m['id'] == 'root' }
+      assert(root['meshes'].any? { |m| m['mat'] == "m#{mat.entityID}" && m.key?('uv') })
+      # Pipet: küpün üstü boyasız, grup kırmızı -> kırmızı.
+      @server.receive(a, t: 'mat_pipet', ray: { o: [0, 0, 5], d: [0, 0, -1] })
+      p = @server.take.find { |m| m['t'] == 'pipet' }
+      assert_equal "m#{@scene[:red].entityID}", p['id']
+      @server.receive(a, t: 'mat_pipet', ray: { o: [30, 30, 5], d: [0, 0, -1] })
+      refute @server.take.find { |m| m['t'] == 'pipet' }['ok'], 'boşluk'
+      # Ölçek ve parlaklık tek işlemle.
+      @server.receive(a, t: 'mat_ayar', id: "m#{mat.entityID}", r: 0.3, olcek: 2)
+      assert_in_delta 2 * M, mat.texture.width, 1e-3
+      assert_in_delta 0.3, mat.get_attribute('LensRender', 'r'), 1e-6
+    end
+  end
+
   def test_onayar_save_load_default
     require 'tmpdir'
     Dir.mktmpdir do |dir|

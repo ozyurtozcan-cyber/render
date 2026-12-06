@@ -40,6 +40,33 @@ const _m3 = new THREE.Matrix3();
 const _v = new THREE.Vector3();
 const _box = new THREE.Box3();
 
+/**
+ * Doku koordinatı olmayan parçaya SketchUp'ın varsayılan izdüşümü (v1 Adım 2): yüzey düzleminde, metre
+ * cinsinden. Eksenler SketchUp'ın keyfi eksen kuralıyla (Vector3d#axes): dikey yüzeyde u yatay, v yukarı;
+ * yatay yüzeyde u = x, v = y. Malzemenin doku boyu (repeat = 1 / boy) ölçeği verir. Konum tanımın kendi
+ * ekseninde: grup taşınınca doku da onunla gider (SketchUp gibi).
+ */
+export function uvProjeksiyon(g) {
+  if (g.attributes.uv) return g.attributes.uv;
+  const p = g.attributes.position, n = g.attributes.normal, c = p.count;
+  const uv = new Float32Array(c * 2);
+  for (let i = 0; i < c; i++) {
+    let nx = n ? n.getX(i) : 0, ny = n ? n.getY(i) : 0, nz = n ? n.getZ(i) : 1;
+    const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+    // ax = (|nx|,|ny| < 1/64) ? Y × N : Z × N ; ay = N × ax
+    let ax, ay, az;
+    if (Math.abs(nx) < 1 / 64 && Math.abs(ny) < 1 / 64) { ax = nz; ay = 0; az = -nx; } else { ax = -ny; ay = nx; az = 0; }
+    const la = Math.hypot(ax, ay, az) || 1; ax /= la; ay /= la; az /= la;
+    const bx = ny * az - nz * ay, by = nz * ax - nx * az, bz = nx * ay - ny * ax;
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    uv[i * 2] = x * ax + y * ay + z * az;
+    uv[i * 2 + 1] = x * bx + y * by + z * bz;
+  }
+  const a = new THREE.BufferAttribute(uv, 2);
+  g.setAttribute('uv', a);
+  return a;
+}
+
 /** Bir parçanın köşelerini dünya konumunda hedef dizilere yazar; kapsayan kutuyu büyütür. */
 function writeVerts(m, P, N, v0, center, box) {
   const g = m.geometry;
@@ -112,6 +139,8 @@ export function createBatcher({ scene, world }) {
   }
 
   function addBatched(mat, list) {
+    // BatchedMesh'te bütün geometrilerin öznitelikleri aynı olmalı: biri doku koordinatlıysa hepsi olur.
+    if (mat.map || list.some((m) => m.geometry.attributes.uv)) for (const m of list) uvProjeksiyon(m.geometry);
     const geos = new Map();
     let vc = 0;
     let ic = 0;
@@ -163,6 +192,8 @@ export function createBatcher({ scene, world }) {
     const P = new Float32Array(vc * 3);
     const N = new Int8Array(vc * 3);
     const I = vc > 65535 ? new Uint32Array(ic) : new Uint16Array(ic);
+    // Dokulu malzeme: doku koordinatları da taşınır (tanım ekseninde kalır, kopya taşınınca değişmez).
+    const U = mat.map ? new Float32Array(vc * 2) : null;
     const geo = new THREE.BufferGeometry();
     const mesh = new THREE.Mesh(geo, mat);
     let v0 = 0;
@@ -171,6 +202,7 @@ export function createBatcher({ scene, world }) {
       const g = m.geometry;
       const cnt = g.attributes.position.count;
       writeVerts(m, P, N, v0, center, null);
+      if (U) U.set(uvProjeksiyon(g).array.subarray(0, cnt * 2), v0 * 2);
       // Aynalanmış kopyada üçgen yönü ters döner; yüz yönü ışıkla uyuşsun diye çevir.
       const det = m.matrixWorld.determinant();
       const idx = g.index ? g.index.array : null;
@@ -192,6 +224,7 @@ export function createBatcher({ scene, world }) {
     }
     geo.setAttribute('position', new THREE.BufferAttribute(P, 3));
     geo.setAttribute('normal', new THREE.BufferAttribute(N, 3, true));
+    if (U) geo.setAttribute('uv', new THREE.BufferAttribute(U, 2));
     geo.setIndex(new THREE.BufferAttribute(I, 1));
     geo.boundingBox = box.clone().translate(center.clone().negate());
     geo.boundingSphere = geo.boundingBox.getBoundingSphere(new THREE.Sphere());

@@ -17,6 +17,8 @@
 # Konumlar float32, normaller int8, indisler uint16/uint32.
 
 require 'json'
+require 'fileutils'
+require 'tmpdir'
 
 module LensRender
   module SceneExporter
@@ -215,8 +217,56 @@ module LensRender
         c: rgb,
         a: mat.respond_to?(:alpha) ? mat.alpha.to_f.round(3) : 1.0
       }
-      msg[:tex] = true if mat.respond_to?(:texture) && mat.texture
+      tex = mat.respond_to?(:texture) ? mat.texture : nil
+      if tex
+        # Gerçek doku (v1 Adım 2): ölçü metre; resim dosyası görüntüleyici isteyince hazırlanır (doku_dosyasi).
+        msg[:tex] = true
+        msg[:tw] = (tex.width.to_f * INCH).round(5)
+        msg[:th] = (tex.height.to_f * INCH).round(5)
+      end
+      if mat.respond_to?(:get_attribute)
+        lib = mat.get_attribute(LENS_DICT, 'lib')
+        msg[:lib] = lib if lib.is_a?(String) && !lib.empty?
+        r = mat.get_attribute(LENS_DICT, 'r')
+        msg[:r] = r.to_f.round(3) if r.is_a?(Numeric)
+      end
       msg
+    end
+
+    LENS_DICT = 'LensRender'
+    # SketchUp dokularının görüntüleyiciye verilen kopyaları: geçici klasörde, Lens açılınca temizlenir
+    # (Özcan: dosya birikmesin; kütüphaneye ya da proje yanına yazılmaz).
+    DOKU_DIR = File.join(Dir.tmpdir, 'Lens', 'doku')
+
+    # Malzemenin dokusunu (renklendirme dahil) geçici klasöre bir kez yazar, adresini döndürür.
+    def doku_dosyasi(mat)
+      tex = mat.respond_to?(:texture) ? mat.texture : nil
+      return nil unless tex
+      imza = [tex.respond_to?(:filename) ? tex.filename.to_s : '', tex.respond_to?(:image_width) ? tex.image_width : 0,
+              tex.respond_to?(:image_height) ? tex.image_height : 0, mat.color.to_a.inspect,
+              mat.respond_to?(:colorize_type) ? mat.colorize_type : 0].join('|')
+      ad = "#{mat.entityID}_#{imza.hash.abs.to_s(36)}.png"
+      yol = File.join(DOKU_DIR, ad)
+      unless File.file?(yol)
+        FileUtils.mkdir_p(DOKU_DIR)
+        rep = begin
+          tex.image_rep(true)
+        rescue ArgumentError
+          tex.image_rep
+        end
+        rep.save_file(yol)
+      end
+      "/doku/#{ad}"
+    rescue StandardError
+      nil
+    end
+
+    # Ön ya da arka yüzün doku koordinatları için yardımcı (UVHelper). Okunamazsa nil.
+    def uv_helper(face, front)
+      @tw ||= Sketchup.create_texture_writer
+      face.get_UVHelper(front, !front, @tw)
+    rescue StandardError
+      nil
     end
 
     # Dokunun 16x16 noktadan örneklenmiş ortalama rengi (renklendirme dahil,
@@ -394,7 +444,7 @@ module LensRender
       # Yalnız örneklerden oluşan tanım (ör. DWG'den binlerce blok) tek parçada birikmesin (0.4.98).
       PART_CHILDREN = 4000
 
-      attr_reader :id, :frames, :child_defs, :tris, :edges
+      attr_reader :id, :frames, :child_defs, :tris, :edges, :mats
 
       # xf_cache: { inst_id => [matris, imza, örnek] }
       # context: EditContext (kullanıcı bir grubun içindeyse koordinat düzeltmesi)
@@ -413,6 +463,7 @@ module LensRender
         @frames = []
         @child_defs = []
         @tris = 0
+        @mats = {} # bu tanımın yüzlerinde doğrudan kullanılan malzemeler (malzeme uygulanınca yeniden gönderilir)
         @part = 0
         @done = false
         reset_buffer
@@ -502,11 +553,15 @@ module LensRender
 
       # Yüzeyi üçgenler. Yüzey düzlemsel olduğu için tek normal yeterli.
       def add_face(face, inv)
+        front = !face.material.nil?
         mat = face.material || face.back_material
         mid = SceneExporter.mat_id(mat)
+        @mats[mid] = true if mid
         tid = SceneExporter.tag_id(face)
-        b = (@by_key[[mid, tid]] ||= { mat: mid, tag: tid, p: [], n: [], i: [] })
+        tex = mat.respond_to?(:texture) ? mat.texture : nil
+        b = (@by_key[[mid, tid]] ||= { mat: mid, tag: tid, p: [], n: [], i: [], uv: (tex ? [] : nil) })
         mesh = face.mesh(0)
+        add_uv(b[:uv], face, front, tex, mesh.points) if b[:uv]
         mesh.transform!(inv) if inv
         nrm = face.normal
         nrm = nrm.transform(inv).normalize if inv
@@ -533,6 +588,24 @@ module LensRender
         count
       end
 
+      # Dokulu yüzün doku koordinatları, metre cinsinden (tekrar × doku boyu): görüntüleyici doku boyuna böler.
+      # Böylece Ölçek değişince koordinatlar yeniden gönderilmez. Okunamayan nokta 0 olur.
+      def add_uv(uv, face, front, tex, points)
+        uvh = SceneExporter.uv_helper(face, front)
+        tw = tex.width.to_f * INCH
+        th = tex.height.to_f * INCH
+        out = []
+        points.each do |pt|
+          q = uvh && (front ? uvh.get_front_UVQ(pt) : uvh.get_back_UVQ(pt))
+          z = q ? q.z.to_f : 1.0
+          z = 1.0 if z.abs < 1e-12
+          out << (q ? q.x.to_f / z * tw : 0.0) << (q ? q.y.to_f / z * th : 0.0)
+        end
+        uv.concat(out)
+      rescue StandardError
+        uv.concat([0.0] * (points.length * 2))
+      end
+
       def emit(final)
         meshes = []
         buffers = []
@@ -546,6 +619,7 @@ module LensRender
           buffers << { ref: h, key: :p, data: b[:p].pack('e*') }
           buffers << { ref: h, key: :n, data: b[:n].pack('c*') }
           buffers << { ref: h, key: :i, data: b[:i].pack(wide ? 'V*' : 'v*') }
+          buffers << { ref: h, key: :uv, data: b[:uv].pack('e*') } if b[:uv] && b[:uv].length == vc * 2
           meshes << h
         end
         lines = []
