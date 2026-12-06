@@ -91,7 +91,7 @@ const { chromium } = require('playwright');
   r.ayarSerit = await page.evaluate(() => {
     const g = document.querySelector('#rail-alt .rb.ayar'), s = document.getElementById('ayar-pop'), q = s.getBoundingClientRect(), k = document.getElementById('rail').getBoundingClientRect();
     return !s.classList.contains('hidden') && g.classList.contains('on') && g === document.querySelector('#rail-alt .rb') && !document.querySelector('#rail .rb.ayar')
-      && [...s.children].map((b) => b.getAttribute('aria-label')).join() === 'Koyu,Kenar,Çizgiler,Zemin,Fare,Arayüz Boyu' && Math.round(q.height) === 50 && Math.round(k.left - q.right) === 4
+      && [...s.children].filter((b) => !b.hidden).map((b) => b.getAttribute('aria-label')).join() === 'Koyu,Kenar,Çizgiler,Zemin,Fare,Arayüz Boyu' /* toplanan düğmeler yalnız toplanınca görünür (06.12) */ && Math.round(q.height) === 50 && Math.round(k.left - q.right) === 4
       && !document.querySelector('#rail .rb[aria-label="Zemin"], #rail .rb[aria-label="Çizgiler"], #rail .rb.fare');
   });
   // Kenarlık düğmesi (Özcan 03.12 12:58): bastıkça kap kenarı var/yok, kalınlık değişmez, tercih saklanır.

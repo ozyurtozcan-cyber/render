@@ -59,14 +59,31 @@ const { chromium } = require('playwright');
   await page.click('#ayar-pop .boyut'); await page.waitForTimeout(100); r.boy60Renkli = await cark();
   await page.click('#ayar-pop .boyut'); await page.click('#ayar-pop .boyut'); await page.waitForTimeout(100);
   r.boy50Renksiz = !(await cark()) && await page.evaluate(() => document.querySelector('#ayar-pop .boyut').textContent === '50');
-  // Ayarlara çift tık: tema da varsayılan.
-  await page.dblclick('.rb.ayar');
+  // Çarka sağ tık: tema da varsayılan (Özcan 06.12 01:34; önce çift tıktı).
+  await page.evaluate(() => document.querySelector('#ayar-pop > button.tema').click());
+  r.temaFarkli = await page.evaluate(() => document.documentElement.dataset.t !== 'koyu');
+  await page.click('.rb.ayar', { button: 'right' });
   r.ayarVarsayilan = await page.evaluate(() => document.documentElement.dataset.t === 'koyu');
   await page.mouse.click(600, 400); await page.waitForTimeout(200);
   r.kapaliRenksiz = await page.evaluate(() => [...document.querySelectorAll('#rail .rb, #rail-alt .rb, #b-kutup')].every((b) => !b.classList.contains('on') && !b.classList.contains('degisti')));
   // Kütüphane açılınca sağdaki menüler kapanır.
   await page.click('.rb.ayar'); await page.click('#b-kutup');
   r.kutuphaneKapatir = await page.evaluate(() => document.getElementById('ayar-pop').classList.contains('hidden'));
+  // Toplama (Özcan 06.12 01:32): çarka çift tık dört düğmeyi şeride, temanın soluna toplar; her biri tıklanınca yerine döner.
+  await page.mouse.click(600, 400); await page.waitForTimeout(200);
+  const gorunen = () => page.evaluate(() => ['b-kutup', 'dock', 'rail', 'b-gorsel'].filter((id) => document.getElementById(id).getClientRects().length));
+  await page.dblclick('.rb.ayar'); await page.waitForTimeout(500);
+  r.toplandi = (await gorunen()).length === 0;
+  r.toplaSira = await page.evaluate(() => [...document.querySelectorAll('#ayar-pop > button')].filter((b) => !b.hidden).map((b) => b.getAttribute('aria-label')).slice(0, 5).join()) === 'Kütüphane,Sahne,Zaman,Görsel / Video,Koyu';
+  await page.waitForFunction(() => !document.querySelector('.topla-hayalet'), null, { timeout: 5000 }); // kayma biter, hayalet silinir
+  r.seritAcik = await page.evaluate(() => !document.getElementById('ayar-pop').classList.contains('hidden'));
+  await page.click('#ayar-pop .topla.zaman'); await page.waitForTimeout(500);
+  r.zamanDondu = (await gorunen()).join() === 'rail' && await page.evaluate(() => document.querySelector('#ayar-pop .topla.zaman').hidden);
+  for (const k of ['kutup', 'sahne', 'gorsel']) { await page.click(`#ayar-pop .topla.${k}`); await page.waitForTimeout(400); }
+  await page.waitForFunction(() => !document.querySelector('.topla-hayalet'), null, { timeout: 5000 });
+  r.hepsiDondu = (await gorunen()).length === 4 && await page.evaluate(() => [...document.querySelectorAll('#ayar-pop .topla')].every((b) => b.hidden) && !document.querySelector('.topla-hayalet'));
+  await page.mouse.click(600, 400); await page.waitForTimeout(200);
+  r.donunceRenksiz = await page.evaluate(() => !document.querySelector('.rb.ayar').classList.contains('degisti'));
   r.hatalar = hatalar;
   r.ok = Object.entries(r).every(([k, v]) => k === 'hatalar' ? !v.length : k === 'fareVarsayilan' || k === 'bildirimSure' || v === true);
   console.log(JSON.stringify(r, null, 1));

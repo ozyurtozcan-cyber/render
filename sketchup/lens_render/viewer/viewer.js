@@ -1015,7 +1015,7 @@ const renkPop = (btn, ci, serit) => {
 };
 // Ara = kenarlık (40/50/60 kiplerinde 3/4/5); sütunun düğme arası okunur (Özcan 03.12 10:26).
 const ara = () => parseFloat(getComputedStyle($('rail')).rowGap) || 4;
-const sutunSolu = () => `${innerWidth - $('rail').getBoundingClientRect().left + ara()}px`; // alt şerit sütundan bir ara
+const sutunSolu = () => `${innerWidth - $('rail-alt').getBoundingClientRect().left + ara()}px`; // alt şerit sütundan bir ara (sütun toplanınca da çark yerinde)
 const popShows = []; // açılır menüler (kol saati, hava, konum): biri açılınca öbürleri kapanır
 // Bilgi kartı: alt ortadaki hapta, durum ışığının solundaki "i". Kart hapın soluna, alt kenarı
 // hapla aynı hizada açılır (Özcan 01.12 21:50 "butonun sol tarafına").
@@ -1889,6 +1889,49 @@ const POPS = {
       g.className = 'rb ayar'; g.setAttribute('aria-label', r[0]);
       g.innerHTML = `<svg class="i"><use href="#i-${r[1]}"/></svg>`;
       const serit = $('ayar-pop');
+      // Toplama (Özcan 06.12 01:32): çarka çift tık Kütüphane, Sahne, Zaman grubu (sağ sütunun dört düğmesi tek düğme)
+      // ve Görsel / Video'yu şeride, temanın soluna toplar (temadan sola: Video, Zaman, Sahne, Kütüphane); ekran açılır.
+      // Şeritte her birine tıklayınca o tek başına kendi yerine döner. Açılışta hepsi yerinde (toplama saklanmaz).
+      const TOPLA = [
+        { k: 'kutup', ad: 'Kütüphane', ikon: 'i-k-kutuphane', el: () => $('b-kutup'), kapat: () => { if (kutupRef?.acik) kutupRef.ac(false); } },
+        { k: 'sahne', ad: 'Sahne', ikon: 'i-klaket', el: () => $('dock'), kapat: () => { if (!$('dock-body').classList.contains('hidden')) setDock(false); } },
+        { k: 'zaman', ad: 'Zaman', ikon: 'i-r-gunes', el: () => $('rail'), kapat: () => { for (const f of popShows) if (f !== seritShow) f(false); } },
+        { k: 'gorsel', ad: 'Görsel / Video', ikon: 'i-foto', el: () => $('b-gorsel'), kapat: () => {} },
+      ];
+      const seritYeri = () => { if (serit.classList.contains('hidden')) return; const q = g.getBoundingClientRect(); serit.style.right = sutunSolu(); serit.style.top = `${q.top + q.height / 2 - serit.offsetHeight / 2}px`; };
+      // Kayarak gidiş/dönüş (Özcan 06.12 01:34 "evet"): düğmenin kabı gibi hafif bir hayalet 260 ms'de yerinden hedefe kayar;
+      // yalnız transform ve opaklık (çizime yük yok), bitince silinir.
+      const ucus = (a, b, ikon, bitti) => {
+        if (!a.width || !b.width || !document.body.animate) { bitti(); return; }
+        const gh = document.createElement('div'); gh.className = 'topla-hayalet';
+        gh.style.cssText = `left:${a.left}px;top:${a.top}px;width:${a.width}px;height:${a.height}px`;
+        gh.innerHTML = `<svg class="i"><use href="#${ikon}"/></svg>`;
+        document.body.appendChild(gh);
+        const an = gh.animate([{ transform: 'none' }, { transform: `translate(${b.left - a.left}px, ${b.top - a.top}px) scale(${b.width / a.width}, ${b.height / a.height})` }], { duration: 260, easing: 'cubic-bezier(.2,.7,.2,1)' });
+        const son = () => { gh.remove(); bitti(); }; an.onfinish = son; an.oncancel = son;
+      };
+      const kaynakEl = (t) => (t.k === 'sahne' ? $('b-sahne') : t.el()); // Sahne kapalıyken yalnız düğmesi görünür
+      for (const t of TOPLA) {
+        const x = document.createElement('button'); x.className = `topla ${t.k}`; x.hidden = true; x.title = t.ad; x.setAttribute('aria-label', t.ad);
+        x.innerHTML = `<svg class="i"><use href="#${t.ikon}"/></svg>`;
+        x.addEventListener('click', () => {
+          const a = x.getBoundingClientRect();
+          t.el().classList.remove('toplandi');
+          const e = kaynakEl(t); e.style.visibility = 'hidden';
+          x.hidden = true; tip.style.display = 'none'; seritYeri();
+          ucus(a, e.getBoundingClientRect(), t.ikon, () => { e.style.visibility = ''; });
+        });
+        t.btn = x; serit.appendChild(x);
+      }
+      const topla = () => {
+        const yeni = TOPLA.filter((t) => !t.el().classList.contains('toplandi'));
+        if (!yeni.length) return;
+        for (const t of yeni) t.kapat();
+        const kaynak = yeni.map((t) => kaynakEl(t).getBoundingClientRect());
+        for (const t of yeni) { t.el().classList.add('toplandi'); t.btn.hidden = false; t.btn.style.visibility = 'hidden'; }
+        seritShow(true); // şerit açılır, düğmeler yerine kayarak iner
+        yeni.forEach((t, i) => ucus(kaynak[i], t.btn.getBoundingClientRect(), t.ikon, () => { t.btn.style.visibility = ''; }));
+      };
       serit.appendChild(themeBtn);
       // Kenarlık (Özcan 03.12 12:58): kapların kenar çizgisi var/yok; bastıkça değişir, tercih saklanır. Varsayılan: var.
       { const x = document.createElement('button'); x.className = 'kenar'; x.title = 'Kenar'; x.setAttribute('aria-label', 'Kenar'); // ad "Kenar" (Özcan 05.12 23:55)
@@ -2045,8 +2088,12 @@ const POPS = {
         if (!pop.classList.contains('hidden')) show(true);
       });
       g.addEventListener('click', () => seritShow(serit.classList.contains('hidden')));
-      // Çift tık: Ayarlar varsayılana döner: tema Koyu, kenarlık var, boy 50, çizgiler kapalı, zemin açık, fare varsayılan (Özcan 05.12 23:08).
-      g.addEventListener('dblclick', () => {
+      // Çift tık: ekranı açmak için düğmeler şeride toplanır (Özcan 06.12 01:32).
+      g.addEventListener('dblclick', topla);
+      // Sağ tık: Ayarlar varsayılana döner: tema Koyu, kenar var, boy 50, çizgiler kapalı, zemin açık, fare varsayılan
+      // (Özcan 05.12 23:08 çift tıktı; 06.12 01:34 "evet çarka sağ tık").
+      g.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
         setTheme('koyu');
         delete document.documentElement.dataset.kenar; try { localStorage.setItem('lens.kenar', 'var'); } catch (e) { /* yok say */ }
         if (arayuzBoyu.v !== '50') arayuzBoyu.ayarla('50', true);
@@ -2111,7 +2158,7 @@ const DEGISTI = {
   },
   hava: () => { const s = env.settings, d = DEFAULTS; return !!s.hava || Math.abs(s.exposure - d.exposure) > 0.01 || Math.abs(s.wet - d.wet) > 0.005 || Math.abs(s.wind - d.wind) > 0.005 || Math.abs((s.birikme || 0) - d.birikme) > 0.005; },
   goruntu: () => kip !== 'dengeli' || renkler.v !== 'sketchup',
-  ayar: () => ayarDurumu() !== AYAR_FABRIKA(),
+  ayar: () => ayarDurumu() !== AYAR_FABRIKA() || !!document.querySelector('.toplandi'), // toplanmış düğme varken de renkli
 };
 function degistiGuncelle() {
   for (const [k, f] of Object.entries(DEGISTI)) { const b = document.querySelector(`#rail .rb.${k}, #rail-alt .rb.${k}`); if (b) b.classList.toggle('degisti', !!f()); }
