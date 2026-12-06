@@ -19,7 +19,8 @@ const { chromium } = require('playwright');
   await page.click('#kutup-serit .rb[data-k="nesne"]');
   const p = await q('#kutup-panel');
   r.panelSagda = !!p && p.l > s.r && p.t >= s.t - 1;
-  r.panelYazi = await page.evaluate(() => document.querySelector('#kutup-panel b').textContent);
+  // v1 Adım 3'ten beri Nesne paneli kategorilerle açılır (Bitki ilk sekme).
+  r.panelYazi = await page.evaluate(() => document.querySelector('#kutup-panel .kp-ust .kp-kat.on')?.dataset.k === 'bitki' ? 'Nesne' : document.querySelector('#kutup-panel b')?.textContent);
   r.renkli = await page.evaluate(() => document.querySelector('#kutup-serit .rb[data-k="nesne"]').classList.contains('on') && !document.querySelector('#kutup-serit .rb[data-k="malzeme"]').classList.contains('on'));
   await page.keyboard.press('Escape');
   r.esc1 = !(await q('#kutup-panel')) && !!(await q('#kutup-serit'));

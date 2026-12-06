@@ -9,7 +9,7 @@ import * as THREE from 'three';
 export const HAVUZ = 8;
 // Güç 1 = ~800 lm'lik ev armatürü. Lens'in ışık ölçeği güneşe göre ayarlandı (gece görüntüsünde göz kararı).
 const LUMEN_1 = 800;
-const OLCEK = 0.35;
+const OLCEK = 0.1;
 
 /** Kelvin -> doğrusal RGB (Tanner Helland yaklaşımı, sRGB'den çevrilir). */
 export function kelvinRenk(k, hedef = new THREE.Color()) {
