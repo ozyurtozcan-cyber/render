@@ -8,9 +8,15 @@
 // ortada 5 sütun resim kart (yazı yok, ad üstüne gelince alttan çıkar, seçili kart turuncu çerçeve);
 // altta pipet, Parlaklık, Ölçek. Karta tıkla, görüntüde yüzeye tıkla: SketchUp'ın boya kovası gibi o yüz
 // boyanır; Shift ile aynı gruptaki aynı malzemeli yüzler, Ctrl ile bitişik olanlar. Kip açık kalır, Esc bırakır.
-// Diğer paneller (Nesne, Aydınlatma, Cephe) sonraki adımlarda dolacak.
+//
+// Nesne, Aydınlatma, Cephe kaplama (v1 Adım 3-5; Özcan 06.12 03:36 "kütüphaneyi hazırla"): aynı iskelet.
+// Nesne: Bitki, İnsan, Araç, Sokak, Deniz, Park ve kafe; altta Tek tek / Çizgi boyunca / Alan doldur ve Mevsim.
+// Nesneleri Lens kendisi üretir (nesne_uret.js, alçak çokgen); yerleştirme yerlestirme.js.
+// Aydınlatma: Spot, Nokta, Şerit LED, Panel, Dış mekân; Kelvin şeridi, Güç, Işın; en altta Gece pencere ışıkları.
+// Cephe: üstte dört katman (1 Mantolama, 2 Sıva, 3 Bölme, 4 Kaplama); altta pipet, Derz, Ölçek.
 
 import { makeFill } from './ui_kit.js';
+import { SIVA_RENK, KAPLAMA_URET, onizleme as cepheOnizleme, uretBilgisi } from './cephe_doku.js';
 
 export const BOLUMLER = [
   { k: 'malzeme', ad: 'Malzeme', ikon: 'i-k-malzeme', turler: ['malzeme'], birim: 'hazır malzeme' },
@@ -29,11 +35,45 @@ export const MALZEME_KATEGORI = [
   { k: 'metal', ad: 'Metal', ikon: 'i-km-metal' },
 ];
 
+export const NESNE_KATEGORI = [
+  { k: 'bitki', ad: 'Bitki', ikon: 'i-kn-bitki' },
+  { k: 'insan', ad: 'İnsan', ikon: 'i-kn-insan' },
+  { k: 'arac', ad: 'Araç', ikon: 'i-kn-arac' },
+  { k: 'sokak', ad: 'Sokak', ikon: 'i-kn-sokak' },
+  { k: 'deniz', ad: 'Deniz', ikon: 'i-kn-deniz' },
+  { k: 'park', ad: 'Park ve kafe', ikon: 'i-kn-park' },
+];
+export const ISIK_KATEGORI = [
+  { k: 'spot', ad: 'Spot', ikon: 'i-ka-spot' },
+  { k: 'nokta', ad: 'Nokta', ikon: 'i-ka-nokta' },
+  { k: 'serit', ad: 'Şerit LED', ikon: 'i-ka-serit' },
+  { k: 'panel', ad: 'Panel', ikon: 'i-ka-panel' },
+  { k: 'dis', ad: 'Dış mekân', ikon: 'i-ka-dis' },
+];
+// Özcan'ın Kelvin ön ayarları (30.11).
+export const KELVIN = [[2400, 'Yatak'], [2700, 'Oturma'], [3000, 'Yemek'], [3500, 'Çalışma'], [4000, 'Nötr'], [5000, 'Mağaza'], [6000, 'Sergi']];
+export const CEPHE_KATMAN = [
+  { k: 'mantolama', ad: 'Mantolama', ikon: 'i-kc-mantolama', no: 1 },
+  { k: 'siva', ad: 'Sıva', ikon: 'i-kc-siva', no: 2 },
+  { k: 'bolme', ad: 'Bölme', ikon: 'i-kc-bolme', no: 3 },
+  { k: 'kaplama', ad: 'Kaplama', ikon: 'i-kc-kaplama', no: 4 },
+];
+const MEVSIM = [['yaz', 'Yaz'], ['sonbahar', 'Sonbahar'], ['kis', 'Kış']];
+// Işık rengi (kart ve Kelvin düğmesi): kelvin -> css.
+function kelvinCss(k) {
+  const t = k / 100;
+  const r = t <= 66 ? 255 : 329.7 * Math.pow(t - 60, -0.1332);
+  const g = t <= 66 ? 99.47 * Math.log(t) - 161.12 : 288.12 * Math.pow(t - 60, -0.0755);
+  const b = t >= 66 ? 255 : t <= 19 ? 0 : 138.52 * Math.log(t - 10) - 305.04;
+  const c = (v) => Math.round(Math.min(255, Math.max(0, v)));
+  return `rgb(${c(r)},${c(g)},${c(b)})`;
+}
+
 const VARSAYILAN_R = 0.75; // Lens'te malzemenin başlangıç pürüzlülüğü (viewer.js materialFor ile aynı)
 const sayiTr = (v, b = 1) => v.toFixed(b).replace(/\.?0+$/, '').replace('.', ',');
 const kacis = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-export function initKutuphane({ $, send, flash = () => {}, malzeme = null, digerleriniKapat = () => {} }) {
+export function initKutuphane({ $, send, flash = () => {}, malzeme = null, nesne = null, digerleriniKapat = () => {} }) {
   const dugme = $('b-kutup');
   const serit = $('kutup-serit');
   const panel = $('kutup-panel');
@@ -42,6 +82,10 @@ export function initKutuphane({ $, send, flash = () => {}, malzeme = null, diger
   let bolum = null;
   // Malzeme paneli durumu: kategori, fırça (kütüphane ya da model malzemesi), pipet, çubukların hedefi.
   const mz = { kat: 'model', firca: null, pipet: false, hedef: null };
+  // Nesne / Aydınlatma / Cephe durumu.
+  const ns = { kat: 'bitki', sec: null, kip: 'tek', mevsim: 'yaz' };
+  const ay = { kat: 'spot', sec: null, k: 3000, guc: 1, aci: 40 };
+  const cp = { katman: 'kaplama', firca: null, pipet: false, hedef: null, derzler: {}, bol: null };
 
   dugme.innerHTML = '<svg class="i"><use href="#i-k-kutuphane"/></svg>';
   const btn = {};
@@ -60,6 +104,7 @@ export function initKutuphane({ $, send, flash = () => {}, malzeme = null, diger
   function sayi(b) {
     return katalog.ogeler.filter((o) => b.turler.includes(o.tur)).length;
   }
+  const uretilen = () => (nesne ? nesne.katalog() : []);
 
   // ---------------------------------------------------------------- Malzeme paneli
   const libOgeleri = (kat) => katalog.ogeler.filter((o) => o.tur === 'malzeme' && (o.kategori || 'siva') === kat);
@@ -219,11 +264,277 @@ export function initKutuphane({ $, send, flash = () => {}, malzeme = null, diger
   }
 
   function boyaImleci() {
-    const b = malzemeAcik();
-    document.body.classList.toggle('kp-boya', b && !!mz.firca);
-    document.body.classList.toggle('kp-pipet', b && mz.pipet);
+    const b = malzemeAcik(), c = acik && bolum === 'cephe';
+    document.body.classList.toggle('kp-boya', (b && !!mz.firca) || (c && (!!cp.firca || cp.katman === 'mantolama' || cp.katman === 'bolme')));
+    document.body.classList.toggle('kp-pipet', (b && mz.pipet) || (c && cp.pipet));
+    document.body.classList.toggle('kp-yer', !!nesne?.yer.aktif);
   }
   const malzemeAcik = () => acik && bolum === 'malzeme';
+
+  // ---------------------------------------------------------------- ortak parçalar (Nesne, Aydınlatma, Cephe)
+  function dugmeYap(cls, tip, ikon, on, tik, ek = '') {
+    const b = document.createElement('button');
+    b.className = cls + (on ? ' on' : '');
+    b.dataset.tip = tip;
+    b.setAttribute('aria-label', tip);
+    b.innerHTML = `<svg class="i"><use href="#${ikon}"/></svg>${ek}`;
+    if (tik) b.addEventListener('click', tik);
+    return b;
+  }
+  function ustSira(kategoriler, aktif, sec, yazi) {
+    const ust = document.createElement('div');
+    ust.className = 'kp-ust';
+    for (const k of kategoriler) {
+      const ek = k.no ? `<i>${k.no}</i>` : '';
+      const b = dugmeYap('kp-kat' + (k.no ? ' kp-katman' : ''), k.no ? `${k.no} · ${k.ad}` : k.ad, k.ikon, k.k === aktif, () => sec(k.k), ek);
+      b.dataset.k = k.k;
+      ust.appendChild(b);
+    }
+    const sag = document.createElement('span');
+    sag.className = 'kp-sayi';
+    sag.textContent = yazi;
+    ust.appendChild(sag);
+    return ust;
+  }
+  function notKarti(yazi) {
+    const d = document.createElement('div');
+    d.className = 'kp-not';
+    d.textContent = yazi;
+    return d;
+  }
+  // Üretilen nesnenin kart resmi görüntüleyicide çizilir (sırayla, kare başına bir tane).
+  function nesneKarti(o, on) {
+    const b = kart({ anahtar: `n:${o.id}`, ad: o.ad, alt: o.boy ? `${sayiTr(o.boy, o.boy < 2 ? 2 : 0)} m` : '', on });
+    b.classList.add('kp-uret');
+    if (o.takim) b.insertAdjacentHTML('beforeend', '<span class="kp-arti">+</span>');
+    const ornek = o.takim ? `nesne/lens/${o.ornek}` : o.id;
+    nesne?.resim(ornek).then((url) => {
+      if (!url || !b.isConnected) return;
+      const img = document.createElement('img');
+      img.alt = ''; img.draggable = false; img.src = url;
+      b.prepend(img);
+    });
+    surukleBagla(b, o);
+    return b;
+  }
+  // Sürükle-bırak (Özcan 05.12): kartı tutup görüntüye bırakmak tıklayıp yerleştirmekle aynı.
+  function surukleBagla(b, o) {
+    b.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      const x0 = e.clientX, y0 = e.clientY;
+      let surukluyor = false;
+      const hareket = (ev) => {
+        if (!surukluyor && Math.hypot(ev.clientX - x0, ev.clientY - y0) > 8) { surukluyor = true; nesneSec(o, true); }
+        if (surukluyor) nesne.yer.hareket(ev.clientX, ev.clientY);
+      };
+      const bitti = (ev) => {
+        window.removeEventListener('pointermove', hareket, true);
+        window.removeEventListener('pointerup', bitti, true);
+        if (!surukluyor) return;
+        const el = document.elementFromPoint(ev.clientX, ev.clientY);
+        if (el && el.id === 'view') nesne.yer.tikla(ev.clientX, ev.clientY);
+      };
+      window.addEventListener('pointermove', hareket, true);
+      window.addEventListener('pointerup', bitti, true);
+    });
+  }
+  function nesneSec(o, zorla = false) {
+    const isik = o.tur === 'isik';
+    const st = isik ? ay : ns;
+    st.sec = !zorla && st.sec === o.id ? null : o.id;
+    if (!st.sec) nesne.yer.sec(null);
+    else {
+      const montaj = isik ? (/dis-aplik/.test(o.id) ? 'duvar' : /bahce/.test(o.id) ? null : 'tavan') : null;
+      nesne.yer.sec({ ...o, montaj }, { kip: isik ? 'tek' : ns.kip, isik: isik ? isikAyari(o) : null });
+    }
+    paneliDoldur();
+    boyaImleci();
+  }
+  function isikAyari(o) {
+    const tip = o.isik?.tip || 'nokta';
+    return { tip, k: ay.k, guc: ay.guc, ...(tip === 'spot' ? { aci: ay.aci } : {}) };
+  }
+
+  // ---------------------------------------------------------------- Nesne paneli
+  function nesnePaneli() {
+    panel.classList.add('kp-malzeme');
+    const kat = NESNE_KATEGORI.find((k) => k.k === ns.kat) || NESNE_KATEGORI[0];
+    const ogeler = [...uretilen().filter((o) => o.tur === 'nesne' && o.kategori === kat.k && !o.takim_uyesi), ...nesne.takimlar.filter((t) => t.kategori === kat.k)];
+    const ust = ustSira(NESNE_KATEGORI, ns.kat, (k) => { ns.kat = k; paneliDoldur(); }, `${kat.ad} · ${ogeler.length}`);
+    const izgara = document.createElement('div');
+    izgara.className = 'kp-izgara';
+    for (const o of ogeler) izgara.appendChild(nesneKarti(o, ns.sec === o.id));
+    izgara.addEventListener('click', (e) => {
+      const k = e.target.closest('.kp-kart');
+      if (!k) return;
+      const o = ogeler.find((x) => `n:${x.id}` === k.dataset.a);
+      if (o) nesneSec(o);
+    });
+    const alt = document.createElement('div');
+    alt.className = 'kp-alt';
+    const takimSecili = ogeler.find((o) => o.id === ns.sec)?.takim;
+    const kipAl = takimSecili ? ogeler.find((o) => o.id === ns.sec).kip : ns.kip;
+    for (const [k, ad, ikon] of [['tek', 'Tek tek', 'i-ky-tek'], ['cizgi', 'Çizgi boyunca', 'i-ky-cizgi'], ['alan', 'Alan doldur', 'i-ky-alan']]) {
+      const b = dugmeYap('kp-kat', ad, ikon, kipAl === k, () => { if (takimSecili) return; ns.kip = k; nesne.yer.kip = k; paneliDoldur(); });
+      if (takimSecili && kipAl !== k) b.style.opacity = '.25';
+      alt.appendChild(b);
+    }
+    const ayr = document.createElement('span');
+    ayr.className = 'kp-ayrac';
+    alt.appendChild(ayr);
+    const mv = MEVSIM.find((m) => m[0] === ns.mevsim) || MEVSIM[0];
+    const mb = dugmeYap('kp-kat kp-mevsim', 'Mevsim: bütün ağaçlar', 'i-ky-mevsim', ns.mevsim !== 'yaz', () => {
+      const i = MEVSIM.findIndex((m) => m[0] === ns.mevsim);
+      ns.mevsim = MEVSIM[(i + 1) % MEVSIM.length][0];
+      send({ t: 'mevsim', v: ns.mevsim });
+      paneliDoldur();
+    }, `<span>${mv[1]}</span>`);
+    alt.appendChild(mb);
+    const ip = document.createElement('span');
+    ip.className = 'kp-ipucu';
+    const d = nesne.yer.durum;
+    ip.innerHTML = !ns.sec ? 'Karta tıkla ya da sürükle' : takimSecili && nesne.yer.oge?.artir ? 'Sağ tık +1 · Shift −1<br>R döndür · Esc bitir' : d.kip === 'tek' ? 'Tıkla yerleştir<br>R döndür · Esc bitir' : 'Tekerlek aralık · R döndür<br>Sağ tık yerleştir · Esc bitir';
+    alt.appendChild(ip);
+    panel.replaceChildren(ust, izgara, alt);
+  }
+
+  // ---------------------------------------------------------------- Aydınlatma paneli
+  let fGuc = null, fAci = null, fPencere = null;
+  function isikPaneli() {
+    panel.classList.add('kp-malzeme');
+    const kat = ISIK_KATEGORI.find((k) => k.k === ay.kat) || ISIK_KATEGORI[0];
+    const ogeler = uretilen().filter((o) => o.tur === 'isik' && o.kategori === kat.k);
+    const ust = ustSira(ISIK_KATEGORI, ay.kat, (k) => { ay.kat = k; paneliDoldur(); }, `${kat.ad} · ${ogeler.length}`);
+    const izgara = document.createElement('div');
+    izgara.className = 'kp-izgara';
+    izgara.style.maxHeight = 'var(--kart)';
+    for (const o of ogeler) izgara.appendChild(nesneKarti(o, ay.sec === o.id));
+    if (!ogeler.length) izgara.appendChild(notKarti('Bu türde armatür yok.'));
+    izgara.addEventListener('click', (e) => {
+      const k = e.target.closest('.kp-kart');
+      const o = k && ogeler.find((x) => `n:${x.id}` === k.dataset.a);
+      if (o) nesneSec(o);
+    });
+    const kel = document.createElement('div');
+    kel.className = 'kp-kelvin';
+    for (const [k, ad] of KELVIN) {
+      const b = document.createElement('button');
+      b.className = ay.k === k ? 'on' : '';
+      b.style.background = kelvinCss(k);
+      b.dataset.tip = `${k} K · ${ad}`;
+      b.innerHTML = `${k}K<small>${ad}</small>`;
+      b.addEventListener('click', () => { ay.k = k; isikGuncelle(); paneliDoldur(); });
+      kel.appendChild(b);
+    }
+    const orta = document.createElement('div');
+    orta.className = 'kp-alt';
+    const eGuc = document.createElement('div');
+    eGuc.className = 'fill';
+    Object.assign(eGuc.dataset, { min: 0.1, max: 3, step: 0.05 });
+    const eAci = document.createElement('div');
+    eAci.className = 'fill' + (kat.k === 'spot' ? '' : ' kapali');
+    Object.assign(eAci.dataset, { min: 10, max: 120, step: 1 });
+    orta.append(eGuc, eAci);
+    const alt = document.createElement('div');
+    alt.className = 'kp-alt';
+    const ay1 = dugmeYap('kp-kat', 'Gece görünümü: saati geceye al', 'i-ka-gece', false, () => nesne?.geceyeAl());
+    const ePen = document.createElement('div');
+    ePen.className = 'fill';
+    Object.assign(ePen.dataset, { min: 0, max: 1, step: 0.01 });
+    alt.append(ay1, ePen);
+    panel.replaceChildren(ust, izgara, kel, orta, alt);
+    fGuc = makeFill(eGuc, { label: 'Güç', get: () => ay.guc, set: (v) => { ay.guc = v; isikGuncelle(); fGuc?.render(); }, def: () => 1, fmt: (v) => `%${Math.round(v * 100)}`,
+      parse: (t) => Number(String(t).replace(',', '.').replace(/[^\d.]/g, '')) / 100 });
+    fAci = makeFill(eAci, { label: 'Işın', get: () => ay.aci, set: (v) => { ay.aci = v; isikGuncelle(); fAci?.render(); }, def: () => 40, fmt: (v) => `${Math.round(v)}°` });
+    fPencere = makeFill(ePen, { label: 'Gece pencere ışıkları', get: () => nesne?.pencere ?? 0.35, set: (v) => { if (nesne) nesne.pencere = v; fPencere?.render(); }, def: () => 0.35, fmt: (v) => `%${Math.round(v * 100)}`,
+      parse: (t) => Number(String(t).replace(',', '.').replace(/[^\d.]/g, '')) / 100 });
+  }
+  function isikGuncelle() {
+    const o = ay.sec && uretilen().find((x) => x.id === ay.sec);
+    if (o) nesne.yer.isik = isikAyari(o);
+  }
+
+  // ---------------------------------------------------------------- Cephe kaplama paneli
+  const cepheKatalog = () => katalog.ogeler.filter((o) => o.tur === 'malzeme');
+  function cepheOgeleri() {
+    if (cp.katman === 'siva') return [...SIVA_RENK, ...cepheKatalog().filter((o) => o.kategori === 'siva')];
+    if (cp.katman === 'kaplama') return [...cepheKatalog().filter((o) => o.kategori === 'tas' || o.kategori === 'seramik'), ...KAPLAMA_URET];
+    return [];
+  }
+  const uretilenCephe = (id) => [...SIVA_RENK, ...KAPLAMA_URET].find((o) => o.id === id);
+  let fDerz = null, fCOlcek = null;
+  function cepheHedef() {
+    const m = cp.hedef && modelMalz(cp.hedef);
+    if (!m) return null;
+    return { m, u: m.lib && uretilenCephe(m.lib), l: m.lib && libOge(m.lib) };
+  }
+  function cephePaneli() {
+    panel.classList.add('kp-malzeme');
+    const kat = CEPHE_KATMAN.find((k) => k.k === cp.katman);
+    const ogeler = cepheOgeleri();
+    const ust = ustSira(CEPHE_KATMAN, cp.katman, (k) => { cp.katman = k; cp.firca = null; cp.bol = null; paneliDoldur(); }, `${kat.no} · ${kat.ad}`);
+    const izgara = document.createElement('div');
+    izgara.className = 'kp-izgara';
+    if (cp.katman === 'mantolama') izgara.appendChild(notKarti('Duvara tıkla: yüz 5 cm dışarı kalınlaşır, pencere dönüşleri 1 cm. Shift ile aynı düzlemdeki bütün yüzler. Ctrl+Z geri alır.'));
+    else if (cp.katman === 'bolme') izgara.appendChild(notKarti(cp.bol ? 'İkinci noktaya tıkla: yüz bu çizgiyle bölünür.' : 'Yüzde iki noktaya tıkla: sıvayı renklere ayırmak için yüz çizgiyle bölünür. Yataya ya da düşeye yakın çizgi düzeltilir.'));
+    for (const o of ogeler) {
+      const uret = !!uretilenCephe(o.id);
+      const resim = uret ? [cepheOnizleme(o)].filter(Boolean) : libResim(o);
+      izgara.appendChild(kart({ anahtar: `${uret ? 'u' : 'l'}:${o.id}`, ad: o.ad, alt: o.panel ? `${Math.round(o.panel[0] * 100)}×${Math.round(o.panel[1] * 100)}` : '', resimler: resim, renk: o.renk, on: cp.firca === `${uret ? 'u' : 'l'}:${o.id}` }));
+    }
+    izgara.addEventListener('click', (e) => {
+      const k = e.target.closest('.kp-kart');
+      if (!k) return;
+      cp.pipet = false;
+      cp.firca = cp.firca === k.dataset.a ? null : k.dataset.a;
+      paneliDoldur();
+    });
+    const alt = document.createElement('div');
+    alt.className = 'kp-alt';
+    const pip = dugmeYap('kp-kat kp-pipet', 'Pipet: yüzeyden kaplama al', 'i-km-pipet', cp.pipet, () => { cp.pipet = !cp.pipet; if (cp.pipet) cp.firca = null; paneliDoldur(); });
+    const eDerz = document.createElement('div');
+    const eOl = document.createElement('div');
+    const h = cepheHedef();
+    eDerz.className = 'fill' + (h?.u && !h.u.duz ? '' : ' kapali');
+    Object.assign(eDerz.dataset, { min: 0, max: 30, step: 1 });
+    eOl.className = 'fill' + (h && (h.u ? !h.u.duz : h.m.tex) ? '' : ' kapali');
+    Object.assign(eOl.dataset, { min: 0.1, max: 5, step: 0.05 });
+    alt.append(pip, eDerz, eOl);
+    panel.replaceChildren(ust, izgara, alt);
+    fDerz = makeFill(eDerz, { label: 'Derz', get: () => { const x = cepheHedef(); return x?.u ? (cp.derzler[x.m.id] ?? x.u.derz) : 6; },
+      set: (v) => { const x = cepheHedef(); if (!x?.u) return; cp.derzler[x.m.id] = v; desenYaz(x); fDerz?.render(); }, def: () => cepheHedef()?.u?.derz ?? 6, fmt: (v) => (cepheHedef()?.u ? `${Math.round(v)} mm` : '–') });
+    fCOlcek = makeFill(eOl, { label: 'Ölçek', get: () => { const x = cepheHedef(); return x ? (x.m.tw || x.u?.panel?.[0] || 1) : 1; },
+      set: (v) => { const x = cepheHedef(); if (!x) return; if (x.u) { cp.olcek = v; desenYaz(x, v); malzeme.onizle(x.m.id, { olcek: v }); } else ayarYaz(x.m.id, { olcek: +v.toFixed(2) }); fCOlcek?.render(); },
+      def: () => { const x = cepheHedef(); return x?.u?.panel?.[0] || 1; },
+      fmt: (v) => { const x = cepheHedef(); if (!x) return '–'; if (x.u?.panel) return `${Math.round(v * 100)}×${Math.round(v * x.u.panel[1] / x.u.panel[0] * 100)}`; return `${sayiTr(v, 2)} m`; },
+      parse: (t) => Number(String(t).replace(',', '.').replace(/[^\d.]/g, '')) });
+  }
+  let desenZaman = 0;
+  function desenYaz(x, olcek) {
+    clearTimeout(desenZaman);
+    desenZaman = setTimeout(() => {
+      const ol = olcek ?? x.m.tw ?? x.u.panel[0];
+      const b = uretBilgisi(x.u, { derz: cp.derzler[x.m.id] ?? x.u.derz, olcek: ol });
+      send({ t: 'cephe_derz', mat: x.m.id, png: b.png, w: b.w, h: b.h, derz: b.derz });
+    }, 400);
+  }
+  function cepheTikla(x, y, shift) {
+    const ray = malzeme.isin(x, y);
+    if (cp.pipet) { send({ t: 'mat_pipet', ray }); return; }
+    if (cp.katman === 'mantolama') { send({ t: 'cephe_mantola', ray, mod: shift ? 'grup' : 'tek' }); return; }
+    if (cp.katman === 'bolme') {
+      if (!cp.bol) { cp.bol = ray; paneliDoldur(); return; }
+      send({ t: 'cephe_bol', ray1: cp.bol, ray2: ray });
+      cp.bol = null;
+      paneliDoldur();
+      return;
+    }
+    if (!cp.firca) return;
+    const [tur, id] = [cp.firca.slice(0, 1), cp.firca.slice(2)];
+    const mod = shift ? 'grup' : 'tek';
+    if (tur === 'l') send({ t: 'mat_uygula', ray, mod, lib: id });
+    else send({ t: 'mat_uygula', ray, mod, uret: uretBilgisi(uretilenCephe(id)) });
+  }
 
   // ---------------------------------------------------------------- panel iskeleti
   function paneliDoldur() {
@@ -231,6 +542,9 @@ export function initKutuphane({ $, send, flash = () => {}, malzeme = null, diger
     if (!b) return;
     panel.dataset.k = b.k;
     if (b.k === 'malzeme' && malzeme) { malzemePaneli(); hizala(); return; }
+    if (b.k === 'nesne' && nesne) { nesnePaneli(); hizala(); return; }
+    if (b.k === 'aydinlatma' && nesne) { isikPaneli(); hizala(); return; }
+    if (b.k === 'cephe' && malzeme) { cephePaneli(); hizala(); return; }
     panel.classList.remove('kp-malzeme');
     const n = sayi(b);
     const alt = !katalog.geldi ? 'Kütüphane okunuyor…' : n ? `${n} ${b.birim} yüklü` : 'Kütüphanede henüz yok';
@@ -259,6 +573,10 @@ export function initKutuphane({ $, send, flash = () => {}, malzeme = null, diger
     }
     panel.classList.toggle('hidden', !k);
     if (k !== 'malzeme') { mz.firca = null; mz.pipet = false; }
+    if (k !== 'cephe') { cp.firca = null; cp.pipet = false; cp.bol = null; }
+    if (k !== 'nesne') ns.sec = null;
+    if (k !== 'aydinlatma') ay.sec = null;
+    if (nesne && !((k === 'nesne' && ns.sec) || (k === 'aydinlatma' && ay.sec))) nesne.yer.sec(null);
     if (k) { paneliDoldur(); hizala(); }
     boyaImleci();
   }
@@ -279,13 +597,20 @@ export function initKutuphane({ $, send, flash = () => {}, malzeme = null, diger
   window.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || !acik) return;
     if (malzemeAcik() && (mz.firca || mz.pipet)) { mz.firca = null; mz.pipet = false; paneliDoldur(); return; }
+    if (nesne?.yer.aktif) {
+      if (nesne.yer.tus(e)) return; // önce çizgi/alan noktaları temizlenir
+      ns.sec = null; ay.sec = null; nesne.yer.sec(null); paneliDoldur(); boyaImleci(); return;
+    }
+    if (bolum === 'cephe' && (cp.firca || cp.pipet || cp.bol)) { cp.firca = null; cp.pipet = false; cp.bol = null; paneliDoldur(); return; }
     if (bolum) bolumAc(null); else ac(false);
   });
   window.addEventListener('resize', hizala);
 
-  function kullanimiGoster() {
+  let nesneKullanildi = false;
+  function kullanimiGoster(nesneVar) {
+    if (nesneVar) nesneKullanildi = true;
     if (!malzeme) return;
-    dugme.classList.toggle('degisti', malzeme.liste().some((m) => m.lib));
+    dugme.classList.toggle('degisti', nesneKullanildi || malzeme.liste().some((m) => m.lib));
   }
 
   let yenileRaf = 0;
@@ -296,6 +621,7 @@ export function initKutuphane({ $, send, flash = () => {}, malzeme = null, diger
       katalog.kok = msg.kok || '/kutuphane/';
       katalog.hata = msg.hata || null;
       katalog.geldi = true;
+      if (msg.mevsim) ns.mevsim = msg.mevsim;
       if (bolum) paneliDoldur();
     },
     get ogeler() { return katalog.ogeler; },
@@ -307,13 +633,21 @@ export function initKutuphane({ $, send, flash = () => {}, malzeme = null, diger
       yenileRaf = requestAnimationFrame(() => {
         yenileRaf = 0;
         kullanimiGoster();
-        if (!malzemeAcik() || fParlak?.dragging || fOlcek?.dragging || panel.querySelector('.fill-edit')) return;
+        if (panel.querySelector('.fill-edit')) return;
+        if (acik && bolum === 'cephe' && cp.hedef && !fDerz?.dragging && !fCOlcek?.dragging) { paneliDoldur(); return; }
+        if (!malzemeAcik() || fParlak?.dragging || fOlcek?.dragging) return;
         if (mz.kat === 'model' || mz.hedef) paneliDoldur();
       });
     },
     /** Boyama ya da pipet kipi açık mı (görüntüdeki tıklama buraya gelir). */
-    get boyaKipi() { return malzemeAcik() && (mz.pipet ? 'pipet' : mz.firca ? 'boya' : null); },
+    get boyaKipi() {
+      if (nesne?.yer.aktif) return 'yer';
+      if (acik && bolum === 'cephe' && (cp.pipet || cp.firca || cp.katman === 'mantolama' || cp.katman === 'bolme')) return 'cephe';
+      return malzemeAcik() && (mz.pipet ? 'pipet' : mz.firca ? 'boya' : null);
+    },
     tikla(x, y, { shift = false, ctrl = false } = {}) {
+      if (nesne?.yer.aktif) { nesne.yer.tikla(x, y); if (bolum === 'nesne') paneliDoldur(); return; }
+      if (malzeme && acik && bolum === 'cephe') { cepheTikla(x, y, shift); return; }
       if (!malzeme || !malzemeAcik()) return;
       const ray = malzeme.isin(x, y);
       if (mz.pipet) { send({ t: 'mat_pipet', ray }); return; }
@@ -324,6 +658,22 @@ export function initKutuphane({ $, send, flash = () => {}, malzeme = null, diger
     },
     /** SketchUp'ın cevabı: mat_sonuc (boyandı) ya da pipet. */
     sonuc(msg) {
+      if (msg.t === 'nesne_sonuc') { nesne?.yer.sonuc(msg); if (msg.ok) kullanimiGoster(true); if (bolum === 'nesne') paneliDoldur(); return; }
+      if (msg.t === 'cephe_sonuc') {
+        if (!msg.ok) flash({ bos: 'Orada yüzey yok.', kisa: 'Çizgi çok kısa.' }[msg.neden] || 'Cephe işlemi yapılamadı.', 5000);
+        return;
+      }
+      if (acik && bolum === 'cephe') {
+        if (msg.t === 'pipet') {
+          cp.pipet = false;
+          const m = msg.id && modelMalz(msg.id);
+          if (m?.lib) { cp.hedef = msg.id; cp.firca = `${uretilenCephe(m.lib) ? 'u' : 'l'}:${m.lib}`; }
+          else flash(msg.ok ? 'Bu yüzey kütüphaneden boyanmamış.' : 'Orada yüzey yok.', 5000);
+          paneliDoldur();
+          return;
+        }
+        if (msg.ok) { cp.hedef = msg.id; if (!msg.sessiz) paneliDoldur(); return; }
+      }
       if (msg.t === 'pipet') {
         mz.pipet = false;
         if (msg.id) { mz.kat = 'model'; mz.firca = `m:${msg.id}`; mz.hedef = msg.id; }
@@ -335,6 +685,10 @@ export function initKutuphane({ $, send, flash = () => {}, malzeme = null, diger
       const neden = { bos: 'Orada yüzey yok.', dosya: 'Malzeme dosyası kütüphanede bulunamadı.', yok: 'Malzeme modelde bulunamadı.' }[msg.neden];
       flash(neden || 'Malzeme uygulanamadı.', 5000);
     },
+    /** SketchUp'tan: geçerli mevsim (lib_list ya da mevsim mesajı). */
+    mevsim(v) { if (v && v !== ns.mevsim) { ns.mevsim = v; if (bolum === 'nesne') paneliDoldur(); } },
+    /** Yerleştirme kipi bittiğinde panel güncellensin. */
+    yenile() { if (bolum) paneliDoldur(); boyaImleci(); },
     get acik() { return acik; },
     get bolum() { return bolum; },
     ac,

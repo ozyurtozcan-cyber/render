@@ -68,7 +68,12 @@ module LensRender
     # Tanım yoksa görüntüleyicinin gönderdiği üçgenlerden kurulur.
     def nesne_tanimi(id, tanim)
       d = lib_tanimi(id)
-      return d if d
+      if d
+        # Eski Lens'in kurduğu armatürde ışık bilgisi yoksa eklenir.
+        isik = tanim.is_a?(Hash) ? isik_temiz(tanim['isik']) : nil
+        d.set_attribute(D, 'isik', JSON.generate(isik)) if isik && !d.get_attribute(D, 'isik')
+        return d
+      end
       return nil unless tanim.is_a?(Hash) && tanim['parcalar'].is_a?(Array)
       ad = tanim['ad'].to_s.strip
       ad = id.split('/').last if ad.empty?
@@ -206,7 +211,7 @@ module LensRender
             g.set_attribute(D, 'anahtar', grup['anahtar'].to_s) if grup['anahtar']
             g.set_attribute(D, 'takim', grup['takim'].to_s) if grup['takim']
           end
-          g.transformation = yer_matrisi(mx, my, mz)
+          g.transformation = yer_matrisi(mx, my, mz) unless eski # SketchUp'ta taşındıysa yeri korunur
           hedef = g.entities
         end
         defs = {}

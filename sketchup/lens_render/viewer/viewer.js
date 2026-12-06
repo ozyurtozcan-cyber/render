@@ -17,6 +17,9 @@ import { makeFill } from './ui_kit.js';
 import { createBatcher, uvProjeksiyon } from './batcher.js';
 import { Effects } from './effects.js';
 import { initKutuphane } from './kutuphane.js';
+import { createIsiklar } from './isiklar.js';
+import { initYerlestirme, TAKIMLAR } from './yerlestirme.js';
+import { URETILEN, uret } from './nesne_uret.js';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 
@@ -188,6 +191,8 @@ scene.add(axes);
 
 // Tüm SketchUp içeriği bu düğümün altında; kök tanımın kapsayıcısıdır.
 const world = new THREE.Group();
+// Lens armatürleri gece yanar (v1 Aydınlatma): kameraya en yakın 8 tanesi gerçek ışık.
+const isiklar = createIsiklar({ scene });
 world.matrixAutoUpdate = false;
 world.userData = { defId: 'root', inheritMat: null };
 scene.add(world);
@@ -286,6 +291,7 @@ function applyMaterial(msg) {
   m.needsUpdate = true;
   golgeSurum++; // saydamlık gölgeyi etkiler
   matMesaj.set(msg.id, msg);
+  isiklar.malzeme(m, !!msg.isik);
   dokuUygula(m, msg);
   kutuphane.malzemelerDegisti();
 }
@@ -463,6 +469,7 @@ function buildContent(container, depth = 0) {
     g.matrixAutoUpdate = false;
     g.matrix.fromArray(c.m);
     g.userData = { instId: c.id, defId: c.def, inheritMat: c.mat || inheritMat, tag: c.tag, derinlik: depth + 1 };
+    if (c.isik) { g.userData.isik = c.isik; isiklar.ekle(g); }
     if (c.tag) g.visible = tagVisible.get(c.tag) !== false;
     registry(instNodes, c.id).add(g);
     registry(defNodes, c.def).add(g);
@@ -479,6 +486,7 @@ function unregister(node) {
     u.olu = true; // kurulum kuyruğunda bekliyorsa atlanır
     if (u.instId) instNodes.get(u.instId)?.delete(o);
     if (u.defId) defNodes.get(u.defId)?.delete(o);
+    if (u.isik) isiklar.sil(o);
   });
 }
 
@@ -2354,20 +2362,129 @@ const malzemeApi = {
     return { o: [o.x, o.y, o.z].map((v) => +v.toFixed(5)), d: [d.x, d.y, d.z].map((v) => +v.toFixed(6)) };
   },
 };
-const kutuphane = initKutuphane({ $, send, flash, malzeme: malzemeApi, digerleriniKapat: () => { for (const f of popShows) f(false); if (!$('dock-body').classList.contains('hidden')) setDock(false); } });
+// Nesne yerleştirme (v1 Adım 3): hayalet imlecin altındaki yüzeye oturur (ekran kartıyla tek piksel; boşlukta z=0 düzlemi).
+const zeminDuzlemi = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+function yerNoktasi(cx, cy) {
+  const r = canvas.getBoundingClientRect();
+  let p = gpuPick(cx, cy, r);
+  if (p === undefined) p = nav.pickAt(cx, cy);
+  if (p) return p;
+  isinci.setFromCamera(new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1), camera);
+  return isinci.ray.intersectPlane(zeminDuzlemi, new THREE.Vector3());
+}
+const yer = initYerlestirme({ scene, nokta: yerNoktasi, isin: (x, y) => malzemeApi.isin(x, y), send, flash: (t, ms) => flash(t, ms), uret, katalog: () => URETILEN, etiket: $('yer-etiket') });
+// Kart resimleri: üretilen nesne küçük bir sahnede bir kez çizilir (kare başına bir tane, takılma olmasın).
+const kucuk = { rt: null, sahne: null, kam: null, kuyruk: [], hazir: new Map() };
+function nesneResmi(id) {
+  if (kucuk.hazir.has(id)) return kucuk.hazir.get(id);
+  const p = new Promise((res) => kucuk.kuyruk.push([id, res]));
+  kucuk.hazir.set(id, p);
+  return p;
+}
+function kucukResimSirasi() {
+  const is = kucuk.kuyruk.shift();
+  if (!is) return;
+  const [id, res] = is;
+  try { res(kucukResimCiz(id)); } catch (e) { res(null); }
+}
+function kucukResimCiz(id) {
+  const g = yer.modelAl(id);
+  if (!g) return null;
+  const B = 176;
+  if (!kucuk.rt) {
+    kucuk.rt = new THREE.WebGLRenderTarget(B, B, { samples: 4 });
+    kucuk.rt.texture.colorSpace = THREE.SRGBColorSpace;
+    kucuk.sahne = new THREE.Scene();
+    kucuk.sahne.add(new THREE.HemisphereLight(0xffffff, 0x8a8070, 1.6));
+    const gun = new THREE.DirectionalLight(0xffffff, 2.2);
+    gun.position.set(-3, -5, 8);
+    kucuk.sahne.add(gun);
+    kucuk.kam = new THREE.PerspectiveCamera(28, 1, 0.01, 500);
+    kucuk.kam.up.set(0, 0, 1);
+  }
+  const grup = new THREE.Group();
+  for (const p of g.parcalar) grup.add(new THREE.Mesh(p.geometry, new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(p.renk[0] / 255, p.renk[1] / 255, p.renk[2] / 255, THREE.SRGBColorSpace), roughness: 0.85, flatShading: true, emissive: p.isik ? 0xfff0d0 : 0x000000, emissiveIntensity: p.isik ? 0.8 : 0 })));
+  kucuk.sahne.add(grup);
+  const kutu = new THREE.Box3().setFromObject(grup);
+  const kure = kutu.getBoundingSphere(new THREE.Sphere());
+  const yon = new THREE.Vector3(0.9, -1.6, 0.75).normalize();
+  const uzak = kure.radius / Math.sin((kucuk.kam.fov / 2) * Math.PI / 180) * 1.02;
+  kucuk.kam.position.copy(kure.center).addScaledVector(yon, uzak);
+  kucuk.kam.near = uzak / 50; kucuk.kam.far = uzak * 4;
+  kucuk.kam.lookAt(kure.center);
+  kucuk.kam.updateProjectionMatrix();
+  const eskiHedef = renderer.getRenderTarget(), cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha(), tm = renderer.toneMapping;
+  const buf = new Uint8Array(B * B * 4);
+  try {
+    renderer.setRenderTarget(kucuk.rt);
+    renderer.setClearColor(0x000000, 0);
+    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.clear();
+    renderer.render(kucuk.sahne, kucuk.kam);
+    renderer.readRenderTargetPixels(kucuk.rt, 0, 0, B, B, buf);
+  } finally {
+    renderer.setRenderTarget(eskiHedef);
+    renderer.setClearColor(cc, ca);
+    renderer.toneMapping = tm;
+    kucuk.sahne.remove(grup);
+    for (const m of grup.children) m.material.dispose();
+  }
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = B;
+  const ctx = cv.getContext('2d');
+  const img = ctx.createImageData(B, B);
+  for (let y = 0; y < B; y++) img.data.set(buf.subarray((B - 1 - y) * B * 4, (B - y) * B * 4), y * B * 4);
+  ctx.putImageData(img, 0, 0);
+  return cv.toDataURL('image/png');
+}
+const nesneApi = {
+  katalog: () => URETILEN,
+  takimlar: TAKIMLAR,
+  yer,
+  resim: nesneResmi,
+  get pencere() { return env.settings.pencere ?? 0.35; },
+  set pencere(v) { env.set({ pencere: v }); },
+  geceyeAl() {
+    env.applyTime('gece');
+    if (env.suShade) flash('Armatür ışıkları SketchUp tonunda yanmaz; Görüntü > Ton > Sinematik ile görünür.', 5000);
+  },
+};
+const kutuphane = initKutuphane({ $, send, flash, malzeme: malzemeApi, nesne: nesneApi, digerleriniKapat: () => { for (const f of popShows) f(false); if (!$('dock-body').classList.contains('hidden')) setDock(false); } });
 kutupRef = kutuphane;
 // Boyama ve pipet: görüntüde sol tuşla sürüklemeden tıklama (sürükleme gezinmeye kalır). Pencere düzeyinde
 // yakalanır: gezinme olayları durdursa da kaçmaz.
 {
   let bas = null;
   window.addEventListener('pointerdown', (e) => {
-    bas = e.button === 0 && e.target === canvas && kutuphane.boyaKipi ? { x: e.clientX, y: e.clientY, shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey } : null;
+    const yerKip = kutuphane.boyaKipi === 'yer';
+    bas = (e.button === 0 || (e.button === 2 && yerKip)) && e.target === canvas && kutuphane.boyaKipi ? { x: e.clientX, y: e.clientY, shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, tus: e.button } : null;
   }, true);
   window.addEventListener('pointerup', (e) => {
     const b = bas;
     bas = null;
-    if (!b || e.button !== 0 || Math.hypot(e.clientX - b.x, e.clientY - b.y) > 4) return;
+    if (!b || e.button !== b.tus || Math.hypot(e.clientX - b.x, e.clientY - b.y) > 4) return;
+    // Sağ tık (sürüklemesiz): çizgi/alanı bitirir ya da son takıma +1 / Shift −1 (Özcan 05.12).
+    if (b.tus === 2) { if (yer.sagTik(e.shiftKey)) kutuphane.yenile(); return; }
     kutuphane.tikla(e.clientX, e.clientY, b);
+  }, true);
+  // Hayalet imleci izler (kare başına bir kez).
+  let hx = 0, hy = 0, hraf = 0;
+  window.addEventListener('pointermove', (e) => {
+    if (!yer.aktif || e.target !== canvas) return;
+    hx = e.clientX; hy = e.clientY;
+    if (!hraf) hraf = requestAnimationFrame(() => { hraf = 0; yer.hareket(hx, hy); });
+  }, true);
+  // Çizgi/alan noktası varken tekerlek aralığı/sıklığı değiştirir; yoksa yakınlaştırır.
+  window.addEventListener('wheel', (e) => {
+    if (e.target !== canvas || !yer.aktif) return;
+    if (yer.tekerlek(e.deltaY)) { e.preventDefault(); e.stopImmediatePropagation(); }
+  }, { capture: true, passive: false });
+  window.addEventListener('dblclick', (e) => {
+    if (e.target === canvas && yer.aktif && yer.ciftTik()) { e.preventDefault(); e.stopImmediatePropagation(); kutuphane.yenile(); }
+  }, true);
+  window.addEventListener('keydown', (e) => {
+    if (!yer.aktif || e.key === 'Escape' || /INPUT|SELECT|TEXTAREA/.test(e.target?.tagName || '')) return;
+    if (yer.tus(e)) { e.preventDefault(); e.stopImmediatePropagation(); kutuphane.yenile(); }
   }, true);
 }
 // Sağdaki bir menü açılınca Kütüphane kapanır (biri açıkken öbürü kapalı).
@@ -2481,7 +2598,12 @@ function handle(msg) {
       break;
     case 'mat_sonuc':
     case 'pipet':
+    case 'nesne_sonuc':
+    case 'cephe_sonuc':
       kutuphane.sonuc(msg);
+      break;
+    case 'mevsim':
+      kutuphane.mevsim(msg.v);
       break;
     case 'hdri_file':
       if (msg.error) flash(`HDRI kopyalanamadı: ${msg.error}`);
@@ -2754,7 +2876,7 @@ function frame(now) {
   if (!perf.on && KARE_SINIR > 0) { if (now - sonCizim < 1000 / KARE_SINIR - 2) return; sonCizim = now; }
   kurulumDilimi();
   controls.update();
-  if (viewMoved() || sceneBusy()) activeAt = now;
+  if (viewMoved() || sceneBusy() || yer.degisti()) activeAt = now;
   const idle = now - activeAt > IDLE_AFTER_MS;
   if (idle) {
     // FPS yazısı son etkin değerde kalır; takılma kaydına boşta kareler girmez.
@@ -2764,6 +2886,8 @@ function frame(now) {
   }
   if (axes.visible) scaleDashes(axes, camera.position.length());
   env.update(Math.min(0.1, (now - lastFrame) / 1000), camera, viewport.h);
+  isiklar.guncelle(camera, env.gece || 0, now);
+  kucukResimSirasi();
   north.update();
   lastFrame = now;
   if (sinirBekliyor && now - xfAt > 400) { sinirBekliyor = false; boundsDirty = true; }
@@ -2971,4 +3095,4 @@ $('perf-run').addEventListener('click', () => perf.run());
 requestAnimationFrame(frame);
 
 // Test ve hata ayıklama için.
-window.lens = { effects, defaultMaterial, panel, nav, axes, setView, viewPad, stage, thumbs, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get golgeYenileme() { return golgeYenileme; }, get kurulumKuyrugu() { return kurulumKuyrugu.length; }, kutuphane, isinma, cocukKaydi, gpuPick, secim, get pixelRatio() { return pixelRatio; }, ekran, setResolution, batch, get suCam() { return lastCamMsg; }, get viewport() { return { ...viewport, suAspect, suFov, suScale2d, fov: perspCamera.fov }; } };
+window.lens = { yer, isiklar, nesneApi, effects, defaultMaterial, panel, nav, axes, setView, viewPad, stage, thumbs, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get golgeYenileme() { return golgeYenileme; }, get kurulumKuyrugu() { return kurulumKuyrugu.length; }, kutuphane, isinma, cocukKaydi, gpuPick, secim, get pixelRatio() { return pixelRatio; }, ekran, setResolution, batch, get suCam() { return lastCamMsg; }, get viewport() { return { ...viewport, suAspect, suFov, suScale2d, fov: perspCamera.fov }; } };
