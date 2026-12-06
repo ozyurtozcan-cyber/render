@@ -63,12 +63,18 @@ function ipucuGoster(el, metin) {
   const ekranda = (k) => k.l >= 4 && k.r <= innerWidth - 4 && k.t >= 4 && k.b <= innerHeight - 4;
   // Yazı hiçbir düğmeye, seçim ve giriş kutusuna binmez (Özcan 04.12 11:38 "gölgenin açıklaması şehrin üstüne geliyor").
   const digerleri = [...document.querySelectorAll('button, .rb, select, input:not([type=hidden]):not([type=file]), [data-tip]')].filter((b) => b !== el && !el.contains(b) && !b.contains(el) && b.getClientRects().length && getComputedStyle(b).visibility !== 'hidden').map((b) => b.getBoundingClientRect());
-  const biner = (k) => digerleri.some((r) => r.width && r.left < k.r && r.right > k.l && r.top < k.b && r.bottom > k.t);
-  const sec = adaylar.find((a) => ekranda(a[3]) && !biner(a[3])) || adaylar.find((a) => ekranda(a[3])) || adaylar[0];
+  // Açık kartlar (Hız Testi, Bilgi) da engel: yazı kartın üstüne binmez (Özcan 06.12 02:27 "üstüne gelince sadece").
+  for (const id of ['test-card', 'info-card']) { const c = document.getElementById(id); if (c && !c.classList.contains('hidden') && !c.contains(el)) digerleri.push(c.getBoundingClientRect()); }
+  const ortak = (k) => digerleri.reduce((t, r) => t + (r.width ? Math.max(0, Math.min(r.right, k.r) - Math.max(r.left, k.l)) * Math.max(0, Math.min(r.bottom, k.b) - Math.max(r.top, k.t)) : 0), 0);
+  const ekrandakiler = adaylar.filter((a) => ekranda(a[3]));
+  const sec = ekrandakiler.find((a) => !ortak(a[3])) || ekrandakiler.sort((a, b) => ortak(a[3]) - ortak(b[3]))[0] || adaylar[0];
   if (sec[0]) tip.classList.add(sec[0]);
   tip.style.left = `${sec[1]}px`; tip.style.top = `${sec[2]}px`;
+  // Okunacak kadar kalır, sonra kendiliğinden kaybolur (Özcan 06.12 02:29 "1-2 sn"): 2 sn.
+  clearTimeout(ipucuSure); ipucuSure = setTimeout(ipucuKapat, 2000);
 }
-function ipucuKapat() { const tip = document.getElementById('rail-tip'); if (tip) { tip.style.display = 'none'; tip.classList.remove('ust', 'sag', 'alt'); } }
+let ipucuSure = 0;
+function ipucuKapat() { clearTimeout(ipucuSure); const tip = document.getElementById('rail-tip'); if (tip) { tip.style.display = 'none'; tip.classList.remove('ust', 'sag', 'alt'); } }
 document.addEventListener('mouseover', (e) => { const el = e.target.closest?.('[data-tip]'); if (el && !el.contains(e.relatedTarget)) ipucuGoster(el, el.dataset.tip); });
 document.addEventListener('mouseout', (e) => { const el = e.target.closest?.('[data-tip]'); if (el && !el.contains(e.relatedTarget)) ipucuKapat(); });
 document.addEventListener('pointerdown', () => ipucuKapat(), true);
@@ -1029,7 +1035,9 @@ function showInfo(v) {
 let testTimer = 0;
 function placeTest() {
   const c = $('test-card'), k = $('corner').getBoundingClientRect();
-  c.style.left = `${Math.round(k.right + 8)}px`;
+  // Sağdaki çark sütununa binmez: aradaki boşluk bir ara (Özcan 06.12 02:25 "60 olunca ... kart biraz sola kaysın").
+  const sag = $('rail-alt').getBoundingClientRect().left - ara() - c.offsetWidth;
+  c.style.left = `${Math.round(Math.min(k.right + 8, sag))}px`;
   // Kartın altı hapın altıyla aynı hizada (CSS bottom 16; Özcan 06.12 00:54). Hız Testi düğmesi kartın altına oturur.
 }
 function fillTest() {
@@ -1899,7 +1907,7 @@ const POPS = {
         { k: 'gorsel', ad: 'Görsel / Video', ikon: 'i-foto', el: () => $('b-gorsel'), kapat: () => {} },
       ];
       const seritYeri = () => { if (serit.classList.contains('hidden')) return; const q = g.getBoundingClientRect(); serit.style.right = sutunSolu(); serit.style.top = `${q.top + q.height / 2 - serit.offsetHeight / 2}px`; };
-      // Kayarak gidiş/dönüş (Özcan 06.12 01:34 "evet"): düğmenin kabı gibi hafif bir hayalet 260 ms'de yerinden hedefe kayar;
+      // Kayarak gidiş/dönüş (Özcan 06.12 01:34 "evet"; 02:25 "biraz daha yavaş" 260 → 420 ms): düğmenin kabı gibi hafif bir hayalet yerinden hedefe kayar;
       // yalnız transform ve opaklık (çizime yük yok), bitince silinir.
       const ucus = (a, b, ikon, bitti) => {
         if (!a.width || !b.width || !document.body.animate) { bitti(); return; }
@@ -1907,7 +1915,7 @@ const POPS = {
         gh.style.cssText = `left:${a.left}px;top:${a.top}px;width:${a.width}px;height:${a.height}px`;
         gh.innerHTML = `<svg class="i"><use href="#${ikon}"/></svg>`;
         document.body.appendChild(gh);
-        const an = gh.animate([{ transform: 'none' }, { transform: `translate(${b.left - a.left}px, ${b.top - a.top}px) scale(${b.width / a.width}, ${b.height / a.height})` }], { duration: 260, easing: 'cubic-bezier(.2,.7,.2,1)' });
+        const an = gh.animate([{ transform: 'none' }, { transform: `translate(${b.left - a.left}px, ${b.top - a.top}px) scale(${b.width / a.width}, ${b.height / a.height})` }], { duration: 420, easing: 'cubic-bezier(.25,.6,.25,1)' });
         const son = () => { gh.remove(); bitti(); }; an.onfinish = son; an.oncancel = son;
       };
       const kaynakEl = (t) => (t.k === 'sahne' ? $('b-sahne') : t.el()); // Sahne kapalıyken yalnız düğmesi görünür
