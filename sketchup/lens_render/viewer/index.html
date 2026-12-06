@@ -68,7 +68,10 @@
     [data-t=kagit] #vpad .vp-b:hover:not(.on) { background: rgba(42,37,32,.12); }
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; overflow: hidden; background: #0d0f12; color: var(--tx);
-      font: 13px/1.4 "Segoe UI", Inter, system-ui, -apple-system, sans-serif; }
+      font: 13px/1.4 "Segoe UI", Inter, system-ui, -apple-system, sans-serif;
+      /* Düğme ve panel yazıları seçilmez, basılı tutup sürükleyince mavi seçim olmaz (Özcan 06.12 03:26); yazı kutuları hariç. */
+      -webkit-user-select: none; user-select: none; }
+    input, textarea, [contenteditable] { -webkit-user-select: text; user-select: text; }
     #view { position: fixed; left: 0; top: 0; display: block; }
     svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; /* ikon standardı: ekranda 2 px (non-scaling-stroke) */ stroke-linecap: round; stroke-linejoin: round; flex: none; }
     svg.i.s { width: 15px; height: 15px; }
