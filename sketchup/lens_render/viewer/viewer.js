@@ -2833,10 +2833,10 @@ function showFps() {
   // FPS dairesi: 60 fps ve üstü tam boy yeşil; düştükçe küçülür, sarıdan kırmızıya döner (Özcan 02.12).
   const f = lastFps == null ? 0 : Math.min(1, lastFps / 60);
   $('status').style.setProperty('--f', String(f));
-  // Renk 240'a kadar kademeli (Özcan 06.12 03:03 "rahattan zorlanmaya"): 240 yeşil, 120 sarı-yeşil, 60 turuncu,
-  // 30 ve altı kırmızı. Ölçek logaritmik: her yarılanma bir kademe.
+  // Renk 240'a kadar kademeli, rahattan zorlanmaya (Özcan 06.12 03:13 kartı "240 kırmızı"): 30 ve altı yeşil,
+  // 60 sarı-yeşil, 120 turuncu, 240 kırmızı (ekran kartı en çok çalışıyor). Ölçek logaritmik: her ikiye katlanma bir kademe.
   const t = lastFps == null ? 0 : Math.min(1, Math.max(0, (Math.log2(Math.max(lastFps, 1)) - Math.log2(30)) / 3));
-  $('status').style.setProperty('--fc', `hsl(${Math.round(t * 135)} 72% 52%)`);
+  $('status').style.setProperty('--fc', `hsl(${Math.round((1 - t) * 135)} 72% 52%)`);
 }
 
 // Görüntü kipi değişince çözünürlük (tampon) bir kez yeniden kurulur.
