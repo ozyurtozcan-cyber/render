@@ -2094,6 +2094,7 @@ const POPS = {
       // (Özcan 05.12 23:08 çift tıktı; 06.12 01:34 "evet çarka sağ tık").
       g.addEventListener('contextmenu', (e) => {
         e.preventDefault();
+        for (const t of TOPLA) if (!t.btn.hidden) t.btn.click(); // varsayılan = hepsi yerinde (Testçi 06.12)
         setTheme('koyu');
         delete document.documentElement.dataset.kenar; try { localStorage.setItem('lens.kenar', 'var'); } catch (e) { /* yok say */ }
         if (arayuzBoyu.v !== '50') arayuzBoyu.ayarla('50', true);

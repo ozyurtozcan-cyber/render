@@ -456,7 +456,11 @@
     #ayar-pop { position: fixed; z-index: 11; display: flex; align-items: center; gap: var(--ga); padding: var(--pk2); background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: var(--ks) solid var(--bl); border-radius: var(--r1); box-shadow: var(--sh); }
     #ayar-pop.hidden { display: none; }
     /* Toplama (Özcan 06.12 01:32): çarka çift tıkla toplanan düğmeler yerinde gizli, şeritte görünür; şeritte toplanmamışlar gizli. */
-    .toplandi, #ayar-pop > button[hidden] { display: none !important; }
+    #ayar-pop > button[hidden] { display: none !important; }
+    /* Toplanan düğme yerinde kalır ama görünmez (display none değil): dönüşte yerleşim ve bulanık arka plan yeniden kurulmaz,
+       tek uzun kare olmaz (Testçi 06.12, Zaman dönüşü 29-63 ms). */
+    .toplandi { visibility: hidden !important; pointer-events: none !important; }
+    .toplandi * { visibility: hidden !important; }
     .topla-hayalet { position: fixed; z-index: 12; box-sizing: border-box; display: grid; place-items: center; transform-origin: 0 0; pointer-events: none; color: var(--mut); background: var(--bg); border: var(--kn) solid var(--bl); border-radius: var(--r1); box-shadow: var(--sh); will-change: transform; }
     .topla-hayalet svg.i { width: var(--i2); height: var(--i2); }
     #ayar-pop > button { width: var(--k3); height: var(--k3); padding: 0 !important; display: grid; place-items: center; border: 0; border-radius: var(--r3); background: none; color: var(--tx); cursor: pointer; }

@@ -71,7 +71,7 @@ const { chromium } = require('playwright');
   r.kutuphaneKapatir = await page.evaluate(() => document.getElementById('ayar-pop').classList.contains('hidden'));
   // Toplama (Özcan 06.12 01:32): çarka çift tık dört düğmeyi şeride, temanın soluna toplar; her biri tıklanınca yerine döner.
   await page.mouse.click(600, 400); await page.waitForTimeout(200);
-  const gorunen = () => page.evaluate(() => ['b-kutup', 'dock', 'rail', 'b-gorsel'].filter((id) => document.getElementById(id).getClientRects().length));
+  const gorunen = () => page.evaluate(() => ['b-kutup', 'dock', 'rail', 'b-gorsel'].filter((id) => { const e = document.getElementById(id); return e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden'; }));
   await page.dblclick('.rb.ayar'); await page.waitForTimeout(500);
   r.toplandi = (await gorunen()).length === 0;
   r.toplaSira = await page.evaluate(() => [...document.querySelectorAll('#ayar-pop > button')].filter((b) => !b.hidden).map((b) => b.getAttribute('aria-label')).slice(0, 5).join()) === 'Kütüphane,Sahne,Zaman,Görsel / Video,Koyu';
@@ -82,6 +82,12 @@ const { chromium } = require('playwright');
   for (const k of ['kutup', 'sahne', 'gorsel']) { await page.click(`#ayar-pop .topla.${k}`); await page.waitForTimeout(400); }
   await page.waitForFunction(() => !document.querySelector('.topla-hayalet'), null, { timeout: 5000 });
   r.hepsiDondu = (await gorunen()).length === 4 && await page.evaluate(() => [...document.querySelectorAll('#ayar-pop .topla')].every((b) => b.hidden) && !document.querySelector('.topla-hayalet'));
+  // Sağ tık (varsayılan) toplananları da yerine döndürür (Testçi 06.12).
+  await page.mouse.click(600, 400); await page.waitForTimeout(200);
+  await page.dblclick('.rb.ayar'); await page.waitForFunction(() => !document.querySelector('.topla-hayalet'), null, { timeout: 5000 });
+  await page.click('.rb.ayar', { button: 'right' }); await page.waitForTimeout(400);
+  await page.waitForFunction(() => !document.querySelector('.topla-hayalet'), null, { timeout: 5000 });
+  r.sagTikDondurur = (await gorunen()).length === 4;
   await page.mouse.click(600, 400); await page.waitForTimeout(200);
   r.donunceRenksiz = await page.evaluate(() => !document.querySelector('.rb.ayar').classList.contains('degisti'));
   r.hatalar = hatalar;
