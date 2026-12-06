@@ -20,6 +20,7 @@ import { initKutuphane } from './kutuphane.js';
 import { createIsiklar } from './isiklar.js';
 import { initYerlestirme, TAKIMLAR } from './yerlestirme.js';
 import { URETILEN, uret } from './nesne_uret.js';
+import { SIVA_RENK, KAPLAMA_URET, desen as cepheDeseni } from './cephe_doku.js';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 
@@ -277,8 +278,10 @@ function materialFor(id) {
   return m;
 }
 
+// Yalnız Lens'te kaplama (1.2.1): SketchUp aynı kimlikle Lens malzemesini gönderir (kaplama: true). '_v' boyasız
+// yüzlerin malzemesi (defaultMaterial); varsayilan: true eski hâline döner.
 function applyMaterial(msg) {
-  const m = materialFor(msg.id);
+  const m = msg.id === '_v' ? defaultMaterial : materialFor(msg.id);
   m.color.setRGB(msg.c[0] / 255, msg.c[1] / 255, msg.c[2] / 255, THREE.SRGBColorSpace);
   const a = msg.a ?? 1;
   // Hızlı çizim aynı malzeme nesnesini kullanır: renk kendiliğinden güncellenir,
@@ -290,7 +293,7 @@ function applyMaterial(msg) {
   m.name = msg.name || '';
   m.needsUpdate = true;
   golgeSurum++; // saydamlık gölgeyi etkiler
-  matMesaj.set(msg.id, msg);
+  if (msg.varsayilan) matMesaj.delete(msg.id); else matMesaj.set(msg.id, msg);
   isiklar.malzeme(m, !!msg.isik);
   dokuUygula(m, msg);
   kutuphane.malzemelerDegisti();
@@ -371,7 +374,8 @@ function dokuUygula(m, msg) {
   const oge = msg.lib && kutupKatalog.ogeler.get(msg.lib);
   u.r0 = oge?.r ?? null;
   u.puruzHarita = false;
-  if (!msg.tex) { haritalariBirak(m); puruzUygula(m); return; }
+  if (msg.uret) { cepheDokusu(m, msg); puruzUygula(m); return; }
+  if (!msg.tex) { haritalariBirak(m); u.dokuImza = null; puruzUygula(m); return; }
   // Aynı harita kalıyorsa yalnız ölçek değişir (Ölçek çubuğu): yeniden yükleme yok.
   for (const y of DOKU_YUVALARI) if (m[y]) m[y].repeat.set(u.rx, u.ry);
   if (m.map) m.color.setRGB(1, 1, 1); // harita rengi taşır (applyMaterial ortalama rengi yazmıştı)
@@ -388,11 +392,33 @@ function dokuUygula(m, msg) {
     }
   } else {
     // SketchUp dokusu: resim her malzeme değişikliğinde yeniden istenir (SketchUp önbelleği aynıysa yeniden yazmaz).
-    if (u.dokuImza?.startsWith('lib:')) haritalariBirak(m);
+    if (u.dokuImza && u.dokuImza !== 'su') haritalariBirak(m);
     u.dokuImza = 'su';
     send({ t: 'doku', id: msg.id });
   }
   puruzUygula(m);
+}
+// Lens'te kaplanan cephe deseni: deseni görüntüleyici kendisi çizer (SketchUp'a ve diske bir şey yazılmaz).
+const cepheOge = (id) => [...SIVA_RENK, ...KAPLAMA_URET].find((o) => o.id === id);
+function cepheDokusu(m, msg) {
+  const u = m.userData, oge = cepheOge(msg.uret.id);
+  if (!oge || oge.duz) { haritalariBirak(m); u.dokuImza = null; u.tw = u.th = 0; return; }
+  const imza = `uret:${oge.id}:${msg.uret.derz ?? ''}:${msg.uret.olcek ?? ''}`;
+  if (u.dokuImza === imza && m.map && u.uretBoy) { [u.tw, u.th] = u.uretBoy; u.rx = 1 / u.tw; u.ry = 1 / u.th; m.color.setRGB(1, 1, 1); return; }
+  haritalariBirak(m);
+  u.dokuImza = imza;
+  const d = cepheDeseni(oge, { derz: msg.uret.derz ?? oge.derz, olcek: msg.uret.olcek });
+  const t = new THREE.CanvasTexture(d.canvas);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  u.tw = d.w; u.th = d.h; u.rx = 1 / d.w; u.ry = 1 / d.h; u.uretBoy = [d.w, d.h];
+  t.repeat.set(u.rx, u.ry);
+  m.map = t;
+  m.color.setRGB(1, 1, 1);
+  m.needsUpdate = true;
+  dokuluOldu(m);
+  golgeSurum++;
 }
 function dokuGeldi(msg) {
   const m = materials.get(msg.id);
@@ -3095,4 +3121,4 @@ $('perf-run').addEventListener('click', () => perf.run());
 requestAnimationFrame(frame);
 
 // Test ve hata ayıklama için.
-window.lens = { yer, isiklar, nesneApi, effects, defaultMaterial, panel, nav, axes, setView, viewPad, stage, thumbs, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get golgeYenileme() { return golgeYenileme; }, get kurulumKuyrugu() { return kurulumKuyrugu.length; }, kutuphane, isinma, cocukKaydi, gpuPick, secim, get pixelRatio() { return pixelRatio; }, ekran, setResolution, batch, get suCam() { return lastCamMsg; }, get viewport() { return { ...viewport, suAspect, suFov, suScale2d, fov: perspCamera.fov }; } };
+window.lens = { yer, isiklar, nesneApi, materials, malzemeApi, effects, defaultMaterial, panel, nav, axes, setView, viewPad, stage, thumbs, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get golgeYenileme() { return golgeYenileme; }, get kurulumKuyrugu() { return kurulumKuyrugu.length; }, kutuphane, isinma, cocukKaydi, gpuPick, secim, get pixelRatio() { return pixelRatio; }, ekran, setResolution, batch, get suCam() { return lastCamMsg; }, get viewport() { return { ...viewport, suAspect, suFov, suScale2d, fov: perspCamera.fov }; } };

@@ -852,6 +852,84 @@ class SyncTest < Minitest::Test
     end
   end
 
+  # 1.2.1: yalnız Lens'te kaplama. SketchUp yüzeyleri ve malzeme listesi değişmez; eşleme öznitelikte.
+  def test_lens_only_covering_keeps_sketchup_faces
+    Dir.mktmpdir do |dir|
+      klasor = File.join(dir, 'Malzeme', 'tas', 'T1')
+      FileUtils.mkdir_p(klasor)
+      File.write(File.join(klasor, 'T1_1K-JPG_Color.jpg'), 'x')
+      File.write(File.join(dir, 'katalog.json'), JSON.generate(ogeler: [
+        { id: 'malzeme/T1', tur: 'malzeme', ad: 'Traverten', kategori: 'tas', r: 0.45, klasor: 'Malzeme/tas/T1', haritalar: ['T1_1K-JPG_Color.jpg'] }
+      ]))
+      @sync.define_singleton_method(:kutup_dir) { dir }
+      a = @server.websocket_clients.first
+      zemin = { o: [0, -2.5, 5], d: [0, 0, -1] }
+      ust = { o: [0, 0, 5], d: [0, 0, -1] }
+      floor = @model.entities.find { |e| e.is_a?(Sketchup::Face) }
+      n = @model.materials.count
+      ops = @model.operations.length
+      # Boyasız zemin: varsayılan malzemenin her yeri ('_v').
+      @server.receive(a, t: 'mat_uygula', ray: zemin, lib: 'malzeme/T1', mod: 'malzeme', lens: true)
+      out = @server.take
+      assert_equal '_v', out.find { |m| m['t'] == 'mat_sonuc' }['id']
+      v = out.find { |m| m['t'] == 'mat' && m['id'] == '_v' }
+      assert_equal 'malzeme/T1', v['lib']
+      assert v['kaplama'] && v['tex']
+      assert_in_delta 1.2, v['tw'], 1e-3
+      assert_nil floor.material, 'SketchUp yüzü boyanmadı'
+      assert_equal n, @model.materials.count, 'SketchUp malzemesi eklenmedi'
+      assert_equal ops + 1, @model.operations.length, 'tek geri alma adımı'
+      assert_equal 'malzeme/T1', JSON.parse(@model.get_attribute('LensRender', 'kaplamalar'))['_v']['lib']
+      # Kırmızı grup: kırmızı malzemenin her yeri; kırmızı yine kırmızı.
+      red = @scene[:red]
+      kirmizi = red.color.red
+      @server.receive(a, t: 'mat_uygula', ray: ust, lib: 'malzeme/T1', mod: 'malzeme', lens: true)
+      3.times { @sync.tick }
+      out = @server.take
+      assert_equal "m#{red.entityID}", out.find { |m| m['t'] == 'mat_sonuc' }['id']
+      rm = out.find { |m| m['t'] == 'mat' && m['id'] == "m#{red.entityID}" }
+      assert_equal 'malzeme/T1', rm['lib']
+      assert_equal kirmizi, red.color.red
+      # Parlaklık / Ölçek Lens tarifine yazılır, SketchUp malzemesine değil.
+      @server.receive(a, t: 'mat_ayar', id: "m#{red.entityID}", r: 0.2, olcek: 2)
+      3.times { @sync.tick }
+      rm = @server.take.find { |m| m['t'] == 'mat' && m['id'] == "m#{red.entityID}" }
+      assert_in_delta 2.0, rm['tw'], 1e-6
+      assert_in_delta 0.2, rm['r'], 1e-6
+      assert_nil red.get_attribute('LensRender', 'r')
+      # Yalnız bu yüz (istisna): yüzün kendi satırı k1, tanım yeniden gider.
+      @server.receive(a, t: 'mat_uygula', ray: zemin, uret: { id: 'cephe/lens/kompozit-antrasit', ad: 'Kompozit', renk: [60, 62, 66], w: 1.2, derz: 8 }, mod: 'yuz', lens: true)
+      10.times { @sync.tick }
+      out = @server.take
+      assert_equal 'k1', floor.get_attribute('LensRender', 'kaplama')
+      k = out.find { |m| m['t'] == 'mat' && m['id'] == 'k1' }
+      assert_equal({ 'id' => 'cephe/lens/kompozit-antrasit', 'derz' => 8.0, 'olcek' => 1.2 }, k['uret'])
+      root = out.find { |m| m['t'] == 'def' && m['id'] == 'root' }
+      assert(root['meshes'].any? { |m| m['mat'] == 'k1' })
+      assert_nil floor.material
+      @server.receive(a, t: 'mat_pipet', ray: zemin)
+      assert_equal 'k1', @server.take.find { |m| m['t'] == 'pipet' }['id']
+      # Derz Lens tarifine.
+      @server.receive(a, t: 'cephe_derz', mat: 'k1', w: 0.6, derz: 4)
+      k = @server.take.find { |m| m['t'] == 'mat' && m['id'] == 'k1' }
+      assert_in_delta 0.6, k['uret']['olcek'], 1e-6
+      # Silgi: kırmızının Lens kaplaması kalkar.
+      @server.receive(a, t: 'mat_uygula', ray: ust, mod: 'malzeme', lens: true, sil: true)
+      3.times { @sync.tick }
+      rm = @server.take.find { |m| m['t'] == 'mat' && m['id'] == "m#{red.entityID}" }
+      assert_nil rm['lib']
+      # Geri al: tablo yeniden okunur.
+      @model.set_attribute('LensRender', 'kaplamalar', JSON.generate({ 'k1' => JSON.parse(@model.get_attribute('LensRender', 'kaplamalar'))['k1'] }))
+      @sync.kaplama_geri_al
+      v = @server.take.find { |m| m['t'] == 'mat' && m['id'] == '_v' }
+      assert v['varsayilan'], 'varsayılan geri döner'
+      # SketchUp'a da uygula: yüz boyanır, yüzün Lens kaplaması kalkar.
+      @server.receive(a, t: 'mat_uygula', ray: zemin, lib: 'malzeme/T1', mod: 'tek')
+      refute floor.get_attribute('LensRender', 'kaplama')
+      assert_equal 'Traverten', floor.material.name
+    end
+  end
+
   # Kütüphane v1 Adım 3: üretilen nesne bir kez tanım olur, kopyaları yerleşir; takım tek grup, +1 yeniden yazar.
   def kup_tanimi(ad = 'Deneme')
     { 'ad' => ad, 'parcalar' => [

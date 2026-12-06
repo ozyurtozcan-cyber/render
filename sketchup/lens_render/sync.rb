@@ -17,10 +17,12 @@ require 'json'
 require 'fileutils'
 require 'erb'
 require_relative 'kutuphane_islem'
+require_relative 'kaplama'
 
 module LensRender
   class Sync
     include KutuphaneIslem
+    include KaplamaIslem
     PROTOCOL = 3
     ENV_DICT = 'LensRender'
     ENV_KEY = 'env'
@@ -150,6 +152,9 @@ module LensRender
       @xf_cache.clear
       @def_cache.clear
       @mat_msgs.clear
+      @kaplama_tablo = nil
+      @kaplamali = {}
+      @kaplama_ents = {}
       @dirty_defs.clear
       @pending_xf.clear
       @job_queue.clear
@@ -403,6 +408,7 @@ module LensRender
       send_lscenes(client)
       send_onayar(client)
       send_lib_list(client)
+      send_kaplamalar(client)
       scenes = scenes_message
       send_to(client, scenes) if scenes
       style = style_message
@@ -572,6 +578,7 @@ module LensRender
     end
 
     def mat_uygula(client, msg)
+      return kaplama_uygula(client, msg) if msg['lens'] # yalnız Lens'te (1.2.1)
       hedef = isin_yuzu(msg['ray'])
       return send_to(client, t: 'mat_sonuc', ok: false, neden: 'bos') unless hedef
       face, arka, = hedef
@@ -591,7 +598,9 @@ module LensRender
         mat = kutup_malzemesi(oge) if oge
         mat = uretilen_malzeme(uret) if uret
         raise 'malzeme üretilemedi' unless mat
-        boyanacak_yuzler(face, arka, msg['mod']).each { |f| arka ? f.back_material = mat : f.material = mat }
+        yuzler = boyanacak_yuzler(face, arka, msg['mod'])
+        yuzler.each { |f| arka ? f.back_material = mat : f.material = mat }
+        yuz_kaplamasini_kaldir(yuzler)
         @model.commit_operation
       rescue StandardError => e
         @model.abort_operation if @model.respond_to?(:abort_operation)
@@ -605,7 +614,10 @@ module LensRender
     # Pipet: tıklanan yüzün görünen malzemesi (boyasızsa id yok).
     def mat_pipet(client, ray)
       hedef = isin_yuzu(ray)
-      send_to(client, t: 'pipet', ok: !hedef.nil?, id: hedef && SceneExporter.mat_id(hedef[2]))
+      kid = hedef && yuz_kaplama_var? ? hedef[0].get_attribute(KD, 'kaplama') : nil
+      id = kid.is_a?(String) && kaplama_tablosu.key?(kid) ? kid : hedef && SceneExporter.mat_id(hedef[2])
+      id ||= '_v' if hedef && kaplama_tablosu.key?('_v')
+      send_to(client, t: 'pipet', ok: !hedef.nil?, id: id)
     end
 
     # SketchUp 2025+ PBR alanları: SketchUp'ta da aynı görünsün. Eski sürümde ya da adı farklıysa sessizce geçer.
@@ -628,6 +640,7 @@ module LensRender
 
     # Parlaklık (pürüzlülük) ve Ölçek (doku eni, metre). Tek işlem.
     def mat_ayar(id, r, olcek)
+      return if kaplama_ayar(id, r, olcek)
       mat = malzeme_bul(id)
       return unless mat
       @model.start_operation('Lens malzeme ayarı', true)
@@ -652,7 +665,7 @@ module LensRender
     def flush_doku(deadline)
       until @doku_kuyrugu.empty? || now > deadline
         client, id = @doku_kuyrugu.shift
-        mat = malzeme_bul(id)
+        mat = kaplama_kaynagi(id) || malzeme_bul(id)
         next unless mat
         url = SceneExporter.doku_dosyasi(mat)
         send_to(client, t: 'doku', id: id, url: url) if url
@@ -1147,7 +1160,11 @@ module LensRender
     # Malzeme mesajı önbellekte (0.4.98): dokulu malzemenin ortalama rengi bir kez hesaplanır,
     # malzeme değişince yeniden (flush_materials önbelleği siler).
     def material_msg(mat)
-      @mat_msgs[mat.entityID] ||= SceneExporter.material_message(mat)
+      @mat_msgs[mat.entityID] ||= begin
+        k = malzeme_kaplamasi(mat)
+        (k && kaplama_mesaji(SceneExporter.mat_id(mat), k, mat.respond_to?(:display_name) ? mat.display_name : mat.name)) ||
+          SceneExporter.material_message(mat)
+      end
     end
 
     def send_pending_materials(client, deadline)
@@ -1455,7 +1472,7 @@ module LensRender
           next if @def_cache.key?(id)
           ents = entities_for(id)
           next if ents.nil?
-          @job = SceneExporter::DefJob.new(@model, id, ents, @xf_cache, @context, all_edges: @all_edges)
+          @job = SceneExporter::DefJob.new(@model, id, ents, @xf_cache, @context, all_edges: @all_edges, yuz_kaplama: yuz_kaplama_var?)
         end
         job = @job
         finished = job.step(deadline)
@@ -1562,11 +1579,11 @@ module LensRender
     end
 
     def onTransactionUndo(_model)
-      guard { @sync.rescan_instances }
+      guard { @sync.rescan_instances; @sync.kaplama_geri_al }
     end
 
     def onTransactionRedo(_model)
-      guard { @sync.rescan_instances }
+      guard { @sync.rescan_instances; @sync.kaplama_geri_al }
     end
 
     def onPreSaveModel(model)

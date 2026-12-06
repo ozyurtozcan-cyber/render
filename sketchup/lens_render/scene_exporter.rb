@@ -462,8 +462,9 @@ module LensRender
       # context: EditContext (kullanıcı bir grubun içindeyse koordinat düzeltmesi)
       # all_edges: Çizgiler açıkken yüz kenarları da gelir (yumuşak/pürüzsüz olanlar hariç,
       # SketchUp da onları çizmez). Kapalıyken yalnız serbest kenarlar (DWG sembolleri).
-      def initialize(model, id, entities, xf_cache, context = nil, all_edges: false)
+      def initialize(model, id, entities, xf_cache, context = nil, all_edges: false, yuz_kaplama: false)
         @model = model
+        @yuz_kaplama = yuz_kaplama # yalnız Lens'te tek tek yüz kaplaması var mı (1.2.1): yoksa öznitelik okunmaz
         @all_edges = all_edges
         @edges = 0
         @id = id
@@ -569,10 +570,17 @@ module LensRender
       def add_face(face, inv)
         front = !face.material.nil?
         mat = face.material || face.back_material
-        mid = SceneExporter.mat_id(mat)
-        @mats[mid] = true if mid
+        kid = @yuz_kaplama ? face.get_attribute(LENS_DICT, 'kaplama') : nil
+        if kid.is_a?(String) && !kid.empty?
+          # Yüzün kendi Lens kaplaması: malzeme kimliği tablodaki satır (k3); doku koordinatı görüntüleyicide.
+          mid = kid
+          tex = nil
+        else
+          mid = SceneExporter.mat_id(mat)
+          @mats[mid] = true if mid
+          tex = mat.respond_to?(:texture) ? mat.texture : nil
+        end
         tid = SceneExporter.tag_id(face)
-        tex = mat.respond_to?(:texture) ? mat.texture : nil
         b = (@by_key[[mid, tid]] ||= { mat: mid, tag: tid, p: [], n: [], i: [], uv: (tex ? [] : nil) })
         mesh = face.mesh(0)
         add_uv(b[:uv], face, front, tex, mesh.points) if b[:uv]

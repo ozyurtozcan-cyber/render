@@ -318,6 +318,7 @@ module LensRender
 
     # Derz değişti: aynı malzemenin deseni yenilenir (tek işlem).
     def cephe_derz(client, msg)
+      return send_to(client, t: 'mat_sonuc', ok: true, id: msg['mat'], sessiz: true, lens: true) if kaplama_derz(msg)
       m = malzeme_bul(msg['mat'])
       return unless m && m.get_attribute(D, 'lib').to_s.start_with?('cephe/')
       @model.start_operation('Lens derz', true)
