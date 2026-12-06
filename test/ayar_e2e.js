@@ -43,10 +43,17 @@ const { chromium } = require('playwright');
   // Bildirimin ekranda kaldığı süre sayfanın kendi saatiyle; yazılım çiziminde zamanlayıcı birkaç yüz ms gecikebilir.
   r.bildirimSure = await page.evaluate(() => { const a = window.__fl.find((x) => x[1]), b = a && window.__fl.find((x) => !x[1] && x[0] > a[0]); return a && b ? Math.round(b[0] - a[0]) : -1; });
   r.bildirim3sn = r.bildirimSure >= 2950 && r.bildirimSure < 4500;
+  // Tema yeniden Koyu: Ayarlar'da yalnız fare farklı kalır.
+  for (let i = 0; i < 4; i++) await page.evaluate(() => document.querySelector('#ayar-pop > button.tema').click());
+  await page.waitForTimeout(100);
+  r.degistiOnce = await page.evaluate(() => document.documentElement.dataset.t === 'koyu' && document.querySelector('.rb.ayar').classList.contains('degisti'));
   // Fare düğmesine çift tık: varsayılan.
   await page.dblclick('#ayar-pop .fare');
   r.fareVarsayilan = await page.evaluate(() => JSON.stringify(window.lens.nav.mouse) === JSON.stringify(window.lens.MOUSE_DEFAULTS || window.lens.nav.mouse) );
   r.fareGeriDondu = await page.evaluate((o) => JSON.stringify(window.lens.nav.mouse) === JSON.stringify(o), once);
+  // Şerit açıkken çift tıkla dönünce Ayarlar düğmesinin "değişti" işareti de hemen kalkar (Testçi 05.12).
+  await page.waitForTimeout(100);
+  r.degistiHemen = await page.evaluate(() => !document.querySelector('.rb.ayar').classList.contains('degisti'));
   // Ayarlara çift tık: tema da varsayılan.
   await page.dblclick('.rb.ayar');
   r.ayarVarsayilan = await page.evaluate(() => document.documentElement.dataset.t === 'koyu');

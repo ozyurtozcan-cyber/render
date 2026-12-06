@@ -91,7 +91,7 @@ const { chromium } = require('playwright');
   r.ayarSerit = await page.evaluate(() => {
     const g = document.querySelector('#rail-alt .rb.ayar'), s = document.getElementById('ayar-pop'), q = s.getBoundingClientRect(), k = document.getElementById('rail').getBoundingClientRect();
     return !s.classList.contains('hidden') && g.classList.contains('on') && g === document.querySelector('#rail-alt .rb') && !document.querySelector('#rail .rb.ayar')
-      && [...s.children].map((b) => b.getAttribute('aria-label')).join() === 'Koyu,Kenarlık,Çizgiler,Zemin,Fare,Arayüz Boyu' && Math.round(q.height) === 50 && Math.round(k.left - q.right) === 4
+      && [...s.children].map((b) => b.getAttribute('aria-label')).join() === 'Koyu,Kenar,Çizgiler,Zemin,Fare,Arayüz Boyu' && Math.round(q.height) === 50 && Math.round(k.left - q.right) === 4
       && !document.querySelector('#rail .rb[aria-label="Zemin"], #rail .rb[aria-label="Çizgiler"], #rail .rb.fare');
   });
   // Kenarlık düğmesi (Özcan 03.12 12:58): bastıkça kap kenarı var/yok, kalınlık değişmez, tercih saklanır.
@@ -149,7 +149,8 @@ const { chromium } = require('playwright');
       gorunumDugmeleriVar: getComputedStyle(document.querySelector('#vpad .vp-grid')).display !== 'none',
       raydaGorunumYok: ![...document.querySelectorAll('#rail button')].some((b) => b.getAttribute('aria-label') === 'Görünüm Paneli'),
       yesilArti: getComputedStyle(document.querySelector('#stage .vp-add')).color === 'rgb(46, 204, 113)',
-      kirmiziCarpi: getComputedStyle(document.querySelector('#stage .vp-x')).color === 'rgb(255, 74, 61)',
+      // Satır: Sahne (solda, artının eski yeri), logo, yeşil + (sağda); × yok (Özcan 05.12 23:51).
+      satirSirasi: [...document.querySelectorAll('#stage .vp-head button')].map((b) => b.className.split(' ')[0]).join() === 'vp-sahne,vp-logo-b,vp-add' && !document.querySelector('#stage .vp-x'),
       artiEnAltta: y('#stage .vp-head') > y('#vpad .vp-grid') && y('#stage .vp-head') > y('#stage .stage-list') };
   });
   r.sahnePaneliYok = (await visible()).length === 0;
@@ -204,8 +205,8 @@ const { chromium } = require('playwright');
   // Hepsi tek düzlemde: yalnız kapsayıcı döndürülür.
   r.duzlem = await page.evaluate(() => getComputedStyle(document.getElementById('dock')).transform !== 'none' &&
     ['#dock-body', '#vpad', '#stage .stage-list', '#b-sahne'].every((q) => getComputedStyle(document.querySelector(q)).transform === 'none'));
-  // × bütün bölümü kapatır, Sahne düğmesi gelir; düğme yeniden açar ve kaybolur.
-  await page.click('#stage .vp-x');
+  // Satırdaki Sahne düğmesi bütün bölümü kapatır, alttaki Sahne düğmesi gelir; o yeniden açar ve kaybolur.
+  await page.click('#stage .vp-sahne');
   const bolumKapali = await page.evaluate(() => document.getElementById('dock-body').classList.contains('hidden') && getComputedStyle(document.getElementById('b-sahne')).display !== 'none');
   // Sahne düğmesi: adı Sahne, boyu Ayarlar kabıyla aynı; ipucu düğmenin dikey ortasından sağa (Özcan 04.12 00:32).
   r.sahneBoy = await page.evaluate(() => { const s = document.getElementById('b-sahne'), a = document.getElementById('rail-alt'); // sahne bloğu eğik (perspektif): CSS boyu karşılaştırılır

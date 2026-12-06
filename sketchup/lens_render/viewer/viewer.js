@@ -1263,13 +1263,12 @@ function setDock(on) {
   try { localStorage.setItem(DOCK_KEY, on ? '1' : '0'); } catch (e) { /* yok say */ }
   syncDockButton();
 }
-// Bölüm açıkken alttaki Sahne düğmesi görünmez (Özcan); kapatma panelin ×'i ile. Görünüm paneli
-// Lens gruplarından gizlenmişse × da gizlidir, o zaman düğme kapatmak için kalır.
+// Bölüm açıkken alttaki Sahne düğmesi görünmez (Özcan); kapatma satırın solundaki Sahne düğmesiyle (Özcan 05.12 23:51).
+// O satır sahne listesinin içinde, görünüm paneli gizlense de görünür.
 let padRef = null; // görünüm paneli aşağıda kurulur
 function syncDockButton() {
   const open = !$('dock-body').classList.contains('hidden');
-  const padShown = !padRef || padRef.state !== 'kapali';
-  $('b-sahne').classList.toggle('hidden', open && padShown);
+  $('b-sahne').classList.toggle('hidden', open);
   stage.fit();
 }
 $('b-sahne').addEventListener('click', () => {
@@ -1437,7 +1436,7 @@ const RAIL = [['Güneş', 'r-gunes', 'saat'], ['Hava', 'r-hava', 'hava'], ['Arka
 const railBtns = [];
 // Varsayılanı açık olan aç/kapa düğmeleri açıkken de renksiz görünür; yalnız varsayılandan farklı seçim renklenir
 // (Özcan 04.12 06:01 "eğer seçimler default ise seçili buton kalmasın"). Durum aria-pressed'de kalır.
-const VARS_ACIK = new Set(['gölge', 'gölgeler', 'keskin gölge', 'keskin gölgeler', 'güneş tonları', 'eksen', 'zemin', 'kenarlık']);
+const VARS_ACIK = new Set(['gölge', 'gölgeler', 'keskin gölge', 'keskin gölgeler', 'güneş tonları', 'eksen', 'zemin', 'kenar']);
 const renkliMi = (el, on) => on && !VARS_ACIK.has((el.getAttribute('aria-label') || '').toLocaleLowerCase('tr'));
 // Arayüz boyu (Özcan 03.12): Ayarlar şeridindeki düğme 40 → 50 → 60 → 40 döner; index.html :root[data-boy] yalnız
 // k/r/i kademelerini değiştirir. Seçim genel.json'da (Lens kütüphanesi) saklanır; açılışta önce tarayıcı kopyası, sonra Ruby'deki değer.
@@ -1894,7 +1893,7 @@ const POPS = {
       const serit = $('ayar-pop');
       serit.appendChild(themeBtn);
       // Kenarlık (Özcan 03.12 12:58): kapların kenar çizgisi var/yok; bastıkça değişir, tercih saklanır. Varsayılan: var.
-      { const x = document.createElement('button'); x.className = 'kenar'; x.title = 'Kenarlık'; x.setAttribute('aria-label', 'Kenarlık');
+      { const x = document.createElement('button'); x.className = 'kenar'; x.title = 'Kenar'; x.setAttribute('aria-label', 'Kenar'); // ad "Kenar" (Özcan 05.12 23:55)
         x.innerHTML = '<svg class="i"><use href="#i-r-kenar"/></svg>';
         const isaret = () => { const on = document.documentElement.dataset.kenar !== 'yok'; x.classList.toggle('on', renkliMi(x, on)); x.setAttribute('aria-pressed', String(on)); };
         kenarIsaretle = isaret;
@@ -2063,11 +2062,12 @@ const POPS = {
       g.addEventListener('mouseenter', () => { if (serit.classList.contains('hidden')) showTip(g); });
       g.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
       canvas.addEventListener('pointerdown', () => seritShow(false));
-      boyutB.textContent = arayuzBoyu.v;
+      boyutB.innerHTML = '<svg class="i"><use href="#i-r-cerceve"/></svg><span></span>';
+      boyutB.lastChild.textContent = arayuzBoyu.v;
       boyutB.addEventListener('click', () => arayuzBoyu.ayarla(BOYUTLAR[(BOYUTLAR.indexOf(arayuzBoyu.v) + 1) % BOYUTLAR.length], true));
       // Yeni ölçüde açık menülerin yeri yeniden hesaplanır.
       arayuzBoyu.degisti = () => {
-        boyutB.textContent = arayuzBoyu.v;
+        boyutB.lastChild.textContent = arayuzBoyu.v;
         if (serit.classList.contains('hidden')) return;
         const fareAcik = !pop.classList.contains('hidden');
         seritShow(true); if (fareAcik) show(true);
@@ -2116,7 +2116,7 @@ function degistiGuncelle() {
   for (const [k, f] of Object.entries(DEGISTI)) { const b = document.querySelector(`#rail .rb.${k}, #rail-alt .rb.${k}`); if (b) b.classList.toggle('degisti', !!f()); }
 }
 env.onChange(degistiGuncelle);
-for (const t of ['click', 'contextmenu', 'change']) document.addEventListener(t, () => requestAnimationFrame(degistiGuncelle), true);
+for (const t of ['click', 'dblclick', 'contextmenu', 'change']) document.addEventListener(t, () => requestAnimationFrame(degistiGuncelle), true);
 
 railRefresh(); degistiGuncelle();
 queueMicrotask(acilisKaydet);

@@ -1,8 +1,8 @@
 // Lens - görünüm paneli (Özcan'ın çizimi): sol altta, sahne kartlarının üstünde.
 // 3x3 düğme: köşeler o köşeden izometrik, kenar okları o yandan bakış
 // (üst düğme arka, alt ön, sol sol, sağ sağ; oklar bakış yönünü, yani küpe doğru içeri gösterir; plan görünümündeki yerleriyle
-// aynı), orta kare üstten plan. Başlıkta solda yeşil + (o anki bakışı SketchUp'a
-// sahne olarak ekler), ortada "Sahne" yazısı, sağda kapat (×): bölümü kapatır, Sahne düğmesi geri gelir.
+// aynı), orta kare üstten plan. Alt satırda solda Sahne düğmesi (bölümü kapatır, alttaki Sahne düğmesi geri gelir),
+// ortada Lens logosu (Yenile), sağda yeşil + (o anki bakışı SketchUp'a sahne olarak ekler).
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -46,12 +46,14 @@ export function initViewPad(root, { setView, onAdd, onLayout, onClose, headHost,
   let state = 'acik';
   // Sağ sütunda açma/kapama düğmesi olmadığı için eski 'kapali' kaydı okunmaz; panel hep açık gelir.
 
-  root.innerHTML = '<div class="vp-head"><button class="vp-add" type="button" aria-label="Lens sahnesi ekle">'
-    + '<svg viewBox="0 0 24 24" class="vp-i"><path d="M12 5.5v13M5.5 12h13" stroke="currentColor" stroke-width="2" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg></button>'
+  // Satır (Özcan 05.12 23:51): solda Sahne düğmesi (eski artının yeri, bölümü kapatır), ortada Lens logosu "Yenile",
+  // sağda yeşil + (o anki bakışı sahne olarak ekler). Kırmızı × kalktı: kapatmayı Sahne düğmesi yapıyor.
+  root.innerHTML = '<div class="vp-head"><button class="vp-sahne on" type="button" title="Sahne" aria-label="Sahne">'
+    + '<svg class="i vp-i"><use href="#i-klaket"/></svg></button>'
     // Lens logosu "Yenile": sahneyi SketchUp'tan yeniden alır (Özcan 02.12; Bilgi kartındaki düğme kalktı).
     + '<span class="vp-t"><button class="vp-logo-b" type="button" title="Yenile" aria-label="Yenile"><svg class="vp-logo" viewBox="0 0 100 100" aria-hidden="true"></svg></button></span>'
-    + '<button class="vp-x" type="button" aria-label="Kapat">'
-    + '<svg viewBox="0 0 24 24" class="vp-i"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" stroke="currentColor" stroke-width="2" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg></button></div>'
+    + '<button class="vp-add" type="button" aria-label="Lens sahnesi ekle">'
+    + '<svg viewBox="0 0 24 24" class="vp-i"><path d="M12 5.5v13M5.5 12h13" stroke="currentColor" stroke-width="2" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg></button></div>'
     + `<div class="vp-grid">${PAD.map((p) => `<button type="button" class="vp-b" data-id="${p.id}" aria-label="${esc(p.tip)}">${p.icon}</button>`).join('')}</div>`;
 
   if (!IZGARA) root.querySelector('.vp-grid').style.display = 'none';
@@ -72,8 +74,8 @@ export function initViewPad(root, { setView, onAdd, onLayout, onClose, headHost,
   // üstüne gelince kanatlarda ışık sırayla döner (Live hareketi B "Kanat", Özcan 13:10).
   { const src = document.querySelector('#b-live .k.on svg'), dst = head.querySelector('.vp-logo');
     if (src && dst) { dst.innerHTML = src.innerHTML; dst.querySelectorAll('defs').forEach((e) => e.remove()); /* degradeler üstteki logodan gelir */ } }
-  // × bütün sol alt bölümü kapatır (onClose); verilmemişse yalnız bu paneli.
-  head.querySelector('.vp-x').addEventListener('click', () => (onClose ? onClose() : set('kapali')));
+  // Sahne düğmesi bütün sol alt bölümü kapatır (onClose); verilmemişse yalnız bu paneli.
+  head.querySelector('.vp-sahne').addEventListener('click', () => (onClose ? onClose() : set('kapali')));
   root.querySelector('.vp-grid').addEventListener('click', (e) => {
     const b = e.target.closest('.vp-b');
     const p = b && PAD.find((x) => x.id === b.dataset.id);

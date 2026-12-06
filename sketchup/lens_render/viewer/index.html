@@ -450,9 +450,10 @@
     #ayar-pop { position: fixed; z-index: 11; display: flex; align-items: center; gap: var(--ga); padding: var(--pk2); background: var(--bg); backdrop-filter: blur(22px) saturate(1.5); border: var(--ks) solid var(--bl); border-radius: var(--r1); box-shadow: var(--sh); }
     #ayar-pop.hidden { display: none; }
     #ayar-pop > button { width: var(--k3); height: var(--k3); padding: 0 !important; display: grid; place-items: center; border: 0; border-radius: var(--r3); background: none; color: var(--tx); cursor: pointer; }
-    #ayar-pop > button.boyut { position: relative; font-family: inherit; font-size: var(--y3); font-weight: 700; font-variant-numeric: tabular-nums; } /* sayı 12 px kalın, ikon yok */
-    /* Sayının çevresinde düğme sınırı: boyutu değiştiren bir düğme olduğu belli olsun (Özcan 03.12). */
-    #ayar-pop > button.boyut::after { content: ''; position: absolute; left: 50%; top: 50%; width: calc(var(--i3) * 20 / 24 + 1px); height: calc(var(--i3) * 20 / 24 + 1px); transform: translate(-50%, -50%); box-sizing: border-box; border: 2px solid currentColor; border-radius: calc(var(--i3) * 5.5 / 24); pointer-events: none; } /* Kenarlık ikonunun dış çerçevesiyle aynı boy (Özcan 04.12 12:16 "bunlar eşit olsun") */
+    #ayar-pop > button.boyut { position: relative; font-family: inherit; font-size: var(--y3); font-weight: 700; font-variant-numeric: tabular-nums; } /* sayı 12 px kalın */
+    /* Sayının çevresinde Kenar düğmesiyle aynı çerçeve (aynı sembol, aynı çizgi ve hover kalınlığı; Özcan 05.12 23:55). */
+    #ayar-pop > button.boyut > svg.i { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: none; }
+    #ayar-pop > button.boyut > span { position: relative; }
     #ayar-pop > button svg.i { width: var(--i3); height: var(--i3); }
     #ayar-pop > button:hover:not(.on) { background: var(--hov); }
     #ayar-pop > button.on { background: rgba(255,106,61,.16); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
@@ -536,7 +537,7 @@
     #b-sahne { width: var(--k1); height: var(--k1); box-sizing: border-box; padding: 0; flex: none; align-items: center; justify-content: center; } /* Ayarlar kabıyla aynı boy (Özcan 04.12 00:32) */
     #b-sahne .tbi svg.i { width: var(--i2); height: var(--i2); }
     #b-sahne:hover .tbi { background: var(--hov); color: var(--tx); }
-    #b-sahne.hidden { display: none; } /* bölüm açıkken düğme yok; × kapatır */
+    #b-sahne.hidden { display: none; } /* bölüm açıkken düğme yok; satırdaki Sahne düğmesi kapatır */
     #dock > *, #dock-body > * { pointer-events: auto; }
     #dock-body { pointer-events: none !important; }
     #vpad { position: relative; z-index: 2; width: 180px; box-sizing: border-box; padding: 7px; background: var(--sbg); border: var(--kn) solid var(--bl); border-radius: var(--r1);
@@ -557,17 +558,15 @@
     #stage .vp-t { flex: 1; text-align: center; font-size: var(--y3); font-weight: 600; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #vpad button { position: relative; border: 0; border-radius: var(--r3); background: none; color: var(--tx); cursor: pointer; display: grid; place-items: center; padding: 0; }
     #vpad button:hover { background: var(--hov); }
-    #stage .vp-add, #stage .vp-x { width: 26px; height: 22px; border-radius: 7px; color: var(--mut); }
+    #stage .vp-add { width: 26px; height: 22px; border-radius: 7px; color: var(--mut); }
     /* Yeşil + büyük ve belirgin (Özcan 02.12 04:25): Lens sahnesi ekler */
     /* Yeşil artı altlıksız (Özcan 02.12 "altyapısız yeşil artı"): yalnız kalın yeşil çizgi, hafif gölge. */
     #stage .vp-add { width: var(--k2); height: var(--k2); border-radius: var(--r2); background: none; color: #2ECC71; filter: drop-shadow(0 1px 2px rgba(0,0,0,.45)); transition: transform .12s, color .12s; }
     #stage .vp-add .vp-i { width: var(--i3) !important; height: var(--i3) !important; }
     #stage .vp-add:hover { color: #2ECC71; }
-    /* Kapat × kırmızı ve + ile aynı boyda (Özcan 02.12 04:25) */
-    /* Kırmızı çarpı altlıksız (Özcan 02.12 "altyapısız kırmızı çarpı"). */
-    #stage .vp-x { width: var(--k2); height: var(--k2); border-radius: var(--r2); background: none; color: #FF4A3D; filter: drop-shadow(0 1px 2px rgba(0,0,0,.45)); transition: transform .12s, color .12s; }
-    #stage .vp-x .vp-i { width: var(--i3) !important; height: var(--i3) !important; }
-    #stage .vp-x:hover { color: #FF6A5E; }
+    /* Sahne düğmesi satırın solunda (Özcan 05.12 23:51, kırmızı × yerine): bölüm açık olduğu için seçili düğme gibi renkli. */
+    #stage .vp-sahne { width: var(--k2); height: var(--k2); border-radius: var(--r2); background: rgba(255,106,61,.16); color: #FF8A5F; box-shadow: inset 0 0 0 1px rgba(255,106,61,.55); }
+    #stage .vp-sahne .vp-i { width: var(--i3) !important; height: var(--i3) !important; }
     #stage .vp-head button > svg { transition: transform .12s; }
     #stage .vp-head button:hover > svg { transform: scale(1.12); } /* büyüme yalnız ikonda; vurgu kutusu yerinde kalır */
     #vpad .vp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--ga); }
@@ -695,7 +694,8 @@
     <symbol id="i-t-cam" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4" vector-effect="non-scaling-stroke"/><path d="M8 13l5-5M8 17l9-9" vector-effect="non-scaling-stroke"/></symbol>
     <symbol id="i-t-pafta" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2" vector-effect="non-scaling-stroke"/><path d="M4 9.3h16M4 14.7h16M9.3 4v16M14.7 4v16" vector-effect="non-scaling-stroke" style="opacity:.55"/></symbol>
     <symbol id="i-t-kagit" viewBox="0 0 24 24"><path d="M6 3h8.5L19 7.5V21H6z" vector-effect="non-scaling-stroke"/><path d="M14.5 3v4.5H19M9 12h7M9 15.5h7" vector-effect="non-scaling-stroke"/></symbol>
-    <symbol id="i-r-kenar" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="5.5" vector-effect="non-scaling-stroke"/><rect x="8" y="8" width="8" height="8" rx="2" vector-effect="non-scaling-stroke" style="opacity:.45"/></symbol><!-- dış çerçeve büyük, çizgi standart (Özcan 04.12 11:35 "kalınlaştır demedim büyüt dedim") -->
+    <symbol id="i-r-cerceve" viewBox="0 0 24 24"><rect x="1.25" y="1.25" width="21.5" height="21.5" rx="6" vector-effect="non-scaling-stroke"/></symbol><!-- Kenar ve Arayüz boyu düğmesinin ortak çerçevesi, bir tık büyük (Özcan 05.12 23:55) -->
+    <symbol id="i-r-kenar" viewBox="0 0 24 24"><use href="#i-r-cerceve"/><rect x="8" y="8" width="8" height="8" rx="2" vector-effect="non-scaling-stroke" style="opacity:.45"/></symbol><!-- dış çerçeve büyük, çizgi standart (Özcan 04.12 11:35 "kalınlaştır demedim büyüt dedim") -->
     <symbol id="i-tema" viewBox="0 0 24 24"><path d="M19.5 14.6A8 8 0 0 1 9.4 4.5a8 8 0 1 0 10.1 10.1z" vector-effect="non-scaling-stroke"/></symbol>
     <symbol id="i-hedef" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5" vector-effect="non-scaling-stroke"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4" vector-effect="non-scaling-stroke"/><circle cx="12" cy="12" r="1.2" vector-effect="non-scaling-stroke"/></symbol>
     <symbol id="i-rozet" viewBox="0 0 24 24"><path d="M12 3c3 3.5 5 6.4 5 9.5a5 5 0 0 1-10 0C7 9.4 9 6.5 12 3z" vector-effect="non-scaling-stroke"/></symbol>
