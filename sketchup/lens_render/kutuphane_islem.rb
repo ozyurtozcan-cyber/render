@@ -182,6 +182,7 @@ module LensRender
     # msg: tanimlar {id => {ad, parcalar, isik}}, yerler [{id, p:[x,y,z], a, s, ray?, montaj?, isik?}],
     # grup {ad, takim, anahtar, merkez:[x,y,z]} (çizgi/alan/takım; yoksa tek tek kök öğelere).
     def nesne_koy(client, msg)
+      return lens_nesne_koy(client, msg) if msg['lens'] # yalnız Lens'te (1.2.3)
       return send_to(client, t: 'nesne_sonuc', ok: false, neden: 'model') unless @model
       tanimlar = msg['tanimlar'].is_a?(Hash) ? msg['tanimlar'] : {}
       yerler = Array(msg['yerler']).select { |y| y.is_a?(Hash) && y['id'].is_a?(String) }.first(MAX_YER)

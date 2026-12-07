@@ -18,11 +18,13 @@ require 'fileutils'
 require 'erb'
 require_relative 'kutuphane_islem'
 require_relative 'kaplama'
+require_relative 'lens_nesne'
 
 module LensRender
   class Sync
     include KutuphaneIslem
     include KaplamaIslem
+    include LensNesneIslem
     PROTOCOL = 3
     # Yüklü Ruby'nin sürümü (1.2.2): görüntüleyici dosyaları yeni, SketchUp yeniden açılmamışsa ikisi farklı olur.
     SURUM = if defined?(LensRender::VERSION) then LensRender::VERSION
@@ -159,6 +161,7 @@ module LensRender
       @kaplama_tablo = nil
       @kaplamali = {}
       @kaplama_ents = {}
+      @ln_tablo = nil
       @dirty_defs.clear
       @pending_xf.clear
       @job_queue.clear
@@ -413,6 +416,7 @@ module LensRender
       send_onayar(client)
       send_lib_list(client)
       send_kaplamalar(client)
+      send_lens_nesneler(client)
       scenes = scenes_message
       send_to(client, scenes) if scenes
       style = style_message
@@ -856,6 +860,7 @@ module LensRender
       when 'cephe_bol' then cephe_bol(client, msg)
       when 'cephe_derz' then cephe_derz(client, msg)
       when 'kaplama_gonder' then kaplama_gonder(client, msg)
+      when 'lens_nesne_sil' then lens_nesne_sil(client, msg['anahtar'])
       end
     rescue JSON::ParserError
       nil

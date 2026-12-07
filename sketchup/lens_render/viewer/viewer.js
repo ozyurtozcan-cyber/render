@@ -20,10 +20,11 @@ import { initKutuphane } from './kutuphane.js';
 import { createIsiklar } from './isiklar.js';
 import { initYerlestirme, TAKIMLAR } from './yerlestirme.js';
 import { URETILEN, uret } from './nesne_uret.js';
+import { createLensNesneler } from './lens_nesneler.js';
 import { SIVA_RENK, KAPLAMA_URET, desen as cepheDeseni } from './cephe_doku.js';
 
 // Görüntüleyicinin sürümü: SketchUp'taki Ruby'nin sürümüyle (hello.surum) aynı olmalı. 000_lens_render.rb ile birlikte artar.
-const LENS_SURUM = '1.2.2';
+const LENS_SURUM = '1.2.3';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 
@@ -299,7 +300,7 @@ function applyMaterial(msg) {
   if (msg.varsayilan) matMesaj.delete(msg.id); else matMesaj.set(msg.id, msg);
   isiklar.malzeme(m, !!msg.isik);
   dokuUygula(m, msg);
-  kutuphane.malzemelerDegisti();
+  kutuphane.malzemelerDegisti(msg.id);
 }
 
 // ---------------------------------------------------------------------------
@@ -428,7 +429,7 @@ function dokuGeldi(msg) {
   if (!m || !msg.url || m.userData.lib && kutupKatalog.ogeler.has(m.userData.lib)) return;
   m.userData.dokuUrl = msg.url;
   haritaKoy(m, 'map', msg.url, true);
-  kutuphane.malzemelerDegisti();
+  kutuphane.malzemelerDegisti(msg.id);
 }
 function kutupKatalogGeldi(msg) {
   kutupKatalog.ogeler = new Map((msg.ogeler || []).map((o) => [o.id, o]));
@@ -584,7 +585,7 @@ function applyDef(msg) {
   for (const c of msg.children) cocukKaydi.set(c.id, c);
   golgeSurum++;
   defs.set(msg.id, { meshes: msg.meshes, lines: msg.lines || [], children: msg.children, tris: msg.tris });
-  kutuphane.malzemelerDegisti(); // Kütüphane düğmesinin rengi kullanılan malzemelere bakar
+  kutuphane.kullanimDegisti(); // Kütüphane düğmesinin rengi kullanılan malzemelere bakar
   kurulumSonu = performance.now() + KURULUM_MS;
   for (const node of [...(defNodes.get(msg.id) || [])]) {
     clearContent(node);
@@ -2418,6 +2419,8 @@ function yerNoktasi(cx, cy) {
 // SketchUp'a giden yerleştirme isteği yanıtsız kalırsa (eski Ruby yeni isteği tanımaz) bildirim (Testçi 06.12).
 let yanitSaati = 0;
 function istekGonder(m) {
+  // Varsayılan: yalnız Lens'te (1.2.3); "SketchUp'a da uygula" açıkken SketchUp'a bileşen olarak.
+  if (m.t === 'nesne_koy' && !kutupRef?.suDa) m = { ...m, lens: true };
   send(m);
   if (m.t !== 'nesne_koy') return;
   clearTimeout(yanitSaati);
@@ -2488,8 +2491,19 @@ function kucukResimCiz(id) {
   ctx.putImageData(img, 0, 0);
   return cv.toDataURL('image/png');
 }
+// Yalnız Lens'teki nesneler: SketchUp yerlerini saklar, burada çizilir.
+const lensNesne = createLensNesneler({ scene, modelAl: yer.modelAl, patchMaterial, isiklar,
+  isikBilgisi: (id) => URETILEN.find((o) => o.id === id.split('#')[0])?.isik || null,
+  degisti: () => { golgeSurum++; } });
 const nesneApi = {
   katalog: () => URETILEN,
+  lens: lensNesne,
+  /** Silgi: ekrandaki noktanın altındaki yalnız Lens'teki nesnenin satırı. */
+  sec(x, y) {
+    const r = canvas.getBoundingClientRect();
+    isinci.setFromCamera(new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1), camera);
+    return lensNesne.sec(isinci);
+  },
   takimlar: TAKIMLAR,
   yer,
   resim: nesneResmi,
@@ -2571,6 +2585,7 @@ function handle(msg) {
         materials.clear();
         matMesaj.clear();
         applyMaterial({ t: 'mat', id: '_v', c: [230, 227, 222], a: 1, r: 0.8, varsayilan: true }); // eski modelin Lens kaplaması kalmasın
+        lensNesne.tablo({});
       }
       oturum = msg.oturum;
       if (typeof msg.cizgi === 'boolean') { cizgiSunucu = msg.cizgi; cizgiIste(lineMaterial.visible); }
@@ -2648,6 +2663,18 @@ function handle(msg) {
     case 'lib_list':
       kutupKatalogGeldi(msg);
       kutuphane.katalog(msg);
+      lensNesne.mevsim(msg.mevsim);
+      break;
+    case 'lens_nesneler':
+      lensNesne.tablo(msg.tablo);
+      kutuphane.kullanimDegisti();
+      break;
+    case 'lens_nesne':
+      lensNesne.satir(msg.anahtar, msg.kayit);
+      kutuphane.kullanimDegisti();
+      break;
+    case 'lens_nesne_silindi':
+      kutuphane.sonuc(msg);
       break;
     case 'doku':
       dokuGeldi(msg);
@@ -2662,6 +2689,7 @@ function handle(msg) {
       break;
     case 'mevsim':
       kutuphane.mevsim(msg.v);
+      lensNesne.mevsim(msg.v);
       break;
     case 'hdri_file':
       if (msg.error) flash(`HDRI kopyalanamadı: ${msg.error}`);
@@ -3153,4 +3181,4 @@ $('perf-run').addEventListener('click', () => perf.run());
 requestAnimationFrame(frame);
 
 // Test ve hata ayıklama için.
-window.lens = { yer, isiklar, nesneApi, materials, malzemeApi, effects, defaultMaterial, panel, nav, axes, setView, viewPad, stage, thumbs, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get golgeYenileme() { return golgeYenileme; }, get kurulumKuyrugu() { return kurulumKuyrugu.length; }, kutuphane, isinma, cocukKaydi, gpuPick, secim, get pixelRatio() { return pixelRatio; }, ekran, setResolution, batch, get suCam() { return lastCamMsg; }, get viewport() { return { ...viewport, suAspect, suFov, suScale2d, fov: perspCamera.fov }; } };
+window.lens = { yer, isiklar, nesneApi, lensNesne, materials, malzemeApi, effects, defaultMaterial, panel, nav, axes, setView, viewPad, stage, thumbs, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get golgeYenileme() { return golgeYenileme; }, get kurulumKuyrugu() { return kurulumKuyrugu.length; }, kutuphane, isinma, cocukKaydi, gpuPick, secim, get pixelRatio() { return pixelRatio; }, ekran, setResolution, batch, get suCam() { return lastCamMsg; }, get viewport() { return { ...viewport, suAspect, suFov, suScale2d, fov: perspCamera.fov }; } };

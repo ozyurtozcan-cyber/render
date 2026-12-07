@@ -269,7 +269,7 @@ module LensRender
       tab = kaplama_tablosu
       eslenen = []
       @model.materials.each { |m| t = malzeme_kaplamasi(m); eslenen << [m, t] if t }
-      return send_to(client, t: 'kaplama_gonder_sonuc', ok: true, n: 0) if eslenen.empty? && tab.empty?
+      return send_to(client, t: 'kaplama_gonder_sonuc', ok: true, n: 0) if eslenen.empty? && tab.empty? && lens_nesne_tablosu.empty?
       n = 0
       @model.start_operation("Lens kaplamasını SketchUp'a gönder", true)
       begin
@@ -340,6 +340,7 @@ module LensRender
           (@kaplamali ||= {})[m.entityID] = m
           material_changed(m)
         end
+        n += lens_nesne_gonder_icinde(msg['tanimlar']) # yalnız Lens'teki nesneler de (1.2.3)
         eski = tab
         kaplama_tablosu_yaz({})
         eski.each_key { |k| m = kaplama_satiri_mesaji(k, nil); broadcast(m) if m }
@@ -347,6 +348,7 @@ module LensRender
       rescue StandardError => e
         @model.abort_operation if @model.respond_to?(:abort_operation)
         @kaplama_tablo = nil
+        @ln_tablo = nil
         log("Lens kaplaması SketchUp'a gönderilemedi: #{e.message}")
         return send_to(client, t: 'kaplama_gonder_sonuc', ok: false, n: 0)
       end
@@ -373,6 +375,7 @@ module LensRender
         end
       end
       (@kaplama_ents || {}).each_value { |e| mark_dirty(e) if !e.respond_to?(:valid?) || e.valid? }
+      lens_nesne_geri_al
     rescue StandardError => e
       log("Lens kaplaması geri alınamadı: #{e.message}")
     end

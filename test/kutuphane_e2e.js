@@ -15,7 +15,7 @@ const { chromium } = require('playwright');
   await page.click('#b-kutup');
   const s = await q('#kutup-serit');
   r.seritAltinda = !!s && Math.abs(s.l - d.l) < 1 && s.t > d.b && s.w === d.w;
-  r.dortDugme = await page.evaluate(() => [...document.querySelectorAll('#kutup-serit .rb')].map((b) => b.dataset.k).join());
+  r.dortDugme = await page.evaluate(() => [...document.querySelectorAll('#kutup-serit .rb[data-k]')].map((b) => b.dataset.k).join());
   await page.click('#kutup-serit .rb[data-k="nesne"]');
   const p = await q('#kutup-panel');
   r.panelSagda = !!p && p.l > s.r && p.t >= s.t - 1;

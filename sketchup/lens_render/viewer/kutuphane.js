@@ -97,37 +97,42 @@ export function initKutuphane({ $, send, flash = () => {}, malzeme = null, nesne
     if (suDa) send({ t: 'mat_uygula', ray, mod: ctrl ? 'bitisik' : shift ? 'grup' : 'tek', ...kaynak });
     else send({ t: 'mat_uygula', ray, mod: lensMod(shift, ctrl), lens: true, ...kaynak });
   }
-  // Alt sıradaki iki düğme: Silgi ve SketchUp'a da uygula (Malzeme ve Cephe panelinde ortak).
+  // Panelin alt sırasındaki Silgi: Malzeme/Cephe'de Lens kaplamasını, Nesne/Aydınlatma'da yalnız Lens'teki
+  // nesneyi kaldırır.
   function lensDugmeleri(durum) {
+    const nesneIcin = durum === ns;
     const sil = document.createElement('button');
     sil.className = 'kp-kat kp-silgi' + (durum.firca === SILGI ? ' on' : '');
-    sil.dataset.tip = 'Silgi: Lens kaplamasını kaldır (SketchUp\'taki görünür)';
-    sil.setAttribute('aria-label', 'Lens kaplamasını kaldır');
+    sil.dataset.tip = nesneIcin ? 'Silgi: tıkladığın Lens nesnesini kaldır (yalnız Lens\'tekiler)' : 'Silgi: Lens kaplamasını kaldır (SketchUp\'taki görünür)';
+    sil.setAttribute('aria-label', 'Silgi');
     sil.innerHTML = '<svg class="i"><use href="#i-km-silgi"/></svg>';
-    sil.addEventListener('click', () => { durum.pipet = false; durum.firca = durum.firca === SILGI ? null : SILGI; paneliDoldur(); });
-    const su = document.createElement('button');
-    su.className = 'kp-kat kp-su' + (suDa ? ' on' : '');
-    su.dataset.tip = suDa ? 'SketchUp\'a da uygula: açık, SketchUp yüzeyi de boyanır' : 'SketchUp\'a da uygula: kapalı, boya yalnız Lens\'te. Tıkla: malzemenin her yeri, Shift: yalnız bu yüz';
-    su.setAttribute('aria-label', 'SketchUp\'a da uygula');
-    su.setAttribute('aria-pressed', String(suDa));
-    su.innerHTML = '<svg class="i"><use href="#i-km-su"/></svg>';
-    su.addEventListener('click', () => { suDa = !suDa; paneliDoldur(); flash(suDa ? 'Boya SketchUp\'a da uygulanır.' : 'Boya yalnız Lens\'te görünür.', 5000); });
-    const gonder = document.createElement('button');
-    gonder.className = 'kp-kat kp-gonder';
-    gonder.dataset.tip = 'SketchUp\'a gönder: Lens\'teki bütün kaplamalar SketchUp yüzeylerine geçer (Ctrl+Z geri alır)';
-    gonder.setAttribute('aria-label', 'SketchUp\'a gönder');
-    gonder.innerHTML = '<svg class="i"><use href="#i-km-gonder"/></svg>';
-    gonder.addEventListener('click', kaplamaGonder);
-    return [sil, su, gonder];
+    sil.addEventListener('click', () => {
+      durum.pipet = false;
+      durum.firca = durum.firca === SILGI ? null : SILGI;
+      if (nesneIcin && durum.firca) { ns.sec = null; ay.sec = null; nesne?.yer.sec(null); }
+      paneliDoldur();
+      boyaImleci();
+    });
+    return [sil];
   }
-  // Lens'teki kaplamaları SketchUp'a geçir (1.2.2). Cephe desenlerini SketchUp çizemez: buradan gider.
+  // Kütüphane şeridinin altı (1.2.3): bütün paneller için ortak "SketchUp'a da uygula" ve "SketchUp'a gönder".
+  const suDugme = document.createElement('button');
+  const gonderDugme = document.createElement('button');
+  function suGuncelle() {
+    suDugme.classList.toggle('on', suDa);
+    suDugme.setAttribute('aria-pressed', String(suDa));
+    suDugme.dataset.tip = suDa ? 'SketchUp\'a da uygula: açık, yaptıkların SketchUp çizimine de gider' : 'SketchUp\'a da uygula: kapalı, yaptıkların yalnız Lens\'te durur';
+  }
+  // Lens'teki kaplamaları ve nesneleri SketchUp'a geçir (1.2.2-1.2.3). Cephe desenlerini ve nesnelerin
+  // üçgenlerini SketchUp üretemez: buradan gider.
   function kaplamaGonder() {
-    const desenler = {};
+    const desenler = {}, tanimlar = {};
+    for (const id of nesne?.lens?.kimlikler() || []) { const t = nesne.yer.tanim(id); if (t) tanimlar[id] = t; }
     for (const m of malzeme?.kaplamalar?.() || []) {
       const oge = uretilenCephe(m.uret.id);
       if (oge) desenler[m.id] = uretBilgisi(oge, { derz: m.uret.derz ?? oge.derz, olcek: m.uret.olcek });
     }
-    send({ t: 'kaplama_gonder', desenler });
+    send({ t: 'kaplama_gonder', desenler, tanimlar });
   }
 
   dugme.innerHTML = '<svg class="i"><use href="#i-k-kutuphane"/></svg>';
@@ -143,6 +148,21 @@ export function initKutuphane({ $, send, flash = () => {}, malzeme = null, nesne
     e.addEventListener('click', () => bolumAc(bolum === b.k ? null : b.k));
     serit.appendChild(e);
     btn[b.k] = e;
+  }
+  {
+    const ayr = document.createElement('span');
+    ayr.className = 'ks-ayrac';
+    suDugme.className = 'rb kp-su';
+    suDugme.setAttribute('aria-label', 'SketchUp\'a da uygula');
+    suDugme.innerHTML = '<svg class="i"><use href="#i-km-su"/></svg>';
+    suDugme.addEventListener('click', () => { suDa = !suDa; suGuncelle(); flash(suDa ? 'Yaptıkların SketchUp çizimine de gider.' : 'Yaptıkların yalnız Lens\'te durur.', 5000); });
+    gonderDugme.className = 'rb kp-gonder';
+    gonderDugme.setAttribute('aria-label', 'SketchUp\'a gönder');
+    gonderDugme.dataset.tip = 'SketchUp\'a gönder: Lens\'teki bütün kaplamalar ve nesneler SketchUp çizimine geçer (Ctrl+Z geri alır)';
+    gonderDugme.innerHTML = '<svg class="i"><use href="#i-km-gonder"/></svg>';
+    gonderDugme.addEventListener('click', kaplamaGonder);
+    suGuncelle();
+    serit.append(ayr, suDugme, gonderDugme);
   }
 
   function sayi(b) {
@@ -310,10 +330,11 @@ export function initKutuphane({ $, send, flash = () => {}, malzeme = null, nesne
   function boyaImleci() {
     const b = malzemeAcik(), c = acik && bolum === 'cephe';
     document.body.classList.toggle('kp-boya', (b && !!mz.firca) || (c && (!!cp.firca || cp.katman === 'mantolama' || cp.katman === 'bolme')));
-    document.body.classList.toggle('kp-pipet', (b && mz.pipet) || (c && cp.pipet));
+    document.body.classList.toggle('kp-pipet', (b && mz.pipet) || (c && cp.pipet) || nesneSilgi());
     document.body.classList.toggle('kp-yer', !!nesne?.yer.aktif);
   }
   const malzemeAcik = () => acik && bolum === 'malzeme';
+  const nesneSilgi = () => acik && (bolum === 'nesne' || bolum === 'aydinlatma') && ns.firca === SILGI;
 
   // ---------------------------------------------------------------- ortak parçalar (Nesne, Aydınlatma, Cephe)
   function dugmeYap(cls, tip, ikon, on, tik, ek = '') {
@@ -383,6 +404,7 @@ export function initKutuphane({ $, send, flash = () => {}, malzeme = null, nesne
     });
   }
   function nesneSec(o, zorla = false) {
+    ns.firca = null; // Silgi kapanır
     const isik = o.tur === 'isik';
     const st = isik ? ay : ns;
     st.sec = !zorla && st.sec === o.id ? null : o.id;
@@ -434,6 +456,7 @@ export function initKutuphane({ $, send, flash = () => {}, malzeme = null, nesne
       paneliDoldur();
     }, `<span>${mv[1]}</span>`);
     alt.appendChild(mb);
+    alt.append(...lensDugmeleri(ns));
     const ip = document.createElement('span');
     ip.className = 'kp-ipucu';
     const d = nesne.yer.durum;
@@ -485,7 +508,7 @@ export function initKutuphane({ $, send, flash = () => {}, malzeme = null, nesne
     const ePen = document.createElement('div');
     ePen.className = 'fill';
     Object.assign(ePen.dataset, { min: 0, max: 1, step: 0.01 });
-    alt.append(ay1, ePen);
+    alt.append(ay1, ...lensDugmeleri(ns), ePen);
     panel.replaceChildren(ust, izgara, kel, orta, alt);
     fGuc = makeFill(eGuc, { label: 'Güç', get: () => ay.guc, set: (v) => { ay.guc = v; isikGuncelle(); fGuc?.render(); }, def: () => 1, fmt: (v) => `%${Math.round(v * 100)}`,
       parse: (t) => Number(String(t).replace(',', '.').replace(/[^\d.]/g, '')) / 100 });
@@ -618,6 +641,7 @@ export function initKutuphane({ $, send, flash = () => {}, malzeme = null, nesne
     if (k !== 'malzeme') { mz.firca = null; mz.pipet = false; }
     if (k !== 'cephe') { cp.firca = null; cp.pipet = false; cp.bol = null; }
     if (k !== 'nesne') ns.sec = null;
+    if (k !== 'nesne' && k !== 'aydinlatma') ns.firca = null;
     if (k !== 'aydinlatma') ay.sec = null;
     if (nesne && !((k === 'nesne' && ns.sec) || (k === 'aydinlatma' && ay.sec))) nesne.yer.sec(null);
     if (k) { paneliDoldur(); hizala(); }
@@ -640,6 +664,7 @@ export function initKutuphane({ $, send, flash = () => {}, malzeme = null, nesne
   window.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || !acik) return;
     if (malzemeAcik() && (mz.firca || mz.pipet)) { mz.firca = null; mz.pipet = false; paneliDoldur(); return; }
+    if (nesneSilgi()) { ns.firca = null; paneliDoldur(); boyaImleci(); return; }
     if (nesne?.yer.aktif) {
       if (nesne.yer.tus(e)) return; // önce çizgi/alan noktaları temizlenir
       ns.sec = null; ay.sec = null; nesne.yer.sec(null); paneliDoldur(); boyaImleci(); return;
@@ -656,10 +681,11 @@ export function initKutuphane({ $, send, flash = () => {}, malzeme = null, nesne
     // Yalnız geometride gerçekten kullanılan kütüphane malzemesi ya da Lens kaplaması sayılır (Özcan 06.12 18:19
     // "ilk açılışta renkli geliyor": modelde duran ama kullanılmayan eski kütüphane malzemeleri renklendiriyordu).
     const kul = malzeme.kullanilan?.() || null;
-    dugme.classList.toggle('degisti', malzeme.liste().some((m) => m.kaplama || (m.lib && (!kul || kul.has(m.id)))));
+    dugme.classList.toggle('degisti', (nesne?.lens?.sayi || 0) > 0 || malzeme.liste().some((m) => m.kaplama || (m.lib && (!kul || kul.has(m.id)))));
   }
 
-  let yenileRaf = 0;
+  let yenileRaf = 0, kullanimRaf = 0;
+  const degisenler = new Set();
   return {
     /** SketchUp'tan: katalog.json'daki öğeler. */
     katalog(msg) {
@@ -673,26 +699,43 @@ export function initKutuphane({ $, send, flash = () => {}, malzeme = null, nesne
     get ogeler() { return katalog.ogeler; },
     /** Modelde kütüphaneden bir şey kullanıldıysa düğme kapalıyken de renkli (Özcan 05.12 23:10). */
     kullanildi(v) { dugme.classList.toggle('degisti', !!v); },
+    /** Geometri ya da Lens nesneleri değişti: yalnız düğmenin rengi (panel yenilenmez, düğmeler tıklanabilir kalır). */
+    kullanimDegisti() {
+      if (!kullanimRaf) kullanimRaf = requestAnimationFrame(() => { kullanimRaf = 0; kullanimiGoster(); });
+    },
     /** Modelin malzemeleri değişti: açıksa panel (kare başına bir kez) yenilenir; çubuk sürüklenirken bekler. */
-    malzemelerDegisti() {
+    // id: değişen malzeme. Seçili hedef değilse panel yenilenmez (SketchUp'ta başka bir malzeme değişince
+    // düğmeler elden kaçmasın); yalnız Modeldeki listesi her değişiklikte yenilenir.
+    malzemelerDegisti(id) {
+      if (id !== undefined) degisenler.add(id); else degisenler.add('*');
       if (yenileRaf) return;
       yenileRaf = requestAnimationFrame(() => {
         yenileRaf = 0;
+        const d = new Set(degisenler);
+        degisenler.clear();
+        const ilgili = (h) => !!h && (d.has('*') || d.has(h));
         kullanimiGoster();
         if (panel.querySelector('.fill-edit')) return;
-        if (acik && bolum === 'cephe' && cp.hedef && !fDerz?.dragging && !fCOlcek?.dragging) { paneliDoldur(); return; }
+        if (acik && bolum === 'cephe') { if (ilgili(cp.hedef) && !fDerz?.dragging && !fCOlcek?.dragging) paneliDoldur(); return; }
         if (!malzemeAcik() || fParlak?.dragging || fOlcek?.dragging) return;
-        if (mz.kat === 'model' || mz.hedef) paneliDoldur();
+        if (mz.kat === 'model' || ilgili(mz.hedef)) paneliDoldur();
       });
     },
     /** Boyama ya da pipet kipi açık mı (görüntüdeki tıklama buraya gelir). */
     get boyaKipi() {
       if (nesne?.yer.aktif) return 'yer';
+      if (nesneSilgi()) return 'nsil';
       if (acik && bolum === 'cephe' && (cp.pipet || cp.firca || cp.katman === 'mantolama' || cp.katman === 'bolme')) return 'cephe';
       return malzemeAcik() && (mz.pipet ? 'pipet' : mz.firca ? 'boya' : null);
     },
     tikla(x, y, { shift = false, ctrl = false } = {}) {
       if (nesne?.yer.aktif) { nesne.yer.tikla(x, y); if (bolum === 'nesne') paneliDoldur(); return; }
+      if (nesneSilgi()) {
+        const k = nesne?.sec?.(x, y);
+        if (k) send({ t: 'lens_nesne_sil', anahtar: k });
+        else flash('Orada yalnız Lens\'te duran nesne yok. SketchUp\'taki nesneyi SketchUp\'ta sil.', 5000);
+        return;
+      }
       if (malzeme && acik && bolum === 'cephe') { cepheTikla(x, y, shift); return; }
       if (!malzeme || !malzemeAcik()) return;
       const ray = malzeme.isin(x, y);
@@ -704,6 +747,7 @@ export function initKutuphane({ $, send, flash = () => {}, malzeme = null, nesne
     /** SketchUp'ın cevabı: mat_sonuc (boyandı) ya da pipet. */
     sonuc(msg) {
       if (msg.t === 'nesne_sonuc') { nesne?.yer.sonuc(msg); if (msg.ok) kullanimiGoster(true); if (bolum === 'nesne') paneliDoldur(); return; }
+      if (msg.t === 'lens_nesne_silindi') { if (!msg.ok) flash('Nesne silinemedi.', 5000); return; }
       if (msg.t === 'kaplama_gonder_sonuc') {
         flash(!msg.ok ? 'SketchUp\'a gönderilemedi.' : msg.n ? 'Lens kaplamaları SketchUp\'a geçti. Ctrl+Z geri alır.' : 'Lens\'te gönderilecek kaplama yok.', 5000);
         return;
@@ -739,6 +783,7 @@ export function initKutuphane({ $, send, flash = () => {}, malzeme = null, nesne
     /** Yerleştirme kipi bittiğinde panel güncellensin. */
     yenile() { if (bolum) paneliDoldur(); boyaImleci(); },
     get acik() { return acik; },
+    get suDa() { return suDa; },
     get bolum() { return bolum; },
     ac,
     bolumAc,

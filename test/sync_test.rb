@@ -988,6 +988,57 @@ class SyncTest < Minitest::Test
     ] }
   end
 
+  # 1.2.3: nesneler varsayılan olarak yalnız Lens'te; SketchUp'a gönder gerçek bileşene çevirir.
+  def test_lens_only_objects_are_stored_and_sent_to_sketchup
+    a = @server.websocket_clients.first
+    ndef = @model.definitions.count
+    nent = @model.entities.count
+    ops = @model.operations.length
+    @server.receive(a, t: 'nesne_koy', lens: true, yerler: [{ id: 'nesne/lens/kup', p: [1, 2, 0], a: 45 }])
+    out = @server.take
+    s = out.find { |m| m['t'] == 'nesne_sonuc' }
+    assert s['ok'] && s['lens']
+    assert_equal 'n1', s['anahtar']
+    assert_equal ndef, @model.definitions.count, 'SketchUp tanımı eklenmedi'
+    assert_equal nent, @model.entities.count, 'SketchUp örneği eklenmedi'
+    assert_equal ops + 1, @model.operations.length
+    ln = out.find { |m| m['t'] == 'lens_nesne' }
+    assert_equal [1.0, 2.0, 0.0], ln['kayit']['ogeler'][0]['p']
+    assert_equal 45.0, ln['kayit']['ogeler'][0]['a']
+    # Takım: aynı anahtar yeniden yazılır, boş yerler satırı siler.
+    grup = { ad: 'Kalabalık', takim: 'kalabalik', anahtar: 't9', merkez: [0, 0, 0] }
+    @server.receive(a, t: 'nesne_koy', lens: true, grup: grup, yerler: [{ id: 'nesne/lens/kup', p: [0, 0, 0] }, { id: 'nesne/lens/kup', p: [1, 0, 0] }])
+    @server.receive(a, t: 'nesne_koy', lens: true, grup: grup, yerler: [{ id: 'nesne/lens/kup', p: [0, 0, 0] }, { id: 'nesne/lens/kup', p: [1, 0, 0] }, { id: 'nesne/lens/kup', p: [2, 0, 0] }])
+    tab = JSON.parse(@model.get_attribute('LensRender', 'lens_nesneler'))
+    assert_equal 3, tab['t9']['ogeler'].length
+    # Silgi.
+    @server.receive(a, t: 'nesne_koy', lens: true, yerler: [{ id: 'nesne/lens/kup', p: [5, 5, 0] }])
+    @server.take
+    @server.receive(a, t: 'lens_nesne_sil', anahtar: 'n2')
+    out = @server.take
+    assert out.find { |m| m['t'] == 'lens_nesne_silindi' }['ok']
+    assert_nil out.find { |m| m['t'] == 'lens_nesne' }['kayit']
+    # Geri al: tablo yeniden okunur.
+    @model.set_attribute('LensRender', 'lens_nesneler', JSON.generate(tab.reject { |k, _| k == 'n1' }))
+    @sync.kaplama_geri_al
+    t = @server.take.find { |m| m['t'] == 'lens_nesneler' }['tablo']
+    assert t.key?('t9') && !t.key?('n1')
+    # SketchUp'a gönder: tek işlem, t9 üç kişilik grup.
+    ops = @model.operations.length
+    @server.receive(a, t: 'kaplama_gonder', desenler: {}, tanimlar: { 'nesne/lens/kup' => kup_tanimi('Küp') })
+    out = @server.take
+    s = out.find { |m| m['t'] == 'kaplama_gonder_sonuc' }
+    assert s['ok']
+    assert_equal 3, s['n']
+    assert_equal ops + 1, @model.operations.length
+    d = @model.definitions.find { |x| x.get_attribute('LensRender', 'lib') == 'nesne/lens/kup' }
+    refute_nil d
+    g = @model.entities.find { |e| e.is_a?(Sketchup::Group) && e.get_attribute('LensRender', 'anahtar') == 't9' }
+    assert_equal 3, g.entities.count
+    assert_equal({}, JSON.parse(@model.get_attribute('LensRender', 'lens_nesneler')))
+    assert_equal({}, out.find { |m| m['t'] == 'lens_nesneler' }['tablo'])
+  end
+
   def test_library_object_places_instances_groups_and_season
     a = @server.websocket_clients.first
     @server.receive(a, t: 'nesne_koy', tanimlar: { 'nesne/lens/deneme' => kup_tanimi },

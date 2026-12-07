@@ -20,6 +20,17 @@ const { chromium } = require('playwright');
     const k = window.lens.kutuphane, eski = k.sonuc;
     k.sonuc = (m) => { window.__sonuc(m); return eski(m); };
   });
+  // Modelin döşemesinde, panelin altında kalmayan bir nokta (1.2.3: Lens nesneleri SketchUp'ta ışın almaz).
+  const zeminNoktasi = () => page.evaluate(() => {
+    const b = document.getElementById('view').getBoundingClientRect();
+    for (const [x, y] of [[-3, -2], [-2, -2.5], [0, -2.5], [2, -2.7], [3, -2], [3.5, 0]]) {
+      const v = new (window.lens.camera.position.constructor)(x, y, 0).project(window.lens.camera);
+      const sx = b.left + (v.x + 1) / 2 * b.width, sy = b.top + (1 - v.y) / 2 * b.height;
+      const k = window.lens.pickAt(sx, sy);
+      if (document.elementFromPoint(sx, sy)?.id === 'view' && k && Math.abs(k.z) < 0.01) return { x: sx, y: sy };
+    }
+    return null;
+  });
   const sonucBekle = async (t, n = 1) => { for (let i = 0; i < 60 && sonuclar.filter((m) => m.t === t).length < n; i++) await bekle(100); return sonuclar.filter((m) => m.t === t).slice(-1)[0]; };
 
   await page.click('#b-kutup');
@@ -42,7 +53,8 @@ const { chromium } = require('playwright');
   await page.mouse.click(view.x, view.y);
   r.tek = (await sonucBekle('nesne_sonuc'))?.ok;
   await bekle(800);
-  r.tanimGeldi = (await page.evaluate(() => window.lens.defs.size)) > defs0;
+  // 1.2.3: varsayılan yalnız Lens'te (SketchUp tanımı eklenmez, Lens kendisi çizer).
+  r.tanimGeldi = (await page.evaluate(() => window.lens.lensNesne.sayi)) >= 1 && (await page.evaluate(() => window.lens.defs.size)) === defs0;
   // R döndürür.
   await page.keyboard.press('r');
   r.donus = await page.evaluate(() => window.lens.yer.durum.aci);
@@ -105,8 +117,9 @@ const { chromium } = require('playwright');
   r.isikCubuk = await page.evaluate(() => [...document.querySelectorAll('#kutup-panel .fill span')].map((s) => s.textContent).join());
   await page.click('#kutup-panel .kp-kelvin button:nth-child(2)');
   await page.click('#kutup-panel .kp-kart[data-a="n:isik/lens/spot"]');
-  await page.mouse.move(view.x, view.y + 30, { steps: 2 });
-  await page.mouse.click(view.x, view.y + 30);
+  const zs = await zeminNoktasi();
+  await page.mouse.move(zs.x, zs.y, { steps: 2 });
+  await page.mouse.click(zs.x, zs.y);
   r.spot = (await sonucBekle('nesne_sonuc', 7))?.ok;
   await bekle(800);
   r.armatur = await page.evaluate(() => window.lens.isiklar.sayi);
@@ -118,7 +131,9 @@ const { chromium } = require('playwright');
   const ck = await kartlar();
   r.kaplamaKart = ck.filter((a) => a.startsWith('u:')).length;
   await page.click('#kutup-panel .kp-kart[data-a="u:cephe/lens/kompozit-antrasit"]');
-  await page.mouse.click(view.x + 40, view.y + 80);
+  const zk = await zeminNoktasi();
+  await page.mouse.move(zk.x, zk.y, { steps: 2 });
+  await page.mouse.click(zk.x, zk.y);
   r.kaplama = (await sonucBekle('mat_sonuc'))?.ok;
   await bekle(600);
   r.kaplamaDerz = await page.evaluate(() => !document.querySelector('#kutup-panel .kp-alt .fill:nth-of-type(1)')?.classList.contains('kapali'));
