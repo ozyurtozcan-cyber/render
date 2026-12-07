@@ -30,10 +30,42 @@ const GRID = [4, 4, 2];      // bölge ızgarası (x, y, z)
 // Kurulum karelere bölünür (Testçi: satış ofisinde tek karede ~0,9-1 sn takılma).
 const STEP_MS = 6;           // eski topluluk çizilirken kare başına kurulum süresi
 const STEP_MS_WAIT = 40;     // ilk kurulumda (çizilecek topluluk yok, görüntü bekler)
+// Kurulum içindeki tek adım en çok ~DILIM_MS sürsün (0.4.98, Testçi: satış ofisinde açılışta ~1 sn donma ve
+// yarım saniyede bir takılma). Ağaç gezme, matris güncelleme ve büyük parça birleştirme dilimlere bölünür.
+const DILIM_MS = 4;
+let dilimAt = 0;
+const dilimDoldu = () => performance.now() - dilimAt > DILIM_MS;
 
 const _m3 = new THREE.Matrix3();
 const _v = new THREE.Vector3();
 const _box = new THREE.Box3();
+
+/**
+ * Doku koordinatı olmayan parçaya SketchUp'ın varsayılan izdüşümü (v1 Adım 2): yüzey düzleminde, metre
+ * cinsinden. Eksenler SketchUp'ın keyfi eksen kuralıyla (Vector3d#axes): dikey yüzeyde u yatay, v yukarı;
+ * yatay yüzeyde u = x, v = y. Malzemenin doku boyu (repeat = 1 / boy) ölçeği verir. Konum tanımın kendi
+ * ekseninde: grup taşınınca doku da onunla gider (SketchUp gibi).
+ */
+export function uvProjeksiyon(g) {
+  if (g.attributes.uv) return g.attributes.uv;
+  const p = g.attributes.position, n = g.attributes.normal, c = p.count;
+  const uv = new Float32Array(c * 2);
+  for (let i = 0; i < c; i++) {
+    let nx = n ? n.getX(i) : 0, ny = n ? n.getY(i) : 0, nz = n ? n.getZ(i) : 1;
+    const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+    // ax = (|nx|,|ny| < 1/64) ? Y × N : Z × N ; ay = N × ax
+    let ax, ay, az;
+    if (Math.abs(nx) < 1 / 64 && Math.abs(ny) < 1 / 64) { ax = nz; ay = 0; az = -nx; } else { ax = -ny; ay = nx; az = 0; }
+    const la = Math.hypot(ax, ay, az) || 1; ax /= la; ay /= la; az /= la;
+    const bx = ny * az - nz * ay, by = nz * ax - nx * az, bz = nx * ay - ny * ax;
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    uv[i * 2] = x * ax + y * ay + z * az;
+    uv[i * 2 + 1] = x * bx + y * by + z * bz;
+  }
+  const a = new THREE.BufferAttribute(uv, 2);
+  g.setAttribute('uv', a);
+  return a;
+}
 
 /** Bir parçanın köşelerini dünya konumunda hedef dizilere yazar; kapsayan kutuyu büyütür. */
 function writeVerts(m, P, N, v0, center, box) {
@@ -107,6 +139,8 @@ export function createBatcher({ scene, world }) {
   }
 
   function addBatched(mat, list) {
+    // BatchedMesh'te bütün geometrilerin öznitelikleri aynı olmalı: biri doku koordinatlıysa hepsi olur.
+    if (mat.map || list.some((m) => m.geometry.attributes.uv)) for (const m of list) uvProjeksiyon(m.geometry);
     const geos = new Map();
     let vc = 0;
     let ic = 0;
@@ -141,7 +175,7 @@ export function createBatcher({ scene, world }) {
     bg.add(bm);
   }
 
-  function addChunk(mat, items) {
+  function* addChunk(mat, items) {
     let vc = 0;
     let ic = 0;
     const box = new THREE.Box3();
@@ -151,12 +185,15 @@ export function createBatcher({ scene, world }) {
       ic += g.index ? g.index.count : g.attributes.position.count;
       if (!g.boundingBox) g.computeBoundingBox();
       box.union(_box.copy(g.boundingBox).applyMatrix4(m.matrixWorld));
+      if (dilimDoldu()) { yield; dilimAt = performance.now(); }
     }
     // Konumlar parçanın ortasına göre: uzak koordinatlarda da hassasiyet kalsın.
     const center = box.getCenter(new THREE.Vector3());
     const P = new Float32Array(vc * 3);
     const N = new Int8Array(vc * 3);
     const I = vc > 65535 ? new Uint32Array(ic) : new Uint16Array(ic);
+    // Dokulu malzeme: doku koordinatları da taşınır (tanım ekseninde kalır, kopya taşınınca değişmez).
+    const U = mat.map ? new Float32Array(vc * 2) : null;
     const geo = new THREE.BufferGeometry();
     const mesh = new THREE.Mesh(geo, mat);
     let v0 = 0;
@@ -165,6 +202,7 @@ export function createBatcher({ scene, world }) {
       const g = m.geometry;
       const cnt = g.attributes.position.count;
       writeVerts(m, P, N, v0, center, null);
+      if (U) U.set(uvProjeksiyon(g).array.subarray(0, cnt * 2), v0 * 2);
       // Aynalanmış kopyada üçgen yönü ters döner; yüz yönü ışıkla uyuşsun diye çevir.
       const det = m.matrixWorld.determinant();
       const idx = g.index ? g.index.array : null;
@@ -182,9 +220,11 @@ export function createBatcher({ scene, world }) {
       bs.set(m, { c: mesh, v0, vc: cnt, det: det < 0 });
       v0 += cnt;
       i0 += n;
+      if (dilimDoldu()) { yield; dilimAt = performance.now(); }
     }
     geo.setAttribute('position', new THREE.BufferAttribute(P, 3));
     geo.setAttribute('normal', new THREE.BufferAttribute(N, 3, true));
+    if (U) geo.setAttribute('uv', new THREE.BufferAttribute(U, 2));
     geo.setIndex(new THREE.BufferAttribute(I, 1));
     geo.boundingBox = box.clone().translate(center.clone().negate());
     geo.boundingSphere = geo.boundingBox.getBoundingSphere(new THREE.Sphere());
@@ -205,13 +245,15 @@ export function createBatcher({ scene, world }) {
     if (total > SPLIT_V) {
       // Bölgelere ayır: içerideyken görüş dışındaki bölgeler hiç çizilmez.
       const bounds = new THREE.Box3();
-      const cs = list.map((m) => {
+      const cs = [];
+      for (const m of list) {
         const g = m.geometry;
         if (!g.boundingSphere) g.computeBoundingSphere();
         const c = _v.copy(g.boundingSphere.center).applyMatrix4(m.matrixWorld).clone();
         bounds.expandByPoint(c);
-        return c;
-      });
+        cs.push(c);
+        if (dilimDoldu()) { yield; dilimAt = performance.now(); }
+      }
       const size = bounds.getSize(new THREE.Vector3());
       const map = new Map();
       list.forEach((m, i) => {
@@ -231,11 +273,11 @@ export function createBatcher({ scene, world }) {
       let vc = 0;
       for (const m of cell) {
         const c = m.geometry.attributes.position.count;
-        if (items.length && vc + c > CHUNK_V) { addChunk(mat, items); items = []; vc = 0; yield; }
+        if (items.length && vc + c > CHUNK_V) { yield* addChunk(mat, items); items = []; vc = 0; yield; dilimAt = performance.now(); }
         items.push(m);
         vc += c;
       }
-      if (items.length) { addChunk(mat, items); yield; }
+      if (items.length) { yield* addChunk(mat, items); yield; dilimAt = performance.now(); }
     }
   }
 
@@ -334,18 +376,34 @@ export function createBatcher({ scene, world }) {
   }
 
   function* buildSteps() {
-    world.updateMatrixWorld(true);
+    dilimAt = performance.now();
+    // Matrisler üst düzey kopya başına güncellenir, arada kare çizilebilir (tek adımda tüm ağaç ~65 ms'ydi).
+    world.updateWorldMatrix(true, false);
+    for (const c of world.children) {
+      c.updateMatrixWorld(true);
+      if (dilimDoldu()) { yield; dilimAt = performance.now(); }
+    }
     yield;
+    dilimAt = performance.now();
     const byMat = new Map(); // [malzeme, ince mi] => parçalar
     const lines = [];
-    world.traverseVisible((o) => {
-      if (o.userData.isLine) { lines.push(o); return; }
-      if (!o.isMesh || !o.userData.isPart) return;
-      let m = byMat.get(o.material);
-      if (!m) byMat.set(o.material, (m = [[], [], []]));
-      m[thickClass(o)].push(o);
-    });
+    // Görünür ağaç dilim dilim gezilir (traverseVisible ile aynı sıra).
+    const yigin = [world];
+    while (yigin.length) {
+      const o = yigin.pop();
+      if (!o.visible) continue;
+      if (o.userData.isLine) lines.push(o);
+      else if (o.isMesh && o.userData.isPart) {
+        let m = byMat.get(o.material);
+        if (!m) byMat.set(o.material, (m = [[], [], []]));
+        m[thickClass(o)].push(o);
+      }
+      const ch = o.children;
+      for (let i = ch.length - 1; i >= 0; i--) yigin.push(ch[i]);
+      if (dilimDoldu()) { yield; dilimAt = performance.now(); }
+    }
     yield;
+    dilimAt = performance.now();
     stats.saydamKopya = 0;
     stats.inceParca = 0;
     for (const [mat, pair] of byMat) {
@@ -354,7 +412,7 @@ export function createBatcher({ scene, world }) {
         if (!list.length) continue;
         const n0 = bg.children.length;
         if (mode === 'birlesik' && !mat.transparent) yield* addMerged(mat, list);
-        else { addBatched(mat, list); yield; }
+        else { addBatched(mat, list); yield; dilimAt = performance.now(); }
         if (t) { stats.inceParca += list.length; for (let k = n0; k < bg.children.length; k++) markThin(bg.children[k], t); }
       }
     }
@@ -484,6 +542,8 @@ export function createBatcher({ scene, world }) {
     /** İlk kurulum sürüyor, çizilecek topluluk yok: bu kare çizilmez (görüntü bir an bekler). */
     get waiting() { return waiting; },
     get builds() { return builds; },
+    /** Çizilen topluluk (varsa; yeniden kurulurken eskisi): ekran kartıyla nokta seçimi bunu çizer. */
+    get group() { return group; },
     get drawables() { return group ? group.children.length : 0; },
     /** Çizimden hemen önce: true dönerse world gizlenmiştir, after() ile geri açılır. */
     before() {

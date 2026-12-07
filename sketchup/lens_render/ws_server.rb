@@ -349,8 +349,9 @@ module LensRender
     end
 
     # %20 gibi kodları çözer (Türkçe ve boşluklu dosya adları).
+    # Bozuk kod ya da boş karakter (\0) gelirse dosya yolu hatası sunucu adımını düşürmesin (0.4.98).
     def percent_decode(str)
-      str.gsub(/%([0-9A-Fa-f]{2})/) { Regexp.last_match(1).hex.chr }.force_encoding(Encoding::UTF_8)
+      str.gsub(/%([0-9A-Fa-f]{2})/) { Regexp.last_match(1).hex.chr }.force_encoding(Encoding::UTF_8).scrub('').delete("\0")
     end
 
     def respond(client, code, type, body, head_only = false)

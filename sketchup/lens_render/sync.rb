@@ -16,17 +16,30 @@
 require 'json'
 require 'fileutils'
 require 'erb'
+require_relative 'kutuphane_islem'
+require_relative 'kaplama'
+require_relative 'lens_nesne'
 
 module LensRender
   class Sync
+    include KutuphaneIslem
+    include KaplamaIslem
+    include LensNesneIslem
     PROTOCOL = 3
+    # Yüklü Ruby'nin sürümü (1.2.2): görüntüleyici dosyaları yeni, SketchUp yeniden açılmamışsa ikisi farklı olur.
+    SURUM = if defined?(LensRender::VERSION) then LensRender::VERSION
+            else (File.read(File.join(__dir__, '..', '000_lens_render.rb'), encoding: 'UTF-8')[/VERSION = '([^']+)'/, 1] rescue nil)
+            end
     ENV_DICT = 'LensRender'
     ENV_KEY = 'env'
     LSCENES_KEY = 'scenes'      # Lens sahneleri (SketchUp sahnesi değil; 0.4.72)
     MAX_LSCENES_BYTES = 128 * 1024
+    MAX_LSCENES = 200 # Lens sahnesi üst sınırı (görüntüleyici de bu sınırı bilir)
     OLD_LENS_SCENE = /\ALens sahne \d+\z/ # 0.4.72 öncesi Lens'in SketchUp'a eklediği sahneler
     MAX_ENV_BYTES = 16 * 1024 # ortam ayarı JSON'u için üst sınır
     MAX_PENDING = 64 * 1024 * 1024 # istemci başına bekleyen veri sınırı
+    SWEEP_S = 30.0                # silinmiş örnek kayıtlarını bırakma taraması aralığı
+    MAT_BUDGET_S = 0.004          # ilk gönderimde malzemelere tik başına ayrı süre (geometrinin payından değil)
     SCENES_POLL_S = 0.5           # sahne listesi/seçili sahne denetim aralığı
     MAX_SCENE_NAME = 64
     STYLE_POLL_S = 0.5            # SketchUp stil renkleri (gökyüzü/zemin) denetim aralığı
@@ -40,18 +53,51 @@ module LensRender
 
     # Kullanıcı başına tek Lens kütüphanesi (Özcan 01.12 karma yol: proje yanında dosya yok).
     # Windows: %APPDATA%\Lens\kutuphane. Görüntüleyici /kutuphane/... adresinden okur.
+    # 1.1.0'dan beri burada yalnız Lens'in kendi ayarları kalır (genel.json, varsayilan_ayar.json).
     LIB_DIR = File.join(ENV['APPDATA'] || File.join(Dir.home, '.config'), 'Lens', 'kutuphane')
+
+    # Klasör düzeni (KARAR, Özcan 06.12 02:50): Belgeler\Lens\Kütüphane\{Malzeme, Nesne, Aydınlatma, Gökyüzü, Cephe},
+    # Belgeler\Lens\Projeler\<proje adı> (kütüphaneye kaydedilmemiş, projeye özel öğeler), Belgeler\Lens\Görseller.
+    # Belgeler\Lens Google Drive ile yedeklenir. Proje kütüphaneden dosya kopyalamaz (kullanılanlar .skp içinde
+    # adıyla durur). Proje yanında klasör yok.
+    KUTUP_KLASORLER = { 'malzeme' => 'Malzeme', 'nesne' => 'Nesne', 'aydinlatma' => 'Aydınlatma', 'hdri' => 'Gökyüzü', 'cephe' => 'Cephe' }.freeze
+
+    def self.belgeler_dizini
+      if Object.const_defined?(:WIN32OLE) || (begin
+        require 'win32ole'
+        true
+      rescue LoadError
+        false
+      end)
+        d = WIN32OLE.new('WScript.Shell').SpecialFolders('MyDocuments').to_s.encode('UTF-8')
+        return d if !d.empty? && File.directory?(d)
+      end
+      File.join(Dir.home, 'Documents')
+    rescue StandardError
+      File.join(Dir.home, 'Documents')
+    end
+
+    LENS_DIR = (ENV['LENS_DIR'] || File.join(belgeler_dizini, 'Lens')).tr('\\', '/').freeze
+    KUTUP_DIR = File.join(LENS_DIR, 'Kütüphane').freeze
 
     def initialize(server, logger: nil)
       @server = server
       @logger = logger
-      @server.mount('/kutuphane/', LIB_DIR) if @server.respond_to?(:mount)
+      kutuphane_hazirla
+      if @server.respond_to?(:mount)
+        # Eski adres (/kutuphane/hdri/<ad>) modellerde kayıtlı: Gökyüzü klasörüne çıkar.
+        @server.mount('/kutuphane/hdri/', File.join(KUTUP_DIR, KUTUP_KLASORLER['hdri']))
+        @server.mount('/kutuphane/', KUTUP_DIR)
+        @server.mount('/doku/', SceneExporter::DOKU_DIR)
+      end
+      @doku_kuyrugu = []   # [istemci, malzeme] görüntüleyicinin istediği doku resimleri
       @model = nil
       @xf_cache = {}        # inst_id => [matris, imza, örnek]
       @def_cache = {}       # def_id => { frames:, child_defs:, tris:, edges: }
       @all_edges = (Sketchup.read_default('LensRender', 'cizgi', false) == true) # Çizgiler: tüm kenarlar
       @dirty_defs = {}      # def_id => true (içerik değişti, yeniden gönderilecek)
       @dirty_mats = {}      # mat entityID => Material
+      @mat_msgs = {}        # mat entityID => mat mesajı (önbellek)
       @pending_xf = {}      # inst_id => matris
       @job_queue = []       # dışa aktarılacak def_id'ler
       @job = nil            # şu an çalışan SceneExporter::DefJob
@@ -106,8 +152,16 @@ module LensRender
       detach
       return if model.nil?
       @model = model
+      # Model oturumu (0.4.98, Codex incelemesi): görüntüleyici yeni modele geçildiğini anlar; eski modelin
+      # Lens sahneleri ve ortam ayarı yeni modele yazılmaz (oturumu eski olan mesaj yok sayılır).
+      @oturum = (@oturum || 0) + 1
       @xf_cache.clear
       @def_cache.clear
+      @mat_msgs.clear
+      @kaplama_tablo = nil
+      @kaplamali = {}
+      @kaplama_ents = {}
+      @ln_tablo = nil
       @dirty_defs.clear
       @pending_xf.clear
       @job_queue.clear
@@ -264,6 +318,26 @@ module LensRender
       attach_entities(defn.entities)
     end
 
+    # Tanım silindi (Kullanılmayanları temizle; 0.4.98): önbellek kayıtları ve gözlemci çifti bırakılır.
+    # Silinmiş tanımın Entities nesnesine dokunulmaz (gözlemci onunla birlikte gider).
+    def definition_removed(defn)
+      id = @def_index.find { |_, d| d.equal?(defn) }&.first
+      id ||= (SceneExporter.def_id(defn) rescue nil) # silinmiş nesnede okunamayabilir
+      return unless id
+      d = @def_index.delete(id)
+      @def_cache.delete(id)
+      @dirty_defs.delete(id)
+      @job_queue.delete(id) if @job_queue.respond_to?(:delete)
+      @job = nil if @job && @job.id == id
+      return unless d
+      ents = (d.entities rescue nil)
+      return unless ents
+      @observed.delete(ents.object_id)
+      @attached.reject! { |e, _| e.equal?(ents) }
+    rescue StandardError
+      nil
+    end
+
     def material_changed(mat)
       @dirty_mats[mat.entityID] = mat
     end
@@ -293,9 +367,16 @@ module LensRender
     # Geri al / yinele sonrası: bilinen tüm örnekleri tarayıp değişeni bul.
     def rescan_instances
       refresh_context
+      silinen = []
       @xf_cache.each do |id, entry|
         inst = entry[2]
-        next if inst.nil? || (inst.respond_to?(:valid?) && !inst.valid?)
+        next if inst.nil?
+        if inst.respond_to?(:valid?) && !inst.valid?
+          # Geri Al ile silinen örnek (0.4.98): içinde durduğu tanım yeniden gönderilir, kaydı bırakılır.
+          silinen << id
+          mark_def_dirty(entry[3]) if entry[3]
+          next
+        end
         parent = inst.parent
         owner = parent.is_a?(Sketchup::ComponentDefinition) ? SceneExporter.def_id(parent) : SceneExporter::ROOT_ID
         if SceneExporter.instance_signature(inst) != entry[1]
@@ -305,6 +386,7 @@ module LensRender
         next unless parent.respond_to?(:entities)
         update_instance_matrix(id, entry, instance_matrix(inst, parent.entities), owner)
       end
+      silinen.each { |id| @xf_cache.delete(id) }
     end
 
     # Açık yol değiştiyse bağlamı yeniden kurar. Yoldan çıkan örnekler artık
@@ -324,20 +406,26 @@ module LensRender
     # Yeni bağlanan görüntüleyiciye tüm sahneyi parça parça yollar.
     def start_initial_sync(client)
       return unless @model
-      send_to(client, t: 'hello', protocol: PROTOCOL, model: model_title, units: 'm', up: 'z', cizgi: @all_edges)
+      send_to(client, t: 'hello', protocol: PROTOCOL, surum: SURUM, model: model_title, units: 'm', up: 'z', cizgi: @all_edges, oturum: @oturum)
       send_to(client, t: 'reset')
       sun = SceneExporter.sun_message(@model)
       send_to(client, sun) if sun
-      send_env(client) if @env_json
-      send_lscenes(client) if @lscenes_json
+      # Boş olsa da gönderilir: yeni modelde eski modelin sahneleri/kuzeyi kalmasın.
+      send_env(client)
+      send_lscenes(client)
       send_onayar(client)
+      send_lib_list(client)
+      send_kaplamalar(client)
+      send_lens_nesneler(client)
       scenes = scenes_message
       send_to(client, scenes) if scenes
       style = style_message
       send_to(client, style) if style
-      @model.materials.each { |m| send_to(client, SceneExporter.material_message(m)) }
       send_to(client, SceneExporter.tags_message(@model))
       d = client.data
+      # Malzemeler tek seferde değil, adım adım gider (0.4.98, Testçi: satış ofisinde açılışta ~1 sn donma;
+      # dokulu malzemede renk örneklemesi pahalı). Görüntüleyici gelmemiş malzemeye yer tutucu koyar.
+      d[:mats] = @model.materials.to_a
       d[:queue] = [SceneExporter::ROOT_ID]  # ilk gönderim sırası
       d[:updates] = []                      # değişen tanımlar (öncelikli)
       d[:seen] = { SceneExporter::ROOT_ID => true }
@@ -349,13 +437,278 @@ module LensRender
       d[:need_camera] = true
     end
 
+    # ------------------------------------------------------------------
+    # Kütüphane kataloğu (v1.0): indir.ps1'in yazdığı katalog.json (plan bölüm 3). Görüntüleyici dosyaları
+    # /kutuphane/ adresinden okur. Dosya yoksa ya da bozuksa boş liste gider; Lens çalışmaya devam eder.
+    # ------------------------------------------------------------------
+    KATALOG_MAX_BYTES = 4 * 1024 * 1024
+    KATALOG_TURLER = %w[malzeme nesne hdri isik aydinlatma cephe].freeze
+
+    def kutup_dir
+      KUTUP_DIR
+    end
+
+    def katalog_yolu
+      File.join(kutup_dir, 'katalog.json')
+    end
+
+    # Açılışta: Belgeler\Lens, Kütüphane ve alt klasörleri; eski kütüphane (%APPDATA%\Lens\kutuphane) bir kez buraya
+    # taşınır (Özcan 06.12). Geçici doku kopyaları temizlenir. Hata Lens'i durdurmaz.
+    def kutuphane_hazirla
+      KUTUP_KLASORLER.each_value { |k| FileUtils.mkdir_p(File.join(KUTUP_DIR, k)) }
+      %w[Projeler Görseller].each { |k| FileUtils.mkdir_p(File.join(LENS_DIR, k)) }
+      kutuphane_tasi
+      FileUtils.rm_rf(SceneExporter::DOKU_DIR)
+    rescue StandardError => e
+      log("kütüphane klasörü hazırlanamadı: #{e.message}")
+    end
+
+    def kutuphane_tasi(eski_dir = LIB_DIR, yeni_dir = KUTUP_DIR)
+      eski_katalog = File.join(eski_dir, 'katalog.json')
+      yeni_katalog = File.join(yeni_dir, 'katalog.json')
+      return unless File.file?(eski_katalog)
+      return if File.file?(yeni_katalog)
+      { 'hdri' => 'hdri', 'malzeme' => 'malzeme', 'nesne' => 'nesne' }.each do |eski, tur|
+        kaynak = File.join(eski_dir, eski)
+        next unless File.directory?(kaynak)
+        hedef = File.join(yeni_dir, KUTUP_KLASORLER[tur])
+        FileUtils.mkdir_p(hedef)
+        Dir.children(kaynak).each do |ad|
+          dst = File.join(hedef, ad)
+          next if File.exist?(dst)
+          FileUtils.mv(File.join(kaynak, ad), dst)
+        end
+        Dir.rmdir(kaynak) if Dir.empty?(kaynak)
+      end
+      veri = JSON.parse(File.read(eski_katalog, mode: 'rb').force_encoding('UTF-8').scrub('').delete_prefix("\uFEFF"))
+      ogeler = veri['ogeler']
+      ogeler = [ogeler] if ogeler.is_a?(Hash)
+      (ogeler || []).each do |o|
+        next unless o.is_a?(Hash)
+        %w[klasor dosya gltf onizleme].each { |k| o[k] = katalog_yolu_cevir(o[k]) if o[k].is_a?(String) }
+      end
+      veri['ogeler'] = ogeler || []
+      File.write(yeni_katalog, JSON.pretty_generate(veri))
+      File.delete(eski_katalog)
+      log("kütüphane taşındı: #{yeni_dir}")
+    end
+
+    # 'malzeme/tas/X' -> 'Malzeme/tas/X', 'hdri/a.hdr' -> 'Gökyüzü/a.hdr'
+    def katalog_yolu_cevir(yol)
+      bas, kalan = yol.split('/', 2)
+      k = KUTUP_KLASORLER[bas.to_s.downcase]
+      k && kalan ? "#{k}/#{kalan}" : yol
+    end
+
+    def katalog_oge(id)
+      (lib_list_message[:ogeler] || []).find { |o| o['id'] == id }
+    end
+
+    def kutup_klasor_ac
+      UI.openURL("file:///#{KUTUP_DIR}") if defined?(UI) && UI.respond_to?(:openURL)
+    rescue StandardError => e
+      log("kütüphane klasörü açılamadı: #{e.message}")
+    end
+
+    # ------------------------------------------------------------------
+    # Malzeme (v1 Adım 2). SketchUp'ın boya kovası gibi: tıklanan yüzey boyanır; Shift ile aynı gruptaki aynı
+    # malzemeli bütün yüzler, Ctrl ile bitişik aynı malzemeli yüzler. Yüzeyi SketchUp kendisi bulur (raytest):
+    # görüntüleyici yalnız tıklamanın ışınını gönderir. Kütüphane malzemesi modele bir kez eklenir (adı
+    # kütüphanedeki ad, lib özniteliğiyle), sonraki tıklamalar aynı malzemeyi kullanır. Tek işlem, Ctrl+Z.
+    # ------------------------------------------------------------------
+    def malzeme_bul(id)
+      return nil unless @model && id.is_a?(String)
+      @model.materials.each { |m| return m if SceneExporter.mat_id(m) == id }
+      nil
+    end
+
+    def harita(oge, tur)
+      f = Array(oge['haritalar']).find { |h| h.to_s =~ /_#{tur}\.(jpe?g|png)\z/i }
+      f && File.join(kutup_dir, oge['klasor'].to_s, f)
+    end
+
+    # Varsayılan doku eni (metre): kütüphane notu (traverten/mermer 1,2 m, öbürleri ~1 m).
+    def lib_olcek(oge)
+      o = oge['olcek'].to_f
+      return o if o.positive?
+      oge['ad'].to_s =~ /traverten|mermer/i ? 1.2 : 1.0
+    end
+
+    # Işının çarptığı yüz: [yüz, arka mı, görünen malzeme]. Gizli olanlar sayılmaz.
+    def isin_yuzu(ray)
+      return nil unless @model && ray.is_a?(Hash) && ray['o'].is_a?(Array) && ray['d'].is_a?(Array)
+      o = Geom::Point3d.new(*ray['o'].first(3).map { |v| v.to_f / SceneExporter::INCH })
+      d = Geom::Vector3d.new(*ray['d'].first(3).map(&:to_f))
+      hit = @model.raytest([o, d], true)
+      return nil unless hit
+      path = hit[1] || []
+      ent = path.last
+      face = ent.is_a?(Sketchup::Face) ? ent : (ent.is_a?(Sketchup::Edge) ? ent.faces.first : nil)
+      return nil unless face
+      insts = path.select { |e| SceneExporter.instance?(e) }
+      tr = insts.reduce(Geom::Transformation.new) { |t, i| t * i.transformation }
+      arka = face.normal.transform(tr).dot(d).positive?
+      gorunen = arka ? face.back_material : face.material
+      insts.reverse_each { |i| break if gorunen; gorunen = i.material }
+      [face, arka, gorunen]
+    rescue StandardError => e
+      log("yüzey bulunamadı: #{e.message}")
+      nil
+    end
+
+    def kutup_malzemesi(oge)
+      @model.materials.each { |m| return m if m.get_attribute(SceneExporter::LENS_DICT, 'lib') == oge['id'] }
+      mat = @model.materials.add(oge['ad'].to_s.empty? ? oge['id'].to_s.split('/').last : oge['ad'].to_s)
+      mat.texture = harita(oge, 'Color')
+      mat.texture.size = lib_olcek(oge) / SceneExporter::INCH if mat.texture
+      mat.set_attribute(SceneExporter::LENS_DICT, 'lib', oge['id'])
+      mat.set_attribute(SceneExporter::LENS_DICT, 'r', oge['r'].to_f) if oge['r'].is_a?(Numeric)
+      pbr_yaz(mat, oge)
+      mat
+    end
+
+    # mod: 'tek' tıklanan yüz, 'grup' aynı gruptaki aynı malzemeli yüzler, 'bitisik' bitişik aynı malzemeliler.
+    def boyanacak_yuzler(face, arka, mod)
+      eski = arka ? face.back_material : face.material
+      ayni = ->(f) { f.is_a?(Sketchup::Face) && (arka ? f.back_material : f.material) == eski }
+      case mod
+      when 'grup' then face.parent.entities.grep(Sketchup::Face).select(&ayni)
+      when 'bitisik'
+        gorulen = { face => true }
+        sira = [face]
+        until sira.empty? || gorulen.size > 200_000
+          f = sira.shift
+          f.edges.each { |e| e.faces.each { |g| next if gorulen[g] || !ayni.(g); gorulen[g] = true; sira << g } }
+        end
+        gorulen.keys
+      else [face]
+      end
+    end
+
+    def mat_uygula(client, msg)
+      return kaplama_uygula(client, msg) if msg['lens'] # yalnız Lens'te (1.2.1)
+      hedef = isin_yuzu(msg['ray'])
+      return send_to(client, t: 'mat_sonuc', ok: false, neden: 'bos') unless hedef
+      face, arka, = hedef
+      oge = msg['lib'].is_a?(String) ? katalog_oge(msg['lib']) : nil
+      uret = msg['uret'].is_a?(Hash) && msg['uret']['id'].to_s.start_with?('cephe/') ? msg['uret'] : nil
+      if uret
+        nil
+      elsif oge
+        renk = harita(oge, 'Color')
+        return send_to(client, t: 'mat_sonuc', ok: false, neden: 'dosya') unless oge['tur'] == 'malzeme' && renk && File.file?(renk)
+      else
+        mat = malzeme_bul(msg['mat'])
+        return send_to(client, t: 'mat_sonuc', ok: false, neden: 'yok') unless mat
+      end
+      @model.start_operation('Lens malzeme', true)
+      begin
+        mat = kutup_malzemesi(oge) if oge
+        mat = uretilen_malzeme(uret) if uret
+        raise 'malzeme üretilemedi' unless mat
+        yuzler = boyanacak_yuzler(face, arka, msg['mod'])
+        yuzler.each { |f| arka ? f.back_material = mat : f.material = mat }
+        yuz_kaplamasini_kaldir(yuzler)
+        @model.commit_operation
+      rescue StandardError => e
+        @model.abort_operation if @model.respond_to?(:abort_operation)
+        log("malzeme uygulanamadı: #{e.message}")
+        return send_to(client, t: 'mat_sonuc', ok: false, neden: 'hata')
+      end
+      material_changed(mat)
+      send_to(client, t: 'mat_sonuc', ok: true, id: SceneExporter.mat_id(mat))
+    end
+
+    # Pipet: tıklanan yüzün görünen malzemesi (boyasızsa id yok).
+    def mat_pipet(client, ray)
+      hedef = isin_yuzu(ray)
+      kid = hedef && yuz_kaplama_var? ? hedef[0].get_attribute(KD, 'kaplama') : nil
+      id = kid.is_a?(String) && kaplama_tablosu.key?(kid) ? kid : hedef && SceneExporter.mat_id(hedef[2])
+      id ||= '_v' if hedef && kaplama_tablosu.key?('_v')
+      send_to(client, t: 'pipet', ok: !hedef.nil?, id: id)
+    end
+
+    # SketchUp 2025+ PBR alanları: SketchUp'ta da aynı görünsün. Eski sürümde ya da adı farklıysa sessizce geçer.
+    def pbr_yaz(mat, oge)
+      { 'NormalGL' => [:normal_texture=, :normal_enabled=], 'Roughness' => [:roughness_texture=, :roughness_enabled=],
+        'AmbientOcclusion' => [:ao_texture=, :ao_enabled=] }.each do |tur, (yaz, ac)|
+        yol = harita(oge, tur)
+        next unless yol && File.file?(yol) && mat.respond_to?(yaz)
+        begin
+          mat.public_send(yaz, yol)
+          mat.public_send(ac, true) if mat.respond_to?(ac)
+        rescue StandardError
+          nil
+        end
+      end
+      mat.roughness_factor = oge['r'].to_f if oge['r'].is_a?(Numeric) && mat.respond_to?(:roughness_factor=)
+    rescue StandardError
+      nil
+    end
+
+    # Parlaklık (pürüzlülük) ve Ölçek (doku eni, metre). Tek işlem.
+    def mat_ayar(id, r, olcek)
+      return if kaplama_ayar(id, r, olcek)
+      mat = malzeme_bul(id)
+      return unless mat
+      @model.start_operation('Lens malzeme ayarı', true)
+      if r.is_a?(Numeric)
+        r = r.to_f.clamp(0.0, 1.0)
+        mat.set_attribute(SceneExporter::LENS_DICT, 'r', r)
+        begin
+          mat.roughness_factor = r if mat.respond_to?(:roughness_factor=)
+        rescue StandardError
+          nil
+        end
+      end
+      mat.texture.size = olcek.to_f.clamp(0.05, 50.0) / SceneExporter::INCH if olcek.is_a?(Numeric) && mat.texture
+      @model.commit_operation
+      material_changed(mat)
+    rescue StandardError => e
+      @model.abort_operation if @model.respond_to?(:abort_operation)
+      log("malzeme ayarı yazılamadı: #{e.message}")
+    end
+
+    # Görüntüleyici bir dokunun resmini istedi: tik başına bir tane hazırlanır (açılış takılmasın).
+    def flush_doku(deadline)
+      until @doku_kuyrugu.empty? || now > deadline
+        client, id = @doku_kuyrugu.shift
+        mat = kaplama_kaynagi(id) || malzeme_bul(id)
+        next unless mat
+        url = SceneExporter.doku_dosyasi(mat)
+        send_to(client, t: 'doku', id: id, url: url) if url
+      end
+    end
+
+    def lib_list_message
+      yol = katalog_yolu
+      return { t: 'lib_list', kok: '/kutuphane/', ogeler: [], mevsim: mevsim } unless File.file?(yol)
+      raise 'katalog çok büyük' if File.size(yol) > KATALOG_MAX_BYTES
+      veri = JSON.parse(File.read(yol, mode: 'rb').force_encoding('UTF-8').scrub('').delete_prefix("\uFEFF"))
+      ogeler = veri.is_a?(Hash) ? veri['ogeler'] : nil
+      ogeler = [ogeler] if ogeler.is_a?(Hash) # PowerShell tek öğeli diziyi nesneye çevirir
+      ogeler = (ogeler || []).select { |o| o.is_a?(Hash) && o['id'].is_a?(String) && KATALOG_TURLER.include?(o['tur']) }
+      ogeler.each do |o|
+        # PowerShell tek elemanlı listeyi düz yazıya çevirebiliyor: hep dizi olsun.
+        o['haritalar'] = [o['haritalar']] if o.key?('haritalar') && !o['haritalar'].is_a?(Array)
+      end
+      { t: 'lib_list', kok: '/kutuphane/', ogeler: ogeler, mevsim: mevsim }
+    rescue StandardError => e
+      log("kütüphane kataloğu okunamadı: #{e.message}")
+      { t: 'lib_list', kok: '/kutuphane/', ogeler: [], hata: e.message }
+    end
+
+    def send_lib_list(client)
+      send_to(client, lib_list_message)
+    end
+
     # HDRI "Dosya aç": SketchUp'ın dosya penceresiyle seçilir, Lens kütüphanesine kopyalanır
     # (Özcan 02.12). Model başka zaman açılınca da aynı ad kütüphaneden yüklenir; .skp'ye yalnız ad yazılır.
     def pick_hdri(client)
-      path = UI.openpanel('HDRI seç', '', 'HDRI (*.hdr)|*.hdr||')
+      path = modal { UI.openpanel('HDRI seç', '', 'HDRI (*.hdr)|*.hdr||') }
       return if path.nil? || path.empty?
       name = File.basename(path)
-      dir = File.join(LIB_DIR, 'hdri')
+      dir = File.join(KUTUP_DIR, KUTUP_KLASORLER['hdri'])
       FileUtils.mkdir_p(dir)
       dest = File.join(dir, name)
       FileUtils.cp(path, dest) unless File.exist?(dest) && File.size(dest) == File.size(path)
@@ -374,7 +727,8 @@ module LensRender
       @def_cache.clear
       @job_queue.clear
       @job = nil
-      start_initial_sync(client)
+      # Kenar verisi ortak önbellekte: açık bütün pencereler yeniden alır (0.4.98; ikinci pencere eski kenarla kalıyordu).
+      @server.websocket_clients.each { |c| start_initial_sync(c) }
       log("çizgiler #{on ? 'açık: tüm kenarlar' : 'kapalı: yalnız serbest kenarlar'}")
     end
 
@@ -418,7 +772,7 @@ module LensRender
     end
 
     def pick_onayar_folder(client)
-      dir = UI.select_directory(title: 'Lens ön ayar klasörü seç')
+      dir = modal { UI.select_directory(title: 'Lens ön ayar klasörü seç') }
       return if dir.nil? || dir.empty?
       FileUtils.mkdir_p(LIB_DIR)
       File.write(GENEL_FILE, JSON.pretty_generate(genel_ayar.merge('onayar_klasor' => dir)))
@@ -445,7 +799,7 @@ module LensRender
     def pick_onayar_file(client)
       folder = onayar_folder
       return unless folder
-      path = UI.openpanel('Lens ayarı yükle', folder + File::SEPARATOR, 'Lens ayarı (*.json)|*.json||')
+      path = modal { UI.openpanel('Lens ayarı yükle', folder + File::SEPARATOR, 'Lens ayarı (*.json)|*.json||') }
       return if path.nil? || path.empty? || !File.exist?(path)
       ayar = JSON.parse(File.read(path, encoding: 'UTF-8'))
       return unless ayar.is_a?(Hash)
@@ -475,6 +829,8 @@ module LensRender
 
     def handle_client_message(client, text)
       msg = JSON.parse(text)
+      # Başka bir model oturumunda yazılmış ayar bu modele geçmez.
+      return if %w[env lscenes].include?(msg['t']) && msg.key?('oturum') && msg['oturum'] != @oturum
       case msg['t']
       when 'resync' then start_initial_sync(client)
       when 'camera' then send_to(client, camera_payload) if @model
@@ -485,6 +841,7 @@ module LensRender
       when 'camera_set' then set_camera(msg['cam'])
       when 'scene_move' then move_scene(msg['name'])
       when 'perf' then save_perf(msg['data'])
+      when 'lib_yenile' then send_lib_list(client)
       when 'hdri_pick' then UI.start_timer(0, false) { pick_hdri(client) }
       when 'cizgi' then set_all_edges(client, msg['on'] == true)
       when 'oa_klasor' then UI.start_timer(0, false) { pick_onayar_folder(client) }
@@ -492,6 +849,18 @@ module LensRender
       when 'oa_sec' then UI.start_timer(0, false) { pick_onayar_file(client) }
       when 'boyut' then save_boyut(msg['v'])
       when 'boyut_log' then boyut_log(msg['satir'])
+      when 'mat_uygula' then mat_uygula(client, msg)
+      when 'mat_pipet' then mat_pipet(client, msg['ray'])
+      when 'mat_ayar' then mat_ayar(msg['id'], msg['r'], msg['olcek'])
+      when 'doku' then @doku_kuyrugu << [client, msg['id']] if @doku_kuyrugu.length < 4096
+      when 'kutup_klasor' then UI.start_timer(0, false) { kutup_klasor_ac }
+      when 'nesne_koy' then nesne_koy(client, msg)
+      when 'mevsim' then mevsim_ayarla(client, msg['v'])
+      when 'cephe_mantola' then cephe_mantola(client, msg)
+      when 'cephe_bol' then cephe_bol(client, msg)
+      when 'cephe_derz' then cephe_derz(client, msg)
+      when 'kaplama_gonder' then kaplama_gonder(client, msg)
+      when 'lens_nesne_sil' then lens_nesne_sil(client, msg['anahtar'])
       end
     rescue JSON::ParserError
       nil
@@ -544,12 +913,17 @@ module LensRender
 
     def save_lscenes(client, list)
       return unless @model && list.is_a?(Array)
-      clean = list.first(200).filter_map do |it|
+      clean = list.first(MAX_LSCENES).filter_map do |it|
         next unless it.is_a?(Hash) && it['name'].is_a?(String) && it['cam'].is_a?(Hash) && valid_cam?(it['cam'])
         { 'name' => it['name'].strip[0, MAX_SCENE_NAME], 'cam' => it['cam'] }
       end
       json = JSON.generate(clean)
-      return if json.bytesize > MAX_LSCENES_BYTES || json == @lscenes_json
+      if list.length > MAX_LSCENES || json.bytesize > MAX_LSCENES_BYTES
+        # Sınır aşıldı: kayıtlı liste değişmez, isteyen pencere gerçek listeye döner (0.4.98).
+        send_lscenes(client)
+        return
+      end
+      return if json == @lscenes_json
       @lscenes_json = json
       @server.websocket_clients.each { |c| send_lscenes(c) unless c.equal?(client) }
       # 0.4.73 (Testçi 02.12): sahne ekleme/silme modeli "değişti" işaretlemiyordu; kaydetmeden
@@ -559,7 +933,7 @@ module LensRender
     end
 
     def send_lscenes(client)
-      @server.send_text(client, %({"t":"lscenes","list":#{@lscenes_json}}))
+      @server.send_text(client, %({"t":"lscenes","list":#{@lscenes_json || '[]'},"sinir":#{MAX_LSCENES}}))
     end
 
     def write_lscenes
@@ -672,7 +1046,17 @@ module LensRender
       name
     end
 
+    # Dosya penceresi açıkken (0.4.98): Windows zamanlayıcıyı çalıştırmayı sürdürür; o arada gelen mesaj
+    # (sahne ekleme vb.) pencerenin ortasında model işlemi başlatmasın diye adımlar bekletilir.
+    def modal
+      @modal = true
+      yield
+    ensure
+      @modal = false
+    end
+
     def tick(budget_s = 0.020)
+      return if @modal
       @server.poll(0.006)
       return unless ensure_model
       refresh_context
@@ -687,9 +1071,15 @@ module LensRender
       end
 
       flush_materials
+      flush_doku(now + MAT_BUDGET_S)
       flush_sun
       flush_scenes
       flush_page_recheck
+      # Arada bir tüm bilinen örnekler taranır: silinmiş örneklerin kaydı bırakılır (0.4.98, bellek).
+      if @vis_scan.nil? && now > (@next_sweep ||= now + SWEEP_S)
+        @next_sweep = now + SWEEP_S
+        start_visibility_scan
+      end
       step_visibility_scan
       flush_tags
       flush_style
@@ -697,6 +1087,10 @@ module LensRender
       flush_dirty_defs
       flush_xf
       flush_camera
+      # İlk gönderimde malzemeler kendi küçük payıyla (0.4.99): 0.4.98'de geometrinin payından yiyordu,
+      # dokulu malzemelerin rengi hesaplanırken tanımlar bekledi (satış ofisi 44 -> 53 sn, Testçi).
+      mat_deadline = now + MAT_BUDGET_S
+      @server.websocket_clients.each { |c| send_pending_materials(c, mat_deadline) }
       # Teslim et -> eksik tanımları dışa aktar -> tekrar teslim et; süre
       # bitene ya da yapılacak iş kalmayana kadar.
       loop do
@@ -767,9 +1161,30 @@ module LensRender
       return if @dirty_mats.empty?
       @dirty_mats.each_value do |mat|
         next if mat.respond_to?(:valid?) && !mat.valid?
-        broadcast(SceneExporter.material_message(mat))
+        @mat_msgs.delete(mat.entityID)
+        broadcast(material_msg(mat))
       end
       @dirty_mats.clear
+    end
+
+    # Malzeme mesajı önbellekte (0.4.98): dokulu malzemenin ortalama rengi bir kez hesaplanır,
+    # malzeme değişince yeniden (flush_materials önbelleği siler).
+    def material_msg(mat)
+      @mat_msgs[mat.entityID] ||= begin
+        k = malzeme_kaplamasi(mat)
+        (k && kaplama_mesaji(SceneExporter.mat_id(mat), k, mat.respond_to?(:display_name) ? mat.display_name : mat.name)) ||
+          SceneExporter.material_message(mat)
+      end
+    end
+
+    def send_pending_materials(client, deadline)
+      q = client.data[:mats]
+      return if q.nil? || q.empty?
+      until q.empty?
+        mat = q.shift
+        send_to(client, material_msg(mat)) unless mat.respond_to?(:valid?) && !mat.valid?
+        break if now > deadline
+      end
     end
 
     # Etiket görünürlüğü yalnızca küçük bir harita olarak gider; geometri
@@ -834,7 +1249,11 @@ module LensRender
       entry = @xf_cache[id]
       return unless entry
       inst = entry[2]
-      return if inst.nil? || (inst.respond_to?(:valid?) && !inst.valid?)
+      return if inst.nil?
+      if inst.respond_to?(:valid?) && !inst.valid?
+        @xf_cache.delete(id) # silinmiş örnek: Ruby nesnesi bırakılır (içindeki tanım silinirken zaten yenilendi)
+        return
+      end
       return if SceneExporter.hidden?(inst) == entry[1][2]
       parent = inst.parent
       owner = parent.is_a?(Sketchup::ComponentDefinition) ? SceneExporter.def_id(parent) : SceneExporter::ROOT_ID
@@ -963,7 +1382,7 @@ module LensRender
     end
 
     def send_env(client)
-      @server.send_text(client, %({"t":"env","env":#{@env_json}}))
+      @server.send_text(client, %({"t":"env","env":#{@env_json || '{}'}}))
     end
 
     def flush_xf
@@ -1022,7 +1441,7 @@ module LensRender
             break if now > deadline
           end
         end
-        finish_initial(c) if d[:initial] && d[:queue].empty? && d[:updates].empty?
+        finish_initial(c) if d[:initial] && d[:queue].empty? && d[:updates].empty? && (d[:mats].nil? || d[:mats].empty?)
       end
     end
 
@@ -1063,13 +1482,13 @@ module LensRender
           next if @def_cache.key?(id)
           ents = entities_for(id)
           next if ents.nil?
-          @job = SceneExporter::DefJob.new(@model, id, ents, @xf_cache, @context, all_edges: @all_edges)
+          @job = SceneExporter::DefJob.new(@model, id, ents, @xf_cache, @context, all_edges: @all_edges, yuz_kaplama: yuz_kaplama_var?)
         end
         job = @job
         finished = job.step(deadline)
         # step sırasında iş iptal edilmiş olabilir (invalidate).
         next unless finished && @job.equal?(job)
-        @def_cache[job.id] = { frames: job.frames, child_defs: job.child_defs, tris: job.tris, edges: job.edges }
+        @def_cache[job.id] = { frames: job.frames, child_defs: job.child_defs, tris: job.tris, edges: job.edges, mats: job.mats }
         @job = nil
       end
     end
@@ -1128,6 +1547,10 @@ module LensRender
     def onComponentAdded(_definitions, definition)
       guard { @sync.definition_added(definition) }
     end
+
+    def onComponentRemoved(_definitions, definition)
+      guard { @sync.definition_removed(definition) }
+    end
   end
 
   class MaterialsWatcher < Sketchup::MaterialsObserver
@@ -1166,11 +1589,11 @@ module LensRender
     end
 
     def onTransactionUndo(_model)
-      guard { @sync.rescan_instances }
+      guard { @sync.rescan_instances; @sync.kaplama_geri_al }
     end
 
     def onTransactionRedo(_model)
-      guard { @sync.rescan_instances }
+      guard { @sync.rescan_instances; @sync.kaplama_geri_al }
     end
 
     def onPreSaveModel(model)

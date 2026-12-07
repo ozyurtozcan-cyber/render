@@ -63,6 +63,9 @@ module LensRender
     def open_in_dialog
       start
       if @dialog&.visible?
+        # Sunucu durdurulup başka bir portta açıldıysa pencere yeni adrese geçer (0.4.98).
+        @dialog.set_url(url) if @dialog_url != url
+        @dialog_url = url
         @dialog.bring_to_front
         return
       end
@@ -80,6 +83,7 @@ module LensRender
         min_height: 320,
         style: UI::HtmlDialog::STYLE_WINDOW
       )
+      @dialog_url = url
       @dialog.set_url(url)
       @dialog.show
     end

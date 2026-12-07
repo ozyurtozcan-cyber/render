@@ -645,7 +645,507 @@ class SyncTest < Minitest::Test
     Sketchup.defaults.clear
   end
 
+  # 0.4.98 (Codex incelemesi): başka modele geçince eski modelin Lens sahneleri yeni modele yazılmaz.
+  def test_switching_model_sends_empty_scene_list_and_ignores_old_session
+    a = @server.websocket_clients.first
+    @server.receive(a, t: 'lscenes', list: [{ 'name' => 'A sahnesi', 'cam' => { 'eye' => [1, 2, 3], 'target' => [0, 0, 0], 'up' => [0, 0, 1] } }])
+    eski = @initial.find { |m| m['t'] == 'hello' }['oturum']
+    refute_nil @model.get_attribute('LensRender', 'scenes')
+    yeni = DemoScene.build[:model]
+    @sync.attach(yeni)
+    out = @server.take
+    hello = out.find { |m| m['t'] == 'hello' }
+    refute_equal eski, hello['oturum'], 'yeni model yeni oturum'
+    ls = out.find { |m| m['t'] == 'lscenes' }
+    assert_equal [], ls['list'], 'kayıtlı sahnesi olmayan modelde boş liste gelir'
+    assert_equal 200, ls['sinir']
+    env = out.find { |m| m['t'] == 'env' }
+    assert_equal({}, env['env'], 'kayıtlı ortamı yoksa boş ortam gelir')
+    # Eski oturumdan gecikmiş gelen liste yeni modele yazılmaz.
+    @server.receive(a, t: 'lscenes', oturum: eski, list: [{ 'name' => 'A sahnesi', 'cam' => { 'eye' => [1, 2, 3], 'target' => [0, 0, 0], 'up' => [0, 0, 1] } }])
+    assert_nil yeni.get_attribute('LensRender', 'scenes')
+    @server.receive(a, t: 'lscenes', oturum: hello['oturum'], list: [{ 'name' => 'B sahnesi', 'cam' => { 'eye' => [1, 2, 3], 'target' => [0, 0, 0], 'up' => [0, 0, 1] } }])
+    assert_equal ['B sahnesi'], JSON.parse(yeni.get_attribute('LensRender', 'scenes')).map { |x| x['name'] }
+  end
+
+  def test_scene_limit_is_refused_and_window_gets_real_list
+    a = @server.websocket_clients.first
+    cam = { 'eye' => [1, 2, 3], 'target' => [0, 0, 0], 'up' => [0, 0, 1] }
+    @server.receive(a, t: 'lscenes', list: (1..200).map { |i| { 'name' => "S#{i}", 'cam' => cam } })
+    assert_equal 200, JSON.parse(@model.get_attribute('LensRender', 'scenes')).size
+    @server.sent_to.clear
+    @server.receive(a, t: 'lscenes', list: (1..201).map { |i| { 'name' => "S#{i}", 'cam' => cam } })
+    assert_equal 200, JSON.parse(@model.get_attribute('LensRender', 'scenes')).size, 'sınır aşılınca kayıt değişmez'
+    geri = @server.sent_to.select { |c, m| c.equal?(a) && m['t'] == 'lscenes' }
+    assert_equal 1, geri.size, 'isteyen pencere kayıtlı listeye döner'
+    assert_equal 200, geri[0][1]['list'].size
+  end
+
+  def test_undo_removed_instance_resends_its_parent_and_is_released
+    id = "i#{@scene[:cube].entityID}"
+    @scene[:cube].erase!
+    @sync.rescan_instances
+    10.times { @sync.tick }
+    out = @server.take
+    assert(defs_in(out).any? { |m| m['id'] == 'root' }, 'içinde durduğu tanım yeniden gönderilir')
+    refute @sync.instance_variable_get(:@xf_cache).key?(id), 'silinen örneğin kaydı bırakılır'
+  end
+
+  def test_removed_definition_is_forgotten
+    d = @model.definitions.add('Silinecek')
+    d.entities.add_face([0, 0, 0], [M, 0, 0], [M, M, 0], [0, M, 0])
+    @model.definitions.notify(:onComponentAdded, @model.definitions, d)
+    idx = @sync.instance_variable_get(:@def_index)
+    assert idx.key?("d#{d.entityID}")
+    n = @sync.instance_variable_get(:@attached).size
+    @model.definitions.notify(:onComponentRemoved, @model.definitions, d)
+    refute idx.key?("d#{d.entityID}")
+    assert_equal n - 1, @sync.instance_variable_get(:@attached).size
+  end
+
+  def test_definition_with_many_instances_is_split_by_child_count
+    leaf = @model.definitions.add('Blok')
+    leaf.entities.add_face([0, 0, 0], [M, 0, 0], [M, M, 0], [0, M, 0])
+    holder = @model.definitions.add('Bloklar')
+    9000.times { |i| holder.entities.add_instance(leaf, Geom::Transformation.translation(i * M, 0, 0)) }
+    @model.entities.add_instance(holder, Geom::Transformation.new)
+    200.times { @sync.tick }
+    parts = defs_in(@server.take).select { |m| m['id'] == "d#{holder.entityID}" }
+    assert_operator parts.size, :>=, 3, 'yalnız örnekli tanım çocuk sayısıyla bölünür'
+    assert_equal 9000, parts.sum { |p| p['children'].size }
+    assert parts.all? { |p| p['children'].size <= 4000 }
+  end
+
+  def test_line_toggle_resyncs_every_window
+    a = @server.websocket_clients.first
+    b = @server.connect
+    20.times { @sync.tick }
+    @server.sent_to.clear
+    @server.receive(a, t: 'cizgi', on: true)
+    hellos = @server.sent_to.select { |_, m| m['t'] == 'hello' }.map(&:first)
+    assert(hellos.any? { |c| c.equal?(a) } && hellos.any? { |c| c.equal?(b) }, 'iki pencere de yeniden alır')
+  ensure
+    Sketchup.defaults.clear
+  end
+
   # Görüntü ön ayarları (Özcan 02.12): klasörde ayar başına .json, klasör yolu Lens kütüphanesinde.
+  # 0.4.99 (Testçi, satış ofisi 44 -> 53 sn): yavaş (dokulu) malzemeler geometrinin payını yemez.
+  def test_slow_materials_do_not_hold_back_geometry
+    model = DemoScene.build[:model]
+    40.times { |i| model.materials.add("Doku #{i}", [i, i, i]) }
+    server = CaptureServer.new
+    sync = LensRender::Sync.new(server)
+    sync.attach(model)
+    yavas = LensRender::SceneExporter.singleton_class
+    yavas.alias_method(:hizli_material_message, :material_message)
+    yavas.define_method(:material_message) { |m| sleep 0.01; hizli_material_message(m) }
+    begin
+      server.connect
+      sync.tick
+      ilk = server.take
+      assert defs_in(ilk).size >= 3, 'ilk tikte malzemeler beklerken de tanımlar gider'
+      assert ilk.count { |m| m['t'] == 'mat' } < 43, 'malzemeler tek tikte bitmez (kendi payı)'
+      80.times { sync.tick }
+      kalan = server.take
+      assert_equal 43, (ilk + kalan).count { |m| m['t'] == 'mat' }
+      assert_equal 'ready', kalan.last['t']
+    ensure
+      yavas.alias_method(:material_message, :hizli_material_message)
+      yavas.remove_method(:hizli_material_message)
+    end
+  end
+
+  # v1.0 Kütüphane: katalog.json açılışta görüntüleyiciye gider; yoksa ya da bozuksa boş liste.
+  def test_library_catalog_is_sent
+    Dir.mktmpdir do |dir|
+      yol = File.join(dir, 'katalog.json')
+      @sync.define_singleton_method(:katalog_yolu) { yol }
+      a = @server.websocket_clients.first
+      @server.receive(a, t: 'lib_yenile')
+      assert_equal [], @server.take.find { |m| m['t'] == 'lib_list' }['ogeler'], 'katalog yoksa boş'
+      File.write(yol, "\uFEFF" + JSON.generate(surum: 1, ogeler: [
+        { id: 'malzeme/Travertine009', tur: 'malzeme', ad: 'Traverten', kategori: 'tas', haritalar: 'Travertine009_1K-JPG_Color.jpg' },
+        { id: 'hdri/qwantani', tur: 'hdri', ad: 'Saf gök', dosya: 'hdri/q_1k.hdr' },
+        { id: 'tuhaf', tur: 'bilinmiyor' }, 'bozuk'
+      ]))
+      @server.receive(a, t: 'lib_yenile')
+      ls = @server.take.find { |m| m['t'] == 'lib_list' }
+      assert_equal '/kutuphane/', ls['kok']
+      assert_equal %w[malzeme/Travertine009 hdri/qwantani], ls['ogeler'].map { |o| o['id'] }
+      assert_equal ['Travertine009_1K-JPG_Color.jpg'], ls['ogeler'][0]['haritalar'], 'tek harita da dizi olur'
+      File.write(yol, '{bozuk')
+      @server.receive(a, t: 'lib_yenile')
+      ls = @server.take.find { |m| m['t'] == 'lib_list' }
+      assert_equal [], ls['ogeler']
+      refute_nil ls['hata']
+    end
+  end
+
+  # v1 Adım 2 (1.1.0): eski kütüphane (AppData) Belgeler\Lens\Kütüphane'ye bir kez taşınır, yollar yeni adlarla.
+  def test_old_library_moves_to_documents
+    Dir.mktmpdir do |dir|
+      eski = File.join(dir, 'eski')
+      yeni = File.join(dir, 'Lens', 'Kütüphane')
+      FileUtils.mkdir_p(File.join(eski, 'malzeme', 'tas', 'T1'))
+      FileUtils.mkdir_p(File.join(eski, 'hdri'))
+      File.write(File.join(eski, 'malzeme', 'tas', 'T1', 'a.jpg'), 'x')
+      File.write(File.join(eski, 'hdri', 'g_1k.hdr'), 'h')
+      File.write(File.join(eski, 'genel.json'), '{}')
+      File.write(File.join(eski, 'katalog.json'), JSON.generate(ogeler: [
+        { id: 'malzeme/T1', tur: 'malzeme', klasor: 'malzeme/tas/T1' }, { id: 'hdri/g', tur: 'hdri', dosya: 'hdri/g_1k.hdr' }
+      ]))
+      @sync.kutuphane_tasi(eski, yeni)
+      assert File.file?(File.join(yeni, 'Malzeme', 'tas', 'T1', 'a.jpg'))
+      assert File.file?(File.join(yeni, 'Gökyüzü', 'g_1k.hdr'))
+      assert File.file?(File.join(eski, 'genel.json')), 'ayarlar yerinde kalır'
+      refute File.exist?(File.join(eski, 'katalog.json'))
+      k = JSON.parse(File.read(File.join(yeni, 'katalog.json')))['ogeler']
+      assert_equal ['Malzeme/tas/T1', 'Gökyüzü/g_1k.hdr'], [k[0]['klasor'], k[1]['dosya']]
+      @sync.kutuphane_tasi(eski, yeni) # ikinci kez bir şey yapmaz
+      assert File.file?(File.join(yeni, 'katalog.json'))
+    end
+  end
+
+  # Boya kovası: kütüphane malzemesi tıklanan yüze, model malzemesi olarak bir kez eklenir; pipet görünen malzemeyi verir.
+  def test_library_material_paints_face_and_pipet_reads_visible_material
+    Dir.mktmpdir do |dir|
+      klasor = File.join(dir, 'Malzeme', 'tas', 'T1')
+      FileUtils.mkdir_p(klasor)
+      File.write(File.join(klasor, 'T1_1K-JPG_Color.jpg'), 'x')
+      File.write(File.join(dir, 'katalog.json'), JSON.generate(ogeler: [
+        { id: 'malzeme/T1', tur: 'malzeme', ad: 'Traverten', kategori: 'tas', r: 0.45, klasor: 'Malzeme/tas/T1', haritalar: ['T1_1K-JPG_Color.jpg'] }
+      ]))
+      @sync.define_singleton_method(:kutup_dir) { dir }
+      a = @server.websocket_clients.first
+      zemin = { o: [0, -2.5, 5], d: [0, 0, -1] }
+      @server.receive(a, t: 'mat_uygula', ray: zemin, lib: 'malzeme/T1', mod: 'tek')
+      3.times { @sync.tick }
+      out = @server.take
+      assert out.find { |m| m['t'] == 'mat_sonuc' }['ok']
+      floor = @model.entities.find { |e| e.is_a?(Sketchup::Face) }
+      mat = floor.material
+      assert_equal 'Traverten', mat.name
+      assert_equal 'malzeme/T1', mat.get_attribute('LensRender', 'lib')
+      assert_in_delta 1.2 * M, mat.texture.width, 1e-3, 'traverten 1,2 m'
+      mm = out.find { |m| m['t'] == 'mat' && m['lib'] == 'malzeme/T1' }
+      refute_nil mm
+      assert_in_delta 1.2, mm['tw'], 1e-3
+      assert_in_delta 0.45, mm['r'], 1e-6
+      n = @model.materials.count
+      @server.receive(a, t: 'mat_uygula', ray: zemin, lib: 'malzeme/T1', mod: 'tek')
+      assert_equal n, @model.materials.count, 'aynı kütüphane malzemesi yeniden eklenmez'
+      # Dokulu yüz doku koordinatıyla gider (metre).
+      @model.entities.modified(floor)
+      10.times { @sync.tick }
+      root = @server.take.find { |m| m['t'] == 'def' && m['id'] == 'root' }
+      assert(root['meshes'].any? { |m| m['mat'] == "m#{mat.entityID}" && m.key?('uv') })
+      # Pipet: küpün üstü boyasız, grup kırmızı -> kırmızı.
+      @server.receive(a, t: 'mat_pipet', ray: { o: [0, 0, 5], d: [0, 0, -1] })
+      p = @server.take.find { |m| m['t'] == 'pipet' }
+      assert_equal "m#{@scene[:red].entityID}", p['id']
+      @server.receive(a, t: 'mat_pipet', ray: { o: [30, 30, 5], d: [0, 0, -1] })
+      refute @server.take.find { |m| m['t'] == 'pipet' }['ok'], 'boşluk'
+      # Ölçek ve parlaklık tek işlemle.
+      @server.receive(a, t: 'mat_ayar', id: "m#{mat.entityID}", r: 0.3, olcek: 2)
+      assert_in_delta 2 * M, mat.texture.width, 1e-3
+      assert_in_delta 0.3, mat.get_attribute('LensRender', 'r'), 1e-6
+    end
+  end
+
+  # 1.2.1: yalnız Lens'te kaplama. SketchUp yüzeyleri ve malzeme listesi değişmez; eşleme öznitelikte.
+  def test_lens_only_covering_keeps_sketchup_faces
+    Dir.mktmpdir do |dir|
+      klasor = File.join(dir, 'Malzeme', 'tas', 'T1')
+      FileUtils.mkdir_p(klasor)
+      File.write(File.join(klasor, 'T1_1K-JPG_Color.jpg'), 'x')
+      File.write(File.join(dir, 'katalog.json'), JSON.generate(ogeler: [
+        { id: 'malzeme/T1', tur: 'malzeme', ad: 'Traverten', kategori: 'tas', r: 0.45, klasor: 'Malzeme/tas/T1', haritalar: ['T1_1K-JPG_Color.jpg'] }
+      ]))
+      @sync.define_singleton_method(:kutup_dir) { dir }
+      a = @server.websocket_clients.first
+      zemin = { o: [0, -2.5, 5], d: [0, 0, -1] }
+      ust = { o: [0, 0, 5], d: [0, 0, -1] }
+      floor = @model.entities.find { |e| e.is_a?(Sketchup::Face) }
+      n = @model.materials.count
+      ops = @model.operations.length
+      # Boyasız zemin: varsayılan malzemenin her yeri ('_v').
+      @server.receive(a, t: 'mat_uygula', ray: zemin, lib: 'malzeme/T1', mod: 'malzeme', lens: true)
+      out = @server.take
+      assert_equal '_v', out.find { |m| m['t'] == 'mat_sonuc' }['id']
+      v = out.find { |m| m['t'] == 'mat' && m['id'] == '_v' }
+      assert_equal 'malzeme/T1', v['lib']
+      assert v['kaplama'] && v['tex']
+      assert_in_delta 1.2, v['tw'], 1e-3
+      assert_nil floor.material, 'SketchUp yüzü boyanmadı'
+      assert_equal n, @model.materials.count, 'SketchUp malzemesi eklenmedi'
+      assert_equal ops + 1, @model.operations.length, 'tek geri alma adımı'
+      assert_equal 'malzeme/T1', JSON.parse(@model.get_attribute('LensRender', 'kaplamalar'))['_v']['lib']
+      # Kırmızı grup: kırmızı malzemenin her yeri; kırmızı yine kırmızı.
+      red = @scene[:red]
+      kirmizi = red.color.red
+      @server.receive(a, t: 'mat_uygula', ray: ust, lib: 'malzeme/T1', mod: 'malzeme', lens: true)
+      3.times { @sync.tick }
+      out = @server.take
+      assert_equal "m#{red.entityID}", out.find { |m| m['t'] == 'mat_sonuc' }['id']
+      rm = out.find { |m| m['t'] == 'mat' && m['id'] == "m#{red.entityID}" }
+      assert_equal 'malzeme/T1', rm['lib']
+      assert_equal kirmizi, red.color.red
+      # Parlaklık / Ölçek Lens tarifine yazılır, SketchUp malzemesine değil.
+      @server.receive(a, t: 'mat_ayar', id: "m#{red.entityID}", r: 0.2, olcek: 2)
+      3.times { @sync.tick }
+      rm = @server.take.find { |m| m['t'] == 'mat' && m['id'] == "m#{red.entityID}" }
+      assert_in_delta 2.0, rm['tw'], 1e-6
+      assert_in_delta 0.2, rm['r'], 1e-6
+      assert_nil red.get_attribute('LensRender', 'r')
+      # Yalnız bu yüz (istisna): yüzün kendi satırı k1, tanım yeniden gider.
+      @server.receive(a, t: 'mat_uygula', ray: zemin, uret: { id: 'cephe/lens/kompozit-antrasit', ad: 'Kompozit', renk: [60, 62, 66], w: 1.2, derz: 8 }, mod: 'yuz', lens: true)
+      10.times { @sync.tick }
+      out = @server.take
+      assert_equal 'k1', floor.get_attribute('LensRender', 'kaplama')
+      k = out.find { |m| m['t'] == 'mat' && m['id'] == 'k1' }
+      assert_equal({ 'id' => 'cephe/lens/kompozit-antrasit', 'derz' => 8.0, 'olcek' => 1.2 }, k['uret'])
+      root = out.find { |m| m['t'] == 'def' && m['id'] == 'root' }
+      assert(root['meshes'].any? { |m| m['mat'] == 'k1' })
+      assert_nil floor.material
+      @server.receive(a, t: 'mat_pipet', ray: zemin)
+      assert_equal 'k1', @server.take.find { |m| m['t'] == 'pipet' }['id']
+      # Derz Lens tarifine.
+      @server.receive(a, t: 'cephe_derz', mat: 'k1', w: 0.6, derz: 4)
+      k = @server.take.find { |m| m['t'] == 'mat' && m['id'] == 'k1' }
+      assert_in_delta 0.6, k['uret']['olcek'], 1e-6
+      # Silgi: kırmızının Lens kaplaması kalkar.
+      @server.receive(a, t: 'mat_uygula', ray: ust, mod: 'malzeme', lens: true, sil: true)
+      3.times { @sync.tick }
+      rm = @server.take.find { |m| m['t'] == 'mat' && m['id'] == "m#{red.entityID}" }
+      assert_nil rm['lib']
+      # Geri al: tablo yeniden okunur.
+      @model.set_attribute('LensRender', 'kaplamalar', JSON.generate({ 'k1' => JSON.parse(@model.get_attribute('LensRender', 'kaplamalar'))['k1'] }))
+      @sync.kaplama_geri_al
+      v = @server.take.find { |m| m['t'] == 'mat' && m['id'] == '_v' }
+      assert v['varsayilan'], 'varsayılan geri döner'
+      # SketchUp'a da uygula: yüz boyanır, yüzün Lens kaplaması kalkar.
+      @server.receive(a, t: 'mat_uygula', ray: zemin, lib: 'malzeme/T1', mod: 'tek')
+      refute floor.get_attribute('LensRender', 'kaplama')
+      assert_equal 'Traverten', floor.material.name
+    end
+  end
+
+  # 1.2.2: görüntüleyici sürümü yükleyicideki VERSION ile aynı (uyuşmazsa "SketchUp'ı yeniden açın" uyarısı çıkar).
+  def test_viewer_version_matches_loader
+    kok = File.expand_path('../sketchup', __dir__)
+    v = File.read(File.join(kok, '000_lens_render.rb'), encoding: 'UTF-8')[/VERSION = '([^']+)'/, 1]
+    g = File.read(File.join(kok, 'lens_render', 'viewer', 'viewer.js'), encoding: 'UTF-8')[/const LENS_SURUM = '([^']+)'/, 1]
+    assert_equal v, g
+    assert_equal v, LensRender::Sync::SURUM
+  end
+
+  # 1.2.2: SketchUp'a gönder. Bütün Lens kaplamaları tek işlemle yüzlere geçer, eşlemeler silinir.
+  def test_send_lens_covering_to_sketchup
+    Dir.mktmpdir do |dir|
+      klasor = File.join(dir, 'Malzeme', 'tas', 'T1')
+      FileUtils.mkdir_p(klasor)
+      File.write(File.join(klasor, 'T1_1K-JPG_Color.jpg'), 'x')
+      File.write(File.join(dir, 'katalog.json'), JSON.generate(ogeler: [
+        { id: 'malzeme/T1', tur: 'malzeme', ad: 'Traverten', kategori: 'tas', r: 0.45, klasor: 'Malzeme/tas/T1', haritalar: ['T1_1K-JPG_Color.jpg'] }
+      ]))
+      @sync.define_singleton_method(:kutup_dir) { dir }
+      a = @server.websocket_clients.first
+      zemin = { o: [0, -2.5, 5], d: [0, 0, -1] }
+      ust = { o: [0, 0, 5], d: [0, 0, -1] }
+      floor = @model.entities.find { |e| e.is_a?(Sketchup::Face) }
+      red = @scene[:red]
+      @server.receive(a, t: 'mat_uygula', ray: ust, lib: 'malzeme/T1', mod: 'malzeme', lens: true)
+      @server.receive(a, t: 'mat_uygula', ray: zemin, uret: { id: 'cephe/lens/sari', ad: 'Sarı', renk: [230, 200, 90] }, mod: 'yuz', lens: true)
+      @server.take
+      ops = @model.operations.length
+      @server.receive(a, t: 'kaplama_gonder', desenler: {})
+      10.times { @sync.tick }
+      out = @server.take
+      s = out.find { |m| m['t'] == 'kaplama_gonder_sonuc' }
+      assert s['ok']
+      assert_operator s['n'], :>=, 2
+      assert_equal ops + 1, @model.operations.length, 'tek geri alma adımı'
+      assert_equal 'Sarı', floor.material.name
+      refute floor.get_attribute('LensRender', 'kaplama')
+      kup = @scene[:cube]
+      assert_equal 'Traverten', kup.material.name, 'kırmızı örnek traverten oldu'
+      refute red.get_attribute('LensRender', 'kaplama').to_s.length.positive?
+      assert_equal({}, JSON.parse(@model.get_attribute('LensRender', 'kaplamalar')))
+      rm = out.find { |m| m['t'] == 'mat' && m['id'] == "m#{red.entityID}" }
+      assert_nil rm['lib'], 'kırmızı yine kırmızı'
+      @server.receive(a, t: 'kaplama_gonder', desenler: {})
+      assert_equal 0, @server.take.find { |m| m['t'] == 'kaplama_gonder_sonuc' }['n'], 'gönderilecek kalmadı'
+    end
+  end
+
+  # Kütüphane v1 Adım 3: üretilen nesne bir kez tanım olur, kopyaları yerleşir; takım tek grup, +1 yeniden yazar.
+  def kup_tanimi(ad = 'Deneme')
+    { 'ad' => ad, 'parcalar' => [
+      { 'ad' => 'yaprak', 'renk' => [80, 140, 60], 'mevsim' => true,
+        'p' => [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 1],
+        'i' => [0, 1, 2, 0, 2, 3, 0, 1, 4] },
+      { 'ad' => 'govde', 'renk' => [110, 80, 50], 'p' => [0, 0, 0, 0.1, 0, 0, 0, 0.1, 0], 'i' => [0, 1, 2] },
+    ] }
+  end
+
+  # 1.2.3: nesneler varsayılan olarak yalnız Lens'te; SketchUp'a gönder gerçek bileşene çevirir.
+  def test_lens_only_objects_are_stored_and_sent_to_sketchup
+    a = @server.websocket_clients.first
+    ndef = @model.definitions.count
+    nent = @model.entities.count
+    ops = @model.operations.length
+    @server.receive(a, t: 'nesne_koy', lens: true, yerler: [{ id: 'nesne/lens/kup', p: [1, 2, 0], a: 45 }])
+    out = @server.take
+    s = out.find { |m| m['t'] == 'nesne_sonuc' }
+    assert s['ok'] && s['lens']
+    assert_equal 'n1', s['anahtar']
+    assert_equal ndef, @model.definitions.count, 'SketchUp tanımı eklenmedi'
+    assert_equal nent, @model.entities.count, 'SketchUp örneği eklenmedi'
+    assert_equal ops + 1, @model.operations.length
+    ln = out.find { |m| m['t'] == 'lens_nesne' }
+    assert_equal [1.0, 2.0, 0.0], ln['kayit']['ogeler'][0]['p']
+    assert_equal 45.0, ln['kayit']['ogeler'][0]['a']
+    # Takım: aynı anahtar yeniden yazılır, boş yerler satırı siler.
+    grup = { ad: 'Kalabalık', takim: 'kalabalik', anahtar: 't9', merkez: [0, 0, 0] }
+    @server.receive(a, t: 'nesne_koy', lens: true, grup: grup, yerler: [{ id: 'nesne/lens/kup', p: [0, 0, 0] }, { id: 'nesne/lens/kup', p: [1, 0, 0] }])
+    @server.receive(a, t: 'nesne_koy', lens: true, grup: grup, yerler: [{ id: 'nesne/lens/kup', p: [0, 0, 0] }, { id: 'nesne/lens/kup', p: [1, 0, 0] }, { id: 'nesne/lens/kup', p: [2, 0, 0] }])
+    tab = JSON.parse(@model.get_attribute('LensRender', 'lens_nesneler'))
+    assert_equal 3, tab['t9']['ogeler'].length
+    # Silgi.
+    @server.receive(a, t: 'nesne_koy', lens: true, yerler: [{ id: 'nesne/lens/kup', p: [5, 5, 0] }])
+    @server.take
+    @server.receive(a, t: 'lens_nesne_sil', anahtar: 'n2')
+    out = @server.take
+    assert out.find { |m| m['t'] == 'lens_nesne_silindi' }['ok']
+    assert_nil out.find { |m| m['t'] == 'lens_nesne' }['kayit']
+    # Geri al: tablo yeniden okunur.
+    @model.set_attribute('LensRender', 'lens_nesneler', JSON.generate(tab.reject { |k, _| k == 'n1' }))
+    @sync.kaplama_geri_al
+    t = @server.take.find { |m| m['t'] == 'lens_nesneler' }['tablo']
+    assert t.key?('t9') && !t.key?('n1')
+    # SketchUp'a gönder: tek işlem, t9 üç kişilik grup.
+    ops = @model.operations.length
+    @server.receive(a, t: 'kaplama_gonder', desenler: {}, tanimlar: { 'nesne/lens/kup' => kup_tanimi('Küp') })
+    out = @server.take
+    s = out.find { |m| m['t'] == 'kaplama_gonder_sonuc' }
+    assert s['ok']
+    assert_equal 3, s['n']
+    assert_equal ops + 1, @model.operations.length
+    d = @model.definitions.find { |x| x.get_attribute('LensRender', 'lib') == 'nesne/lens/kup' }
+    refute_nil d
+    g = @model.entities.find { |e| e.is_a?(Sketchup::Group) && e.get_attribute('LensRender', 'anahtar') == 't9' }
+    assert_equal 3, g.entities.count
+    assert_equal({}, JSON.parse(@model.get_attribute('LensRender', 'lens_nesneler')))
+    assert_equal({}, out.find { |m| m['t'] == 'lens_nesneler' }['tablo'])
+  end
+
+  def test_library_object_places_instances_groups_and_season
+    a = @server.websocket_clients.first
+    @server.receive(a, t: 'nesne_koy', tanimlar: { 'nesne/lens/deneme' => kup_tanimi },
+                       yerler: [{ id: 'nesne/lens/deneme', p: [1, 2, 0], a: 90, s: 1.1 }])
+    assert @server.take.find { |m| m['t'] == 'nesne_sonuc' }['ok']
+    defn = @model.definitions.find { |d| d.get_attribute('LensRender', 'lib') == 'nesne/lens/deneme' }
+    refute_nil defn
+    assert_equal 'Lens · Deneme', defn.name
+    assert_equal 4, defn.entities.grep(Sketchup::Face).length
+    inst = @model.entities.grep(Sketchup::ComponentInstance).find { |e| e.definition == defn }
+    m = inst.transformation.to_a
+    assert_in_delta 1 / 0.0254, m[12], 1e-6
+    assert_in_delta 2 / 0.0254, m[13], 1e-6
+    assert_in_delta 1.1, Math.hypot(m[0], m[1]), 1e-9, 'ölçek'
+    assert_in_delta 1.1, m[1], 1e-9, '90° döner'
+    yaprak = @model.materials.find { |x| x.get_attribute('LensRender', 'parca') == 'yaprak' }
+    assert yaprak.get_attribute('LensRender', 'mevsim')
+    # İkinci yerleştirmede aynı tanım ve malzeme kullanılır (parça gönderilmese de).
+    nd = @model.definitions.count
+    nm = @model.materials.count
+    @server.receive(a, t: 'nesne_koy', tanimlar: {}, yerler: [{ id: 'nesne/lens/deneme', p: [5, 5, 0] }])
+    assert_equal nd, @model.definitions.count
+    assert_equal nm, @model.materials.count
+    # Takım: tek grup, merkezine göre; aynı anahtarla yeniden yazılır, boş liste grubu siler.
+    tk = { ad: 'Kalabalık', takim: 'kalabalik', anahtar: 'tk_1', merkez: [10, 0, 0] }
+    yer = ->(x) { { id: 'nesne/lens/deneme', p: [10 + x, 0, 0] } }
+    @server.receive(a, t: 'nesne_koy', tanimlar: {}, yerler: [yer.(0), yer.(1)], grup: tk)
+    g = @model.entities.grep(Sketchup::Group).find { |e| e.get_attribute('LensRender', 'anahtar') == 'tk_1' }
+    refute_nil g
+    assert_equal 2, g.entities.count
+    assert_in_delta 10 / 0.0254, g.transformation.to_a[12], 1e-6
+    assert_in_delta 1 / 0.0254, g.entities.to_a[1].transformation.to_a[12], 1e-6, 'grup içinde yerel'
+    @server.receive(a, t: 'nesne_koy', tanimlar: {}, yerler: [yer.(0), yer.(1), yer.(2)], grup: tk)
+    assert_equal 1, @model.entities.grep(Sketchup::Group).count { |e| e.get_attribute('LensRender', 'anahtar') == 'tk_1' }
+    assert_equal 3, g.entities.count
+    @server.receive(a, t: 'nesne_koy', tanimlar: {}, yerler: [], grup: tk)
+    refute g.valid?, 'boş takım silinir'
+    # Mevsim: yaprak rengi değişir, yaz eski renge döner; katalogla birlikte gelir.
+    @server.take
+    @server.receive(a, t: 'mevsim', v: 'kis')
+    assert_equal 'kis', @model.get_attribute('LensRender', 'mevsim')
+    assert_equal [148, 136, 118], [yaprak.color.red, yaprak.color.green, yaprak.color.blue]
+    assert @server.take.any? { |x| x['t'] == 'mevsim' && x['v'] == 'kis' }
+    @server.receive(a, t: 'mevsim', v: 'yaz')
+    assert_equal [80, 140, 60], [yaprak.color.red, yaprak.color.green, yaprak.color.blue]
+    @server.receive(a, t: 'lib_yenile')
+    assert_equal 'yaz', @server.take.find { |x| x['t'] == 'lib_list' }['mevsim']
+  end
+
+  def test_light_fixture_hangs_from_ceiling_and_exports_light
+    a = @server.websocket_clients.first
+    tanim = kup_tanimi('Spot').merge('isik' => { 'tip' => 'spot', 'k' => 3000, 'guc' => 1, 'aci' => 40 })
+    # Zemine tıklandı: yukarıda tavan yok -> 2,7 m yukarı; örnek kendi Kelvin'ini taşır.
+    @server.receive(a, t: 'nesne_koy', tanimlar: { 'isik/lens/spot' => tanim },
+                       yerler: [{ id: 'isik/lens/spot', ray: { o: [0, -2.5, 5], d: [0, 0, -1] }, montaj: 'tavan', isik: { tip: 'spot', k: 2400 } }])
+    assert @server.take.find { |m| m['t'] == 'nesne_sonuc' }['ok']
+    defn = @model.definitions.find { |d| d.get_attribute('LensRender', 'lib') == 'isik/lens/spot' }
+    inst = @model.entities.grep(Sketchup::ComponentInstance).find { |e| e.definition == defn }
+    assert_in_delta 2.7 / 0.0254, inst.transformation.to_a[14], 1e-3
+    @model.entities.modified(inst)
+    10.times { @sync.tick }
+    root = @server.take.find { |m| m['t'] == 'def' && m['id'] == 'root' }
+    c = root['children'].find { |x| x['def'] == "d#{defn.entityID}" }
+    assert_equal({ 'tip' => 'spot', 'k' => 2400, 'guc' => 1.0, 'aci' => 40.0 }, c['isik'])
+    isik = @model.materials.find { |x| x.get_attribute('LensRender', 'parca') == 'yaprak' }
+    refute_nil isik
+  end
+
+  def test_facade_insulation_split_and_generated_material
+    Dir.mktmpdir do |dir|
+      @sync.define_singleton_method(:kutup_dir) { dir }
+      a = @server.websocket_clients.first
+      floor = @model.entities.find { |e| e.is_a?(Sketchup::Face) }
+      z0 = floor.points.first.z
+      zemin = { o: [0, -2.5, 5], d: [0, 0, -1] }
+      @server.receive(a, t: 'cephe_mantola', ray: zemin, mod: 'tek')
+      assert @server.take.find { |m| m['t'] == 'cephe_sonuc' }['ok']
+      assert_in_delta z0 + 0.05 / 0.0254, floor.points.first.z, 1e-6, 'görülen tarafa 5 cm'
+      assert_equal 'cephe/lens/mantolama', floor.material.get_attribute('LensRender', 'lib')
+      # Küpün ön yüzü (grup içinde): hafif eğik çizgi yataya düzelir ve yüzün iki kenarına uzar.
+      kup = @scene[:cube].definition.entities
+      n = kup.grep(Sketchup::Edge).length
+      @server.receive(a, t: 'cephe_bol', ray1: { o: [-0.2, -1.5, 0.3], d: [0, 1, 0] }, ray2: { o: [0.2, -1.5, 0.33], d: [0, 1, 0] })
+      r = @server.take.find { |m| m['t'] == 'cephe_sonuc' }
+      assert r['ok'], r.inspect
+      e = kup.grep(Sketchup::Edge)[n]
+      refute_nil e, 'çizgi yüzün kendi grubuna'
+      assert_in_delta M, (e.end.position.x - e.start.position.x).abs, 1e-3, 'kenardan kenara'
+      assert_in_delta 0.3 * M, e.start.position.z, 1e-3, 'yataya düzeltildi'
+      assert_in_delta 0.3 * M, e.end.position.z, 1e-3
+      # Lens'in ürettiği desen Kütüphane\Cephe'ye yazılır, malzeme bir kez eklenir.
+      png = 'data:image/png;base64,' + ['89504e470d0a1a0a'].pack('H*').then { |b| [b].pack('m0') }
+      u = { id: 'cephe/lens/kompozit-antrasit', ad: 'Kompozit antrasit', renk: [60, 62, 66], png: png, w: 1.2, h: 0.6, derz: 10 }
+      @server.receive(a, t: 'mat_uygula', ray: zemin, mod: 'tek', uret: u)
+      out = @server.take.find { |m| m['t'] == 'mat_sonuc' }
+      assert out['ok']
+      mat = floor.material
+      assert_equal 'Kompozit antrasit', mat.name
+      assert_in_delta 1.2 / 0.0254, mat.texture.width, 1e-6
+      assert_in_delta 0.6 / 0.0254, mat.texture.height, 1e-6
+      assert_equal 1, Dir[File.join(dir, 'Cephe', '*.png')].length
+      @server.receive(a, t: 'cephe_derz', mat: out['id'], png: png, w: 1.5, h: 0.5, derz: 4)
+      assert_in_delta 1.5 / 0.0254, mat.texture.width, 1e-6
+      assert_in_delta 4.0, mat.get_attribute('LensRender', 'derz'), 1e-9
+    end
+  end
+
   def test_onayar_save_load_default
     require 'tmpdir'
     Dir.mktmpdir do |dir|

@@ -52,6 +52,7 @@ export const DEFAULTS = Object.freeze({
   exposure: 0,         // EV
   preset: '',          // eski tek hazır ayar (geriye uyum)
   zaman: 'ogle',       // zaman hazır ayarı: sabah | ogle | aksam (varsayılan Öğle, Özcan 03.12)
+  pencere: 0.35,       // gece pencere ışıkları: camların bu oranı sıcak ışıkla yanar (Kütüphane > Aydınlatma, v1)
   hava: '',            // hava hazır ayarı: acik | bulutlu | yagmur | kar | sis
 });
 
@@ -116,7 +117,7 @@ export function cleanSettings(raw) {
   s.day = Math.round(clamp(s.day, 1, daysInMonth(s.month)));
   // 0.4.70 ve öncesi: birikme ayrı değil, kar miktarından gelirdi.
   if (typeof raw.birikme !== 'number' && s.snowCover) s.birikme = smoothstep(0.05, 0.6, s.snow);
-  for (const k of ['cloud', 'fog', 'rain', 'snow', 'wind', 'wet', 'birikme']) s[k] = clamp(s[k], 0, 1);
+  for (const k of ['cloud', 'fog', 'rain', 'snow', 'wind', 'wet', 'birikme', 'pencere']) s[k] = clamp(s[k], 0, 1);
   // 0.3.7 ve öncesinde varsayılan fiziksel gökyüzüydü; o kayıtlar SketchUp renkleriyle açılsın.
   if (!(raw.v >= 2) && raw.sky === 'fiziksel' && !s.zaman) s.sky = 'sketchup';
   // v3 (0.4.92): 03.12 öncesi kayıtlarda SketchUp'ı izle açık kalmıştı (eski varsayılan); konum ve saat SketchUp'tan
@@ -455,6 +456,8 @@ function makeSnow() {
 
 export const surfaceUniforms = {
   uLensWet: { value: 0 }, uLensSnow: { value: 0 }, uLensSpec: { value: 1 },
+  // Gece (v1 Aydınlatma): gece payı (0 gündüz, 1 gece; SketchUp tonunda 0) ve yanan pencere oranı.
+  uLensGece: { value: 0 }, uLensPencere: { value: 0.35 },
   // 'SketchUp gibi' gölgelendirme (applySketchUpShading): açık/kapalı, Koyu, Açık, güneş şiddeti.
   uLensSU: { value: 0 }, uLensSUDark: { value: 0.45 }, uLensSULight: { value: 0.8 }, uLensSUKey: { value: 1 }, uLensSUSide: { value: 1.0 },
   // Dikey yüz çarpanı (doğrusal): yatay yüzle köşe her güneş açısında ayrılsın (Özcan 01.12).
@@ -564,9 +567,11 @@ function patchShader(shader) {
   shader.uniforms.uLensWet = surfaceUniforms.uLensWet;
   shader.uniforms.uLensSnow = surfaceUniforms.uLensSnow;
   shader.uniforms.uLensSpec = surfaceUniforms.uLensSpec;
+  shader.uniforms.uLensGece = surfaceUniforms.uLensGece;
+  shader.uniforms.uLensPencere = surfaceUniforms.uLensPencere;
   for (const k of ['uLensSU', 'uLensSUDark', 'uLensSULight', 'uLensSUKey', 'uLensSUSide', 'uLensSlopeBias', 'uLensSlopeBiasFar', 'uLensSlopeBiasMid', 'uLensSUVert', 'uLensSUBack', 'uLensSunDir', 'uLensSUGraded', 'uLensSUKnee', 'uLensSUAxis', 'uLensDTone', 'uLensDToneNear', 'uLensDToneLen', 'uLensDToneVert']) shader.uniforms[k] = surfaceUniforms[k];
   shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', '#include <common>\nvarying vec3 vLensN;\nuniform vec3 uLensSunDir;')
+    .replace('#include <common>', '#include <common>\nvarying vec3 vLensN;\nvarying vec3 vLensW;\nuniform vec3 uLensSunDir;')
     // Gölge normal kaydırması yüzün ön normali yönündeydi. Güneş yüzün arkasından gelince
     // (ör. ters dönmüş yüzler) nokta ışıktan uzağa kayıp yüz kendi gölgesinde kalıyordu:
     // Hürriyet'teki ters yüzler hep koyu ve düz (Testçi 0.4.43). Kaydırma artık güneş tarafına.
@@ -576,11 +581,16 @@ function patchShader(shader) {
     .replace('#include <defaultnormal_vertex>', `#include <defaultnormal_vertex>
 #ifdef USE_BATCHING
 vLensN = normalize(mat3(modelMatrix) * mat3(batchingMatrix) * objectNormal);
+vLensW = (modelMatrix * batchingMatrix * vec4(position, 1.0)).xyz;
+#elif defined(USE_INSTANCING)
+vLensN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal);
+vLensW = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;
 #else
 vLensN = normalize(mat3(modelMatrix) * objectNormal);
+vLensW = (modelMatrix * vec4(position, 1.0)).xyz;
 #endif`);
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', '#include <common>\nvarying vec3 vLensN;\nuniform float uLensWet, uLensSnow, uLensSpec, uLensSU, uLensSUDark, uLensSULight, uLensSUKey, uLensSUSide, uLensSlopeBias, uLensSlopeBiasFar, uLensSlopeBiasMid, uLensSUVert, uLensSUBack, uLensSUGraded, uLensSUKnee, uLensSUAxis, uLensDTone, uLensDToneNear, uLensDToneLen, uLensDToneVert;\nuniform vec3 uLensSunDir;\nfloat lensSlope = 0.0;\nfloat lensSlopeB = 0.0;\nvec3 lensToSRGB(vec3 c) { c = max(c, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }\nvec3 lensToLin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }')
+    .replace('#include <common>', '#include <common>\nvarying vec3 vLensN;\nvarying vec3 vLensW;\nuniform float uLensGece, uLensPencere;\nuniform float uLensWet, uLensSnow, uLensSpec, uLensSU, uLensSUDark, uLensSULight, uLensSUKey, uLensSUSide, uLensSlopeBias, uLensSlopeBiasFar, uLensSlopeBiasMid, uLensSUVert, uLensSUBack, uLensSUGraded, uLensSUKnee, uLensSUAxis, uLensDTone, uLensDToneNear, uLensDToneLen, uLensDToneVert;\nuniform vec3 uLensSunDir;\nfloat lensSlope = 0.0;\nfloat lensSlopeB = 0.0;\nvec3 lensToSRGB(vec3 c) { c = max(c, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }\nvec3 lensToLin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }')
     .replace('#include <shadowmap_pars_fragment>', lensShadowPars + lensCascadeFn)
     .replace('#include <lights_fragment_begin>', `#if NUM_DIR_LIGHTS > 0
       {
@@ -634,6 +644,14 @@ vLensN = normalize(mat3(modelMatrix) * objectNormal);
           reflectedLight.indirectDiffuse = vec3(0.0);
         }
       }`)
+    // Gece pencere ışıkları (v1 Aydınlatma, fikir 10): saydam yüzeyler (cam) gece hücre hücre (1,5 m × 3 m kat)
+    // rastgele sıcak ışıkla yanar; oran Aydınlatma panelindeki çubuk. Gündüz ve SketchUp tonunda yok.
+    .replace('#include <opaque_fragment>', `if (uLensGece > 0.001 && uLensPencere > 0.001 && diffuseColor.a < 0.95) {
+        vec3 lensC = floor(vec3(vLensW.xy / 1.5, vLensW.z / 3.0));
+        float lensH = fract(sin(dot(lensC, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+        if (lensH < uLensPencere) outgoingLight += vec3(1.0, 0.72, 0.42) * (0.6 + 0.6 * fract(lensH * 91.7)) * uLensGece;
+      }
+      #include <opaque_fragment>`)
     // Mesafe tonu: ekrana giden sRGB renkte (0.4.54'teki ara görüntü çarpımıyla aynı sonuç).
     .replace('#include <colorspace_fragment>', `#include <colorspace_fragment>
 #ifndef LENS_NO_DTONE
@@ -658,7 +676,7 @@ vLensN = normalize(mat3(modelMatrix) * objectNormal);
 /** Bir MeshStandardMaterial'ı ıslaklık/kar için hazırlar. */
 export function patchMaterial(m) {
   m.onBeforeCompile = patchShader;
-  m.customProgramCacheKey = () => 'lens-yuzey-16';
+  m.customProgramCacheKey = () => 'lens-yuzey-17';
   return m;
 }
 
@@ -972,7 +990,9 @@ export class Environment {
     const r = this.radius;
     const far = this.sunFar;
     // İkinci (uzak) harita yalnız keskin gölgeler açıkken.
-    const cascade = this.sun.castShadow && this.shadowFit !== false && !!camera && !!box && r > 0;
+    // Model kutusu henüz yokken de açık (0.4.99): ilk parça gelince gölge ışığı sayısı değişip tüm
+    // gölgelendiriciler yeniden derlenmesin (ilk yüklemede tam bir derleme turu, Testçi 0.4.98).
+    const cascade = this.sun.castShadow && this.shadowFit !== false && !!camera;
     if (far.castShadow !== cascade) { far.castShadow = cascade; far.shadow.needsUpdate = true; }
     if (this.sunMid.castShadow !== cascade) { this.sunMid.castShadow = cascade; this.sunMid.shadow.needsUpdate = true; }
     if (!this.sun.castShadow || !box || !(r > 0)) return;
@@ -1231,6 +1251,9 @@ export class Environment {
     this.renderer.toneMappingExposure = exp;
     surfaceUniforms.uLensSpec.value = 1;
     surfaceUniforms.uLensSU.value = 0;
+    surfaceUniforms.uLensGece.value = this.suShade ? 0 : night;
+    surfaceUniforms.uLensPencere.value = s.pencere;
+    this.gece = this.suShade ? 0 : night;
     if (this.suShade) this.applySketchUpShading();
     this.placeLight();
 

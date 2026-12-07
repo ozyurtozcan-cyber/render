@@ -3,6 +3,8 @@
 # SketchUp olmadan test için en küçük sahte SketchUp Ruby API'si.
 # Yalnızca Lens'in kullandığı yöntemleri taklit eder.
 
+require 'fileutils'
+
 module Sketchup
   class << self
     attr_accessor :fake_model
@@ -67,6 +69,15 @@ module Sketchup
     def erase!
       @valid = false
     end
+
+    # Öznitelikler (tanım, örnek, grup): Material kendi sözlüğünü tutar.
+    def get_attribute(dict, key, default = nil)
+      ((@attrs ||= {})[dict] || {}).fetch(key, default)
+    end
+
+    def set_attribute(dict, key, value)
+      ((@attrs ||= {})[dict] ||= {})[key] = value
+    end
   end
 
   class Layer < Entity
@@ -109,13 +120,98 @@ module Sketchup
       @name
     end
 
-    def texture
-      nil
+    attr_reader :texture
+
+    # Doku: dosya yolu verilince (SketchUp gibi) varsayılan 1 m boyunda.
+    def texture=(path)
+      @texture = path ? Texture.new(path) : nil
+    end
+
+    def colorize_type
+      0
+    end
+
+    def get_attribute(dict, key, default = nil)
+      ((@attrs ||= {})[dict] || {}).fetch(key, default)
+    end
+
+    def set_attribute(dict, key, value)
+      ((@attrs ||= {})[dict] ||= {})[key] = value
     end
   end
 
+  class Texture
+    attr_reader :filename, :width, :height
+
+    def initialize(path)
+      @filename = path
+      @width = 39.3701
+      @height = 39.3701
+    end
+
+    def size=(v)
+      w, h = v.is_a?(Array) ? v : [v, v * @height / @width]
+      @width = w.to_f
+      @height = h.to_f
+    end
+
+    def image_width
+      256
+    end
+
+    def image_height
+      256
+    end
+
+    # Ortalama renk örneklemesi ve geçici kopya için.
+    def image_rep(_colorize = false)
+      src = @filename
+      Object.new.tap do |r|
+        r.define_singleton_method(:save_file) { |dst| FileUtils.cp(src, dst) }
+      end
+    end
+  end
+
+  # Doku koordinatı: düzlem izdüşümü (u = x, v = y ya da z) / doku boyu.
+  class UVHelper
+    def initialize(face, front)
+      @face = face
+      @front = front
+    end
+
+    def get_front_UVQ(pt)
+      uvq(pt)
+    end
+
+    def get_back_UVQ(pt)
+      uvq(pt)
+    end
+
+    def uvq(pt)
+      mat = @front ? @face.material : @face.back_material
+      t = mat&.texture
+      w = t ? t.width : 39.3701
+      h = t ? t.height : 39.3701
+      n = @face.normal
+      v = n.z.abs > 0.9 ? pt.y : pt.z
+      Geom::Point3d.new(pt.x / w, v / h, 1.0)
+    end
+  end
+
+  def self.create_texture_writer
+    Object.new
+  end
+
   class Drawingelement < Entity
-    attr_accessor :material, :hidden, :layer, :parent
+    attr_accessor :hidden, :layer, :parent
+    attr_reader :material
+
+    # SketchUp gibi: boyanınca içinde durduğu öğe listesine "değişti" bildirilir.
+    def material=(m)
+      @material = m
+      ents = @parent.respond_to?(:entities) ? @parent.entities : nil
+      ents.modified(self) if ents.respond_to?(:modified)
+    end
 
     # SketchUp, kullanıcı bir grubun içindeyken açık yoldaki HER tanımın
     # öğelerini o tanıma kadar birikmiş dönüşümle (dünya koordinatında) verir
@@ -174,6 +270,62 @@ module Sketchup
       PolygonMesh.new(tr ? @points.map { |p| p.transform(tr) } : @points)
     end
 
+    def points
+      @points
+    end
+
+    def get_UVHelper(front = true, _back = true, _tw = nil)
+      UVHelper.new(self, front)
+    end
+
+    def edges
+      @points.each_with_index.map do |p, k|
+        q = @points[(k + 1) % @points.length]
+        e = Edge.new([p.x, p.y, p.z], [q.x, q.y, q.z])
+        e.faces = [self]
+        e
+      end
+    end
+
+    def vertices
+      @points.map { |p| Vertex.new(p) }
+    end
+
+    Loop = Struct.new(:edges, :outer) do
+      def outer?
+        outer
+      end
+    end
+
+    def loops
+      [Loop.new(edges, true)]
+    end
+
+    def plane
+      n = raw_normal
+      a = @points[0]
+      [n.x, n.y, n.z, -(n.x * a.x + n.y * a.y + n.z * a.z)]
+    end
+
+    # İtme/çekme: yüz normali yönünde taşınır (yan yüzler kurulmaz; sınamada yeter).
+    def pushpull(d)
+      n = raw_normal
+      @points = @points.map { |p| Geom::Point3d.new(p.x + n.x * d, p.y + n.y * d, p.z + n.z * d) }
+      (@pushed ||= []) << d
+      nil
+    end
+
+    attr_reader :pushed
+
+    def raw_normal
+      a, b, c = @points
+      u = [b.x - a.x, b.y - a.y, b.z - a.z]
+      v = [c.x - a.x, c.y - a.y, c.z - a.z]
+      n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+      l = Math.sqrt(n.sum { |x| x * x })
+      Geom::Vector3d.new(*n.map { |x| x / l })
+    end
+
     def normal
       a, b, c = @points
       u = [b.x - a.x, b.y - a.y, b.z - a.z]
@@ -200,8 +352,8 @@ module Sketchup
 
     def initialize(a, b)
       super()
-      @a = Geom::Point3d.new(*a)
-      @b = Geom::Point3d.new(*b)
+      @a = a.is_a?(Geom::Point3d) ? a : Geom::Point3d.new(*a)
+      @b = b.is_a?(Geom::Point3d) ? b : Geom::Point3d.new(*b)
       @faces = []
     end
 
@@ -238,7 +390,19 @@ module Sketchup
     end
   end
 
-  class Group < ComponentInstance; end
+  class Group < ComponentInstance
+    attr_accessor :name
+
+    def entities
+      definition.entities
+    end
+
+    def erase!
+      return unless valid?
+      @valid = false
+      parent.entities.remove(self) if parent.respond_to?(:entities)
+    end
+  end
 
   class Entities
     include Observable
@@ -277,13 +441,30 @@ module Sketchup
       add(Group.new(defn, tr))
     end
 
+    def add_group
+      add(Group.new(ComponentDefinition.new('Grup'), Geom::Transformation.new))
+    end
+
+    def clear!
+      @items.dup.each { |e| remove(e) }
+    end
+
+    # Gerçek API gibi: çokgen ağdan yüzler (her çokgen bir yüz), hepsine aynı malzeme.
+    def add_faces_from_mesh(mesh, _flags = 0, mat = nil)
+      mesh.polygons.each do |poly|
+        f = add_face(*poly.map { |i| p = mesh.points[i.abs - 1]; [p.x, p.y, p.z] })
+        f.material = mat if mat
+      end
+      mesh.polygons.length
+    end
+
     def modified(e)
       notify(:onElementModified, self, e)
     end
 
     def remove(e)
-      @items.delete(e)
-      e.erase!
+      return unless @items.delete(e)
+      e.erase! if e.valid?
       notify(:onElementRemoved, self, e.entityID)
     end
 
@@ -347,7 +528,8 @@ module Sketchup
       @items.each(&blk)
     end
 
-    def add(name, rgb, alpha = 1.0)
+    def add(name, rgb = [200, 200, 200], alpha = 1.0)
+      name = "#{name}#{@items.count { |x| x.name.start_with?(name) }}" if @items.any? { |x| x.name == name }
       m = Material.new(name, rgb, alpha)
       @items << m
       notify(:onMaterialAdd, self, m)
@@ -562,10 +744,104 @@ module Sketchup
       @modified = true
       true
     end
+
+    def abort_operation
+      true
+    end
+
+    # Işın testi: kök ve iç içe gruplardaki yüzler (üçgen yelpazesi), en yakın vuruş.
+    def raytest(ray, _wysiwyg = true)
+      o, d = ray
+      best = nil
+      walk = lambda do |ents, tr, path|
+        ents.each do |e|
+          next if e.respond_to?(:hidden?) && e.hidden?
+          if e.is_a?(Sketchup::Face)
+            pts = e.points.map { |p| p.transform(tr) }
+            (1...(pts.length - 1)).each do |k|
+              t = Sketchup::Model.tri_hit(o, d, pts[0], pts[k], pts[k + 1])
+              best = [t, path + [e]] if t && (best.nil? || t < best[0])
+            end
+          elsif e.is_a?(Sketchup::ComponentInstance)
+            walk.call(e.definition.entities, tr * e.transformation, path + [e])
+          end
+        end
+      end
+      walk.call(@entities, Geom::Transformation.new, [])
+      return nil unless best
+      t = best[0]
+      [Geom::Point3d.new(o.x + d.x * t, o.y + d.y * t, o.z + d.z * t), best[1]]
+    end
+
+    def self.tri_hit(o, d, a, b, c)
+      e1 = [b.x - a.x, b.y - a.y, b.z - a.z]
+      e2 = [c.x - a.x, c.y - a.y, c.z - a.z]
+      dv = [d.x, d.y, d.z]
+      cr = ->(u, v) { [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]] }
+      dt = ->(u, v) { u[0] * v[0] + u[1] * v[1] + u[2] * v[2] }
+      pv = cr.(dv, e2)
+      det = dt.(e1, pv)
+      return nil if det.abs < 1e-12
+      tv = [o.x - a.x, o.y - a.y, o.z - a.z]
+      u = dt.(tv, pv) / det
+      return nil if u.negative? || u > 1
+      qv = cr.(tv, e1)
+      v = dt.(dv, qv) / det
+      return nil if v.negative? || u + v > 1
+      t = dt.(e2, qv) / det
+      t.positive? ? t : nil
+    end
   end
 end
 
 module Geom
+  # Görüntüleyicinin gönderdiği üçgenlerden tanım kurmak için (gerçek API: noktalar tekilleşir, 1'den başlar).
+  class PolygonMesh
+    AUTO_SOFTEN = 4
+    SMOOTH_SOFT_EDGES = 8
+    attr_reader :points, :polygons
+
+    def initialize(_np = 0, _npoly = 0)
+      @points = []
+      @polygons = []
+    end
+
+    def add_point(pt)
+      i = @points.index { |q| (q.x - pt.x).abs < 1e-9 && (q.y - pt.y).abs < 1e-9 && (q.z - pt.z).abs < 1e-9 }
+      return i + 1 if i
+      @points << pt
+      @points.length
+    end
+
+    def add_polygon(*idx)
+      @polygons << idx.flatten
+      @polygons.length
+    end
+  end
+
+  # İki doğrunun (nokta, yön) kesişimi; paralelse ya da kesişmiyorsa nil.
+  def self.intersect_line_line(l1, l2)
+    p, u = l1
+    q, v = l2
+    w = [p.x - q.x, p.y - q.y, p.z - q.z]
+    dot = ->(a, b) { a[0] * b[0] + a[1] * b[1] + a[2] * b[2] }
+    uu = [u.x, u.y, u.z]
+    vv = [v.x, v.y, v.z]
+    a = dot.(uu, uu)
+    b = dot.(uu, vv)
+    c = dot.(vv, vv)
+    d = dot.(uu, w)
+    e = dot.(vv, w)
+    den = a * c - b * b
+    return nil if den.abs < 1e-12
+    s = (b * e - c * d) / den
+    t = (a * e - b * d) / den
+    p1 = [p.x + uu[0] * s, p.y + uu[1] * s, p.z + uu[2] * s]
+    p2 = [q.x + vv[0] * t, q.y + vv[1] * t, q.z + vv[2] * t]
+    return nil if p1.zip(p2).sum { |x, y| (x - y)**2 } > 1e-8
+    Point3d.new(*p1)
+  end
+
   class Point3d
     attr_reader :x, :y, :z
 
@@ -596,6 +872,10 @@ module Geom
     def normalize
       l = Math.sqrt(x * x + y * y + z * z)
       Vector3d.new(x / l, y / l, z / l)
+    end
+
+    def dot(o)
+      x * o.x + y * o.y + z * o.z
     end
   end
 

@@ -12,6 +12,7 @@
 export function initScenes({ send, isFollowing, setFollow, currentView, flash }) {
   let su = [];          // SketchUp sahneleri [{ name, cam, old_lens }]
   let lens = [];        // Lens sahneleri [{ name, cam }]
+  let sinir = 200;      // en çok Lens sahnesi (eklenti söyler; 0.4.98)
   let suSel = null;     // SketchUp'ta seçili sahne
   let lensSel = null;   // Lens'te seçili Lens sahnesi (varsa o öne çıkar)
   const listeners = [];
@@ -49,6 +50,7 @@ export function initScenes({ send, isFollowing, setFollow, currentView, flash })
   // Yeşil +: Lens sahnesi ekler (SketchUp'a sahne eklemez).
   function add(given) {
     const typed = typeof given === 'string' ? given.trim() : '';
+    if (lens.length >= sinir) { flash(`En çok ${sinir} Lens sahnesi eklenebilir.`); return null; }
     const name = uniqueName(typed.slice(0, 64));
     lens.push({ name, cam: currentView() });
     lensSel = name;
@@ -91,7 +93,8 @@ export function initScenes({ send, isFollowing, setFollow, currentView, flash })
       suSel = sel;
       changed();
     },
-    setLens(list) {
+    setLens(list, enCok) {
+      if (enCok > 0) sinir = enCok;
       lens = Array.isArray(list) ? list.filter((s) => s && typeof s.name === 'string' && s.cam) : [];
       if (lensSel && !lens.some((s) => s.name === lensSel)) lensSel = null;
       changed();
@@ -101,6 +104,7 @@ export function initScenes({ send, isFollowing, setFollow, currentView, flash })
       su = su.filter((s) => s.name !== name); // SketchUp'tan silindi (liste birazdan eklentiden de gelir)
       // Aynı adlı başka bir Lens sahnesi varsa taşınan "(2)" gibi yeni adla eklenir; aynı kamera ise tekrar eklenmez.
       const same = lens.find((s) => s.name === name && JSON.stringify(s.cam) === JSON.stringify(cam));
+      if (!same && lens.length >= sinir) { flash(`En çok ${sinir} Lens sahnesi olabilir; "${name}" taşınamadı.`); return; }
       const nm = same ? same.name : uniqueName(name);
       if (!same) lens.push({ name: nm, cam });
       lensSel = nm;

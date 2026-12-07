@@ -127,11 +127,18 @@ const { chromium } = require('playwright');
   // Ayarlar çarkı > Fare: sol tuşa Orbit, sağ tuşu boşalt (Pan yan tuşa geçer) ; yeniden yüklenince hatırlanır.
   await page.click('#rail-alt .rb.ayar');
   await page.click('#ayar-pop .fare');
-  await page.click('#fare-pop .fi[data-btn="sol"] > button');
-  await page.click('#fare-pop .fl button[data-v="dondur"]');
-  // Seçili işlev listede görünmez; bir işlev tek tuşta (Özcan 03.12): Pan yan tuşa verilince sağ tuş boşalır.
-  await page.click('#fare-pop .fi[data-btn="yan"] > button');
-  await page.click('#fare-pop .fl button[data-v="kaydir"]');
+  // 1.0.1 (Özcan 05.12): atanmış işlev listede görünmez, tuşlar arasında sürüklenerek taşınır (takas).
+  // Orbit tekerlekten sol tuşa (tekerlek boşalır), sonra Pan sağ tuştan tekerleğe (sağ tuş boşalır).
+  const tasi = async (k, h) => {
+    const a = await page.locator(`#fare-pop .fi[data-btn="${k}"] .fb`).boundingBox();
+    const b = await page.locator(`#fare-pop .fi[data-btn="${h}"] > button:not(.fb)`).boundingBox();
+    const y = a.y + a.height / 2, x0 = a.x + a.width / 2, x1 = b.x + b.width / 2;
+    await page.mouse.move(x0, y); await page.mouse.down();
+    for (let i = 1; i <= 6; i++) await page.mouse.move(x0 + (x1 - x0) * i / 6, y);
+    await page.mouse.up();
+  };
+  await tasi('orta', 'sol');
+  await tasi('sag', 'orta');
   await page.click('#rail-alt .rb.ayar');
   await page.reload();
   await page.waitForFunction(() => window.lens && window.lens.defs.size >= 5, null, { timeout: 20000 });

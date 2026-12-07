@@ -11,15 +11,17 @@ const { chromium } = require('playwright');
   await page.waitForFunction(() => window.lens && window.lens.defs.size >= 5, null, { timeout: 20000 });
   await page.evaluate(() => { try { localStorage.clear(); } catch (e) {} });
   const r = {};
+  // Tema düğmesi Ayarlar şeridinde (1.0.1): şerit kapalıysa önce açılır.
+  const temaBas = async () => { if (await page.evaluate(() => document.getElementById('ayar-pop').classList.contains('hidden'))) await page.click('#rail-alt .rb.ayar'); await page.click('#ayar-pop > button.tema'); };
   const box = (sel) => page.evaluate((s) => { const b = document.querySelector(s).getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom].map(Math.round); }, sel);
   const visible = () => page.evaluate(() => [...document.querySelectorAll('section.mod')].filter((s) => !s.classList.contains('hidden')).map((s) => s.id));
   r.cubuk = await box('#bar');
   // Ada: ikonların altında yazı yok, ad fare üstüne gelince ipucu olarak çıkar.
   r.ikonlar = await page.evaluate(() => [...document.querySelectorAll('#bar .tb')].map((b) => ({ yazi: b.textContent.trim(), ipucu: b.dataset.tip })));
-  // Ortam düğmesi kalktı (Özcan 02.12); ipucu denetimi Malzeme düğmesiyle.
+  // Ortam düğmesi kalktı (Özcan 02.12); ipucu denetimi Görsel düğmesiyle (v1.0: Malzeme Kütüphane'ye taşındı).
   r.ortamYok = await page.evaluate(() => !document.querySelector('#bar button[data-mod="ortam"]') && !document.querySelector('#info-card #env-reset'));
-  await page.hover('#bar button[aria-label="Malzeme"]');
-  r.ipucuGorunur = await page.evaluate(() => getComputedStyle(document.querySelector('#bar button[aria-label="Malzeme"]'), '::after').content);
+  await page.hover('#b-gorsel');
+  r.ipucuGorunur = await page.evaluate(() => getComputedStyle(document.querySelector('#b-gorsel'), '::after').content);
   // Tema: varsayılan koyu, açığa geçince renkler değişir ve hatırlanır.
   r.temaVarsayilan = await page.evaluate(() => document.documentElement.dataset.t);
   r.acikBaslangic = await visible();
@@ -39,7 +41,7 @@ const { chromium } = require('playwright');
   r.sagKenar = await page.evaluate(() => {
     const rail = document.getElementById('rail').getBoundingClientRect(), k = document.getElementById('corner').getBoundingClientRect();
     const bs = [...document.querySelectorAll('#rail .rb:not(.pm):not(.saat):not(.hava)')], pm = [...document.querySelectorAll('#rail .rb.pm')].map((b) => b.dataset.mod);
-    return { grupDugmesiYok: !document.querySelector('[data-mod="gruplar"]'), ayarDisliYok: !document.querySelector('[data-mod="ayarlar"]'), panelDugmeleri: pm.join() === '', oniki: bs.length === 2, temaSagUstte: (() => { const t = document.getElementById('b-tema').getBoundingClientRect(); return Math.round(t.right) === 1264 && Math.round(t.top) === 16 && ['Koyu', 'Açık', 'Cam', 'Pafta', 'Kâğıt'].includes(document.getElementById('b-tema').getAttribute('aria-label')); })(), kameraBolumuYok: getComputedStyle(document.getElementById('controls')).display === 'none', yaziYok: bs.every((b) => b.textContent.trim() === ''),
+    return { grupDugmesiYok: !document.querySelector('[data-mod="gruplar"]'), ayarDisliYok: !document.querySelector('[data-mod="ayarlar"]'), panelDugmeleri: pm.join() === '', oniki: bs.length === 2, temaSagUstte: !document.getElementById('b-tema') && ['Koyu', 'Açık', 'Cam', 'Pafta', 'Kâğıt'].includes(document.querySelector('#ayar-pop > button.tema').getAttribute('aria-label')) /* 1.0.1: tema Ayarlar şeridinde */, kameraBolumuYok: getComputedStyle(document.getElementById('controls')).display === 'none', yaziYok: bs.every((b) => b.textContent.trim() === ''),
       sagda: Math.round(rail.right) === 1264, hapOrtada: Math.abs((k.left + k.right) / 2 - 640) <= 1 && Math.abs((rail.top + rail.bottom) / 2 - 360) <= 1 /* sütun sağ kenarda ortada, Ayarlar ayrı kapta altta (Özcan 03.12 14:22-14:23) */ && (() => { const a = document.getElementById('rail-alt').getBoundingClientRect(); return Math.round(a.bottom) === 704 && Math.round(a.right) === 1264 && a.top - rail.bottom >= 4 && document.querySelectorAll('#rail-alt .rb').length === 1; })(), adlar: bs.every((b) => b.getAttribute('aria-label')) };
   });
   r.ikinciBasinKapanir = (await visible()).length === 0;
@@ -75,10 +77,10 @@ const { chromium } = require('playwright');
     const biner = [...document.querySelectorAll('button, .rb')].filter((x) => x !== document.querySelector(sel) && x.offsetParent).some((x) => { const r = x.getBoundingClientRect(); return r.width && r.left < q.right && r.right > q.left && r.top < q.bottom && r.bottom > q.top; });
     return { goster: getComputedStyle(t).display === 'block', yon: ['sag', 'ust', 'alt'].find((k) => t.classList.contains(k)) || 'sol', dy: Math.round((q.top + q.height / 2) - (b.top + b.height / 2)), biner, ekranda: q.left >= 0 && q.right <= innerWidth, yazi: t.textContent }; }, sel); };
   r.ipucuRay = await ipucu('#rail .rb.hava');
-  r.ipucuBar = await ipucu('#bar button[aria-label="Malzeme"]');
+  r.ipucuBar = await ipucu('#b-gorsel');
   await page.mouse.move(600, 400);
   r.ipucuOk = r.ipucuRay.goster && Math.abs(r.ipucuRay.dy) <= 1 && !r.ipucuRay.biner && r.ipucuRay.ekranda
-    && r.ipucuBar.goster && !r.ipucuBar.biner && r.ipucuBar.ekranda && r.ipucuBar.yazi === 'Malzeme (Yakında)';
+    && r.ipucuBar.goster && !r.ipucuBar.biner && r.ipucuBar.ekranda && r.ipucuBar.yazi === 'Görsel / Video (Yakında)';
   r.fpsTiklamaKartAcmaz = await page.evaluate(() => document.getElementById('test-card').classList.contains('hidden'));
   await page.click('#b-test');
   r.fpsKarti = await page.evaluate(() => { const t = document.getElementById('test-card'); return !t.classList.contains('hidden') && !t.querySelector('#c-res-auto') && !!t.querySelector('#perf-run'); });
@@ -89,7 +91,7 @@ const { chromium } = require('playwright');
   r.ayarSerit = await page.evaluate(() => {
     const g = document.querySelector('#rail-alt .rb.ayar'), s = document.getElementById('ayar-pop'), q = s.getBoundingClientRect(), k = document.getElementById('rail').getBoundingClientRect();
     return !s.classList.contains('hidden') && g.classList.contains('on') && g === document.querySelector('#rail-alt .rb') && !document.querySelector('#rail .rb.ayar')
-      && [...s.children].map((b) => b.getAttribute('aria-label')).join() === 'Kenarlık,Çizgiler,Zemin,Fare,Arayüz Boyu' && Math.round(q.height) === 50 && Math.round(k.left - q.right) === 4
+      && [...s.children].filter((b) => !b.hidden).map((b) => b.getAttribute('aria-label')).join() === 'Koyu,Kenar,Çizgiler,Zemin,Fare,Arayüz Boyu' /* toplanan düğmeler yalnız toplanınca görünür (06.12) */ && Math.round(q.height) === 50 && Math.round(k.left - q.right) === 4
       && !document.querySelector('#rail .rb[aria-label="Zemin"], #rail .rb[aria-label="Çizgiler"], #rail .rb.fare');
   });
   // Kenarlık düğmesi (Özcan 03.12 12:58): bastıkça kap kenarı var/yok, kalınlık değişmez, tercih saklanır.
@@ -147,7 +149,8 @@ const { chromium } = require('playwright');
       gorunumDugmeleriVar: getComputedStyle(document.querySelector('#vpad .vp-grid')).display !== 'none',
       raydaGorunumYok: ![...document.querySelectorAll('#rail button')].some((b) => b.getAttribute('aria-label') === 'Görünüm Paneli'),
       yesilArti: getComputedStyle(document.querySelector('#stage .vp-add')).color === 'rgb(46, 204, 113)',
-      kirmiziCarpi: getComputedStyle(document.querySelector('#stage .vp-x')).color === 'rgb(255, 74, 61)',
+      // Satır: Sahne (solda, artının eski yeri), logo, yeşil + (sağda); × yok (Özcan 05.12 23:51).
+      satirSirasi: [...document.querySelectorAll('#stage .vp-head button')].map((b) => b.className.split(' ')[0]).join() === 'vp-sahne,vp-logo-b,vp-add' && !document.querySelector('#stage .vp-x'),
       artiEnAltta: y('#stage .vp-head') > y('#vpad .vp-grid') && y('#stage .vp-head') > y('#stage .stage-list') };
   });
   r.sahnePaneliYok = (await visible()).length === 0;
@@ -202,8 +205,8 @@ const { chromium } = require('playwright');
   // Hepsi tek düzlemde: yalnız kapsayıcı döndürülür.
   r.duzlem = await page.evaluate(() => getComputedStyle(document.getElementById('dock')).transform !== 'none' &&
     ['#dock-body', '#vpad', '#stage .stage-list', '#b-sahne'].every((q) => getComputedStyle(document.querySelector(q)).transform === 'none'));
-  // × bütün bölümü kapatır, Sahne düğmesi gelir; düğme yeniden açar ve kaybolur.
-  await page.click('#stage .vp-x');
+  // Satırdaki Sahne düğmesi bütün bölümü kapatır, alttaki Sahne düğmesi gelir; o yeniden açar ve kaybolur.
+  await page.click('#stage .vp-sahne');
   const bolumKapali = await page.evaluate(() => document.getElementById('dock-body').classList.contains('hidden') && getComputedStyle(document.getElementById('b-sahne')).display !== 'none');
   // Sahne düğmesi: adı Sahne, boyu Ayarlar kabıyla aynı; ipucu düğmenin dikey ortasından sağa (Özcan 04.12 00:32).
   r.sahneBoy = await page.evaluate(() => { const s = document.getElementById('b-sahne'), a = document.getElementById('rail-alt'); // sahne bloğu eğik (perspektif): CSS boyu karşılaştırılır
@@ -268,7 +271,7 @@ const { chromium } = require('playwright');
     return { ustte: document.querySelector('#rail .rb').classList.contains('saat'), sira: sira.join() === 'gun,ay,sehir,golge,kuzey,saat',
       uc: ['Sabah', 'Öğle', 'Akşam', 'Gece'].every((a) => p.querySelector(`.gs.saat .gl button[aria-label="${a}"]`)) && p.querySelectorAll('.gs.saat .gl button').length === 4,
       golge: [...p.querySelectorAll('.gs.golge .gl button')].map((b) => b.dataset.tip || b.title).join() === 'SketchUp Gölgesini İzle,Keskin Gölge,Güneş Tonları,Mesafe Tonu',
-      solda: q.right <= k.left, aksam: window.lens.env.settings.zaman === 'aksam' && p.querySelector('.gs.saat button[data-v="aksam"]').hidden && (p.querySelector('.gs.saat > .ld').dataset.tip || p.querySelector('.gs.saat > .ld').title) === 'Saat: Akşam' }; });
+      solda: q.right <= k.left, aksam: window.lens.env.settings.zaman === 'aksam' && p.querySelector('.gs.saat button[data-v="aksam"]').hidden && (p.querySelector('.gs.saat > .ld').dataset.tip || p.querySelector('.gs.saat > .ld').title) === 'Akşam' }; });
   // Dikey seçici (Özcan 03.12 14:10): Akşam seçiliyken Sabah, Öğle üstte; Gece altta.
   await page.click('#saat-pop .gs.saat > .ld');
   r.kolSaati.secici = await page.evaluate(() => { const g = document.querySelector('#saat-pop .gs.saat'), v = (l) => [...l.children].filter((y) => !y.hidden).map((y) => y.dataset.v).join(); const u = g.querySelector('.gl.yukari'), a = g.querySelector('.gl:not(.yukari)'); return v(u) === 'sabah,ogle' && v(a) === 'gece' && u.getBoundingClientRect().bottom <= g.getBoundingClientRect().top && a.getBoundingClientRect().top >= g.getBoundingClientRect().bottom; });
@@ -356,23 +359,23 @@ const { chromium } = require('playwright');
   await page.click('#b-test'); // test kartını yalnız hız göstergesi düğmesi açar (Özcan 02.12)
   await page.waitForTimeout(700);
   r.testKarti = await page.evaluate(() => { const q = document.getElementById('test-card').getBoundingClientRect(), h = document.getElementById('corner').getBoundingClientRect();
-    return { acik: !document.getElementById('test-card').classList.contains('hidden'), sagda: q.left >= h.right && q.left < h.right + 20 && (() => { const b = document.getElementById('perf-run').getBoundingClientRect(); return Math.abs((b.top + b.height / 2) - (h.top + h.height / 2)) <= 1; })(),
+    return { acik: !document.getElementById('test-card').classList.contains('hidden'), sagda: q.left >= h.right && q.left < h.right + 20 && (() => { const b = document.getElementById('perf-run').getBoundingClientRect(), kn = parseFloat(getComputedStyle(document.getElementById('test-card')).borderBottomWidth); return Math.abs(q.bottom - h.bottom) <= 1 && Math.abs(b.bottom - (q.bottom - kn)) <= 1; })(), // altlar hapla eşit (Özcan 06.12)
       dolu: document.getElementById('t-tris').textContent !== '-', hizTesti: !!document.querySelector('#test-card #perf-run') && !document.querySelector('#mod-goruntu #perf-run') }; });
   await page.click('#b-test'); // test kartını yalnız hız göstergesi düğmesi açar (Özcan 02.12)
   r.testKapanir = await page.evaluate(() => document.getElementById('test-card').classList.contains('hidden'));
   await page.click('#b-info');
   r.bilgiKapanir = await page.evaluate(() => document.getElementById('info-card').classList.contains('hidden')) && r.bilgiDugmesi && r.bilgiSagda && Object.values(r.hava).every(Boolean) && r.konum && r.kuzeyListe && r.kuzeyKapanir && r.pusulaRaydaYok && r.fare && r.goruntu && r.fpsKarti && r.fpsTiklamaKartAcmaz && Object.values(r.testKarti).every(Boolean) && r.testKapanir;
-  await page.click('#b-tema');
+  await temaBas();
   r.temaAcik = await page.evaluate(() => ({ t: document.documentElement.dataset.t, bg: getComputedStyle(document.getElementById('bar')).backgroundColor }));
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}_acik.png` });
   // Bastıkça sıradaki tema (Özcan 03.12): Koyu → Açık → Cam → Pafta → Kâğıt → Koyu; son seçilen açılışta gelir.
   r.temaSirasi = [];
-  for (let i = 0; i < 3; i++) { await page.click('#b-tema'); r.temaSirasi.push(await page.evaluate(() => [document.documentElement.dataset.t, document.getElementById('b-tema').getAttribute('aria-label'), getComputedStyle(document.getElementById('bar')).backgroundImage !== 'none' || getComputedStyle(document.getElementById('bar')).backgroundColor].join('/'))); if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}_tema${i}.png` }); }
+  for (let i = 0; i < 3; i++) { await temaBas(); r.temaSirasi.push(await page.evaluate(() => [document.documentElement.dataset.t, document.querySelector('#ayar-pop > button.tema').getAttribute('aria-label'), getComputedStyle(document.getElementById('bar')).backgroundImage !== 'none' || getComputedStyle(document.getElementById('bar')).backgroundColor].join('/'))); if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}_tema${i}.png` }); }
   r.temaSirasiOk = r.temaSirasi.join() === 'cam/Cam/true,pafta/Pafta/rgba(20, 26, 43, 0.88),kagit/Kâğıt/rgb(244, 239, 230)' && await page.evaluate(() => getComputedStyle(document.getElementById('bar')).backdropFilter === 'none');
   await page.reload();
   await page.waitForFunction(() => window.lens && window.lens.defs.size >= 5, null, { timeout: 20000 });
-  r.temaKagitHatirlandi = await page.evaluate(() => document.documentElement.dataset.t === 'kagit' && document.getElementById('b-tema').getAttribute('aria-label') === 'Kâğıt');
-  await page.click('#b-tema');
+  r.temaKagitHatirlandi = await page.evaluate(() => document.documentElement.dataset.t === 'kagit' && document.querySelector('#ayar-pop > button.tema').getAttribute('aria-label') === 'Kâğıt');
+  await temaBas();
   r.temaBasaDoner = await page.evaluate(() => document.documentElement.dataset.t === 'koyu');
   await page.evaluate(() => localStorage.setItem('lens.tema', 'acik'));
   await page.reload();
@@ -386,7 +389,7 @@ const { chromium } = require('playwright');
     Object.values(r.solAlt).every(Boolean) && r.sahnePaneliYok && r.duzlem &&
     r.sahneler.list[0] === NAME && /^Lens sahne \d+$/.test(r.sahneler.list[1]) && r.sahneler.secili === r.sahneler.list[1] && r.sahneler.lensAltta && r.sahneler.logo &&
     Object.values(r.kart).every(Boolean) && Object.values(r.uzerinde).every(Boolean) && r.seritSecim && r.ayrilinca &&
-    r.uzunListe.satirYuksekligi >= 20 && r.uzunListe.satirYuksekligi <= 24 && r.uzunListe.kayar && r.uzunListe.ustCubuguAsmaz && r.uzunListe.tamSatir &&
+    r.uzunListe.satirYuksekligi >= 20 && r.uzunListe.satirYuksekligi <= 26 && /* satır boyu listeyi tam satıra oturtmak için 24-25 px arası esner */ r.uzunListe.kayar && r.uzunListe.ustCubuguAsmaz && r.uzunListe.tamSatir &&
     Object.values(r.dugme).every(Boolean) &&
     r.zeminKapali && r.yardimcilarAcik && r.yagmurGizli && Object.values(r.bilgiKarti).every(Boolean) && Object.values(r.kolSaati).every(Boolean) && r.bilgiKapanir &&
     r.izlemeDoner.kapali && r.izlemeDoner.ayniKalir && r.izlemeDoner.dondu && r.izlemeDoner.konum.join() === '12,-4,7';
