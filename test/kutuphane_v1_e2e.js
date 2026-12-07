@@ -39,7 +39,7 @@ const { chromium } = require('playwright');
   const bitki = await kartlar();
   r.bitkiSayi = bitki.length;
   r.takimArti = await page.evaluate(() => document.querySelectorAll('#kutup-panel .kp-arti').length);
-  await bekle(1500);
+  for (let i = 0; i < 50 && (await page.evaluate(() => document.querySelectorAll('#kutup-panel .kp-kart img').length)) < 10; i++) await bekle(100);
   r.resimler = await page.evaluate(() => document.querySelectorAll('#kutup-panel .kp-kart img').length);
   r.genislik = await page.evaluate(() => Math.round(document.getElementById('kutup-panel').getBoundingClientRect().width));
 
