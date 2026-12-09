@@ -19,12 +19,14 @@ require 'erb'
 require_relative 'kutuphane_islem'
 require_relative 'kaplama'
 require_relative 'lens_nesne'
+require_relative 'cevre'
 
 module LensRender
   class Sync
     include KutuphaneIslem
     include KaplamaIslem
     include LensNesneIslem
+    include CevreIslem
     PROTOCOL = 3
     # Yüklü Ruby'nin sürümü (1.2.2): görüntüleyici dosyaları yeni, SketchUp yeniden açılmamışsa ikisi farklı olur.
     SURUM = if defined?(LensRender::VERSION) then LensRender::VERSION
@@ -417,6 +419,7 @@ module LensRender
       send_lib_list(client)
       send_kaplamalar(client)
       send_lens_nesneler(client)
+      send_cevre(client)
       scenes = scenes_message
       send_to(client, scenes) if scenes
       style = style_message
@@ -861,6 +864,10 @@ module LensRender
       when 'cephe_derz' then cephe_derz(client, msg)
       when 'kaplama_gonder' then kaplama_gonder(client, msg)
       when 'lens_nesne_sil' then lens_nesne_sil(client, msg['anahtar'])
+      when 'cevre_kaydet' then cevre_kaydet(client, msg['veri'])
+      when 'cevre_sil' then cevre_sil(client)
+      when 'cevre_indir' then cevre_indir(client, msg)
+      when 'cevre_gonder' then cevre_gonder(client, msg)
       end
     rescue JSON::ParserError
       nil
@@ -1589,11 +1596,11 @@ module LensRender
     end
 
     def onTransactionUndo(_model)
-      guard { @sync.rescan_instances; @sync.kaplama_geri_al }
+      guard { @sync.rescan_instances; @sync.kaplama_geri_al; @sync.cevre_geri_al }
     end
 
     def onTransactionRedo(_model)
-      guard { @sync.rescan_instances; @sync.kaplama_geri_al }
+      guard { @sync.rescan_instances; @sync.kaplama_geri_al; @sync.cevre_geri_al }
     end
 
     def onPreSaveModel(model)

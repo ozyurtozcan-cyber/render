@@ -17,12 +17,19 @@
 
 import { makeFill } from './ui_kit.js';
 import { SIVA_RENK, KAPLAMA_URET, onizleme as cepheOnizleme, uretBilgisi } from './cephe_doku.js';
+import { konumCoz, YARICAPLAR } from './cevre.js';
 
 export const BOLUMLER = [
   { k: 'malzeme', ad: 'Malzeme', ikon: 'i-k-malzeme', turler: ['malzeme'], birim: 'hazır malzeme' },
   { k: 'nesne', ad: 'Nesne', ikon: 'i-k-nesne', turler: ['nesne'], birim: 'nesne' },
   { k: 'aydinlatma', ad: 'Aydınlatma', ikon: 'i-k-aydinlatma', turler: ['isik', 'aydinlatma'], birim: 'armatür' },
   { k: 'cephe', ad: 'Cephe kaplama', ikon: 'i-k-cephe', turler: ['cephe'], birim: 'kaplama' },
+  { k: 'cevre', ad: 'Çevre', ikon: 'i-k-cevre', turler: [], birim: '' },
+];
+export const CEVRE_KATMAN = [
+  { k: 'bina', ad: 'Binalar', ikon: 'i-kv-bina' },
+  { k: 'yol', ad: 'Yollar ve kaldırımlar', ikon: 'i-kv-yol' },
+  { k: 'alan', ad: 'Yeşil alan ve su', ikon: 'i-kn-bitki' },
 ];
 
 export const MALZEME_KATEGORI = [
@@ -73,7 +80,7 @@ const VARSAYILAN_R = 0.75; // Lens'te malzemenin başlangıç pürüzlülüğü 
 const sayiTr = (v, b = 1) => v.toFixed(b).replace(/\.?0+$/, '').replace('.', ',');
 const kacis = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-export function initKutuphane({ $, send, flash = () => {}, malzeme = null, nesne = null, digerleriniKapat = () => {} }) {
+export function initKutuphane({ $, send, flash = () => {}, malzeme = null, nesne = null, cevre = null, digerleriniKapat = () => {} }) {
   const dugme = $('b-kutup');
   const serit = $('kutup-serit');
   const panel = $('kutup-panel');
@@ -602,11 +609,134 @@ export function initKutuphane({ $, send, flash = () => {}, malzeme = null, nesne
     boyaGonder(ray, tur === 'l' ? { lib: id } : { uret: uretBilgisi(uretilenCephe(id)) }, shift, false);
   }
 
+  // ---------------------------------------------------------------- Çevre paneli
+  // Çevre (1.3.0, Özcan 09.12, OpenStreetMap): konum (SketchUp'ın coğrafi konumu ya da yapıştırılan koordinat /
+  // Google Haritalar bağlantısı), alan (250 m, 500 m, 1 km), katmanlar (bina, yol, yeşil/su), İndir, Sil,
+  // SketchUp'a gönder. Çevre yalnız Lens'te durur.
+  const cv = { metin: null, r: 500, rElle: false, mesgul: false };
+  const ayniKonum = (a, b) => a && b && Math.abs(a.lat - b.lat) < 2e-6 && Math.abs(a.lon - b.lon) < 2e-6;
+  const konumYazi = (k) => `${k.lat.toFixed(6)}, ${k.lon.toFixed(6)}`;
+  const alanAdi = (r) => (r >= 1000 ? `${sayiTr(r / 1000)} km` : `${r} m`);
+  function cevreDurumu() {
+    if (cv.mesgul) return 'OpenStreetMap\'ten indiriliyor…';
+    const o = cevre?.ozet;
+    if (!o) return 'Yollar, kaldırımlar, yeşil alanlar ve binalar';
+    const g = cevre.gizli;
+    return `${o.bina} bina · ${sayiTr(o.km)} km yol · ${alanAdi(cevre.veri.r * 2)} alan${g ? ` · modelin yerindeki ${g} bina gizli` : ''}`;
+  }
+  function cevrePaneli() {
+    panel.classList.add('kp-cevre');
+    const v = cevre.veri, su = cevre.suKonum();
+    if (cv.metin === null) cv.metin = v ? konumYazi(v) : su ? konumYazi(su) : '';
+    if (v && !cv.rElle) cv.r = v.r;
+    const bas = document.createElement('div');
+    bas.className = 'kp-bas';
+    bas.innerHTML = `<svg class="i"><use href="#i-k-cevre"/></svg><div><b>Çevre</b><small class="kp-cdurum"></small></div>`;
+    bas.querySelector('small').textContent = cevreDurumu();
+
+    const konum = document.createElement('div');
+    konum.className = 'kp-konum';
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    inp.spellcheck = false;
+    inp.placeholder = 'Konum: 41.0422, 29.0083 ya da harita bağlantısı';
+    inp.setAttribute('aria-label', 'Konum');
+    inp.value = cv.metin;
+    const not = document.createElement('small');
+    const notYaz = () => {
+      const k = konumCoz(inp.value);
+      not.classList.toggle('hata', !!inp.value.trim() && !k);
+      not.textContent = !inp.value.trim() ? (su ? '' : 'Google Haritalar\'da arsaya sağ tıkla, koordinatı kopyala, buraya yapıştır.')
+        : !k ? 'Konum okunamadı. Örnek: 41.0422, 29.0083'
+          : ayniKonum(k, su) ? 'SketchUp\'taki coğrafi konum: model orijini bu noktada.' : 'Modelin ortası bu noktaya oturur.';
+    };
+    inp.addEventListener('input', () => { cv.metin = inp.value; notYaz(); });
+    inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') cevreIndir(); if (e.key === 'Escape') inp.blur(); });
+    notYaz();
+    konum.append(inp, not);
+
+    const alan = document.createElement('div');
+    alan.className = 'kp-ust kp-csec';
+    for (const r of YARICAPLAR) {
+      const b = document.createElement('button');
+      // Varsayılan (1 km) seçiliyken renksiz, başka alan seçilince turuncu (genel kural).
+      b.className = 'kp-sec' + (cv.r === r ? (r === 500 ? ' secili' : ' on') : '');
+      b.dataset.r = r;
+      b.textContent = alanAdi(r * 2);
+      b.dataset.tip = `${alanAdi(r * 2)} × ${alanAdi(r * 2)} çevre`;
+      b.addEventListener('click', () => { cv.r = r; cv.rElle = true; paneliDoldur(); });
+      alan.appendChild(b);
+    }
+    const ayr = document.createElement('span');
+    ayr.className = 'kp-ayrac';
+    alan.appendChild(ayr);
+    const kat = cevre.katmanlar;
+    for (const k of CEVRE_KATMAN) {
+      const b = document.createElement('button');
+      b.className = 'kp-kat kp-ckat' + (kat[k.k] ? ' acik' : ' gizli');
+      b.dataset.k = k.k;
+      b.dataset.tip = `${k.ad}: ${kat[k.k] ? 'görünür' : 'gizli'}`;
+      b.setAttribute('aria-label', k.ad);
+      b.setAttribute('aria-pressed', String(!!kat[k.k]));
+      b.innerHTML = `<svg class="i"><use href="#${k.ikon}"/></svg>`;
+      b.addEventListener('click', () => { cevre.katman(k.k, !cevre.katmanlar[k.k]); paneliDoldur(); });
+      alan.appendChild(b);
+    }
+
+    const alt = document.createElement('div');
+    alt.className = 'kp-alt';
+    const indir = document.createElement('button');
+    indir.className = 'kp-sec kp-indir' + (cv.mesgul ? ' mesgul' : '');
+    indir.innerHTML = `<svg class="i"><use href="#i-kv-indir"/></svg><span>${cv.mesgul ? 'İndiriliyor…' : v ? 'Yeniden indir' : 'İndir'}</span>`;
+    indir.dataset.tip = 'OpenStreetMap\'ten bu konumun çevresini indir';
+    indir.addEventListener('click', cevreIndir);
+    const sil = document.createElement('button');
+    sil.className = 'kp-kat kp-csil' + (v ? '' : ' kapali');
+    sil.dataset.tip = 'Çevreyi kaldır (Ctrl+Z geri getirir)';
+    sil.setAttribute('aria-label', 'Çevreyi kaldır');
+    sil.innerHTML = '<svg class="i"><use href="#i-kv-sil"/></svg>';
+    sil.addEventListener('click', () => { if (cevre.veri) cevre.sil(); });
+    const gonder = document.createElement('button');
+    gonder.className = 'kp-kat kp-cgonder' + (v ? '' : ' kapali');
+    gonder.dataset.tip = 'SketchUp\'a gönder: görünen çevre katmanları SketchUp çizimine grup olarak geçer (Ctrl+Z geri alır)';
+    gonder.setAttribute('aria-label', 'Çevreyi SketchUp\'a gönder');
+    gonder.innerHTML = '<svg class="i"><use href="#i-km-gonder"/></svg>';
+    gonder.addEventListener('click', () => { if (cevre.veri && !cevre.gonder()) flash('Gönderilecek görünür katman yok.', 5000); });
+    alt.append(indir, sil, gonder);
+
+    const kaynak = document.createElement('small');
+    kaynak.className = 'kp-kaynak';
+    kaynak.textContent = '© OpenStreetMap katkıda bulunanlar (ODbL)';
+    panel.replaceChildren(bas, konum, alan, alt, kaynak);
+  }
+
+  async function cevreIndir() {
+    if (cv.mesgul || !cevre) return;
+    const k = konumCoz(cv.metin);
+    if (!k) { flash('Önce konumu yaz ya da yapıştır (örnek: 41.0422, 29.0083).', 5000); return; }
+    cv.mesgul = true;
+    if (bolum === 'cevre') paneliDoldur();
+    try {
+      const d = await cevre.indir(k, cv.r, ayniKonum(k, cevre.suKonum()) ? 'su' : 'elle');
+      cv.metin = konumYazi(k);
+      cv.rElle = false;
+      if (!d.b.length && !d.y.length) flash('Bu alanda OpenStreetMap\'te bina ya da yol yok.', 5000);
+    } catch (e) {
+      flash(`Çevre indirilemedi (${e?.message || 'bağlantı'}). İnternet bağlantısını kontrol edip yeniden dene.`, 6000);
+    } finally {
+      cv.mesgul = false;
+      if (bolum === 'cevre') paneliDoldur();
+      kullanimiGoster();
+    }
+  }
+
   // ---------------------------------------------------------------- panel iskeleti
   function paneliDoldur() {
     const b = BOLUMLER.find((x) => x.k === bolum);
     if (!b) return;
     panel.dataset.k = b.k;
+    panel.classList.remove('kp-cevre');
+    if (b.k === 'cevre' && cevre) { panel.classList.remove('kp-malzeme'); cevrePaneli(); hizala(); return; }
     if (b.k === 'malzeme' && malzeme) { malzemePaneli(); hizala(); return; }
     if (b.k === 'nesne' && nesne) { nesnePaneli(); hizala(); return; }
     if (b.k === 'aydinlatma' && nesne) { isikPaneli(); hizala(); return; }
@@ -681,7 +811,7 @@ export function initKutuphane({ $, send, flash = () => {}, malzeme = null, nesne
     // Yalnız geometride gerçekten kullanılan kütüphane malzemesi ya da Lens kaplaması sayılır (Özcan 06.12 18:19
     // "ilk açılışta renkli geliyor": modelde duran ama kullanılmayan eski kütüphane malzemeleri renklendiriyordu).
     const kul = malzeme.kullanilan?.() || null;
-    dugme.classList.toggle('degisti', (nesne?.lens?.sayi || 0) > 0 || malzeme.liste().some((m) => m.kaplama || (m.lib && (!kul || kul.has(m.id)))));
+    dugme.classList.toggle('degisti', (nesne?.lens?.sayi || 0) > 0 || !!cevre?.veri || malzeme.liste().some((m) => m.kaplama || (m.lib && (!kul || kul.has(m.id)))));
   }
 
   let yenileRaf = 0, kullanimRaf = 0;
@@ -746,6 +876,12 @@ export function initKutuphane({ $, send, flash = () => {}, malzeme = null, nesne
     },
     /** SketchUp'ın cevabı: mat_sonuc (boyandı) ya da pipet. */
     sonuc(msg) {
+      if (msg.t === 'cevre_sonuc') {
+        if (msg.is === 'gonder') flash(msg.ok ? (msg.n ? 'Çevre SketchUp\'a geçti ("Lens · Çevre" grubu). Ctrl+Z geri alır.' : 'Gönderilecek çevre yok.') : 'Çevre SketchUp\'a gönderilemedi.', 5000);
+        else if (msg.is === 'sil') flash(msg.ok ? 'Çevre kaldırıldı. Ctrl+Z geri getirir.' : 'Çevre kaldırılamadı.', 5000);
+        else if (!msg.ok) flash(msg.neden === 'buyuk' ? 'Çevre çok büyük, modele kaydedilemedi; daha küçük alan seç.' : 'Çevre modele kaydedilemedi; yalnız bu oturumda görünür.', 6000);
+        return;
+      }
       if (msg.t === 'nesne_sonuc') { nesne?.yer.sonuc(msg); if (msg.ok) kullanimiGoster(true); if (bolum === 'nesne') paneliDoldur(); return; }
       if (msg.t === 'lens_nesne_silindi') { if (!msg.ok) flash('Nesne silinemedi.', 5000); return; }
       if (msg.t === 'kaplama_gonder_sonuc') {
@@ -780,6 +916,17 @@ export function initKutuphane({ $, send, flash = () => {}, malzeme = null, nesne
     },
     /** SketchUp'tan: geçerli mevsim (lib_list ya da mevsim mesajı). */
     mevsim(v) { if (v && v !== ns.mevsim) { ns.mevsim = v; if (bolum === 'nesne') paneliDoldur(); } },
+    /** Çevre verisi geldi ya da değişti (indirme, geri al, başka pencere). */
+    cevreDegisti() {
+      kullanimiGoster();
+      if (acik && bolum === 'cevre' && !cv.mesgul && !panel.contains(document.activeElement)) { cv.metin = null; paneliDoldur(); }
+    },
+    /** Çevre yeniden çizildi: yalnız durum yazısı ve düğme rengi. */
+    cevreCizildi() {
+      kullanimiGoster();
+      const d = acik && bolum === 'cevre' && panel.querySelector('.kp-cdurum');
+      if (d) d.textContent = cevreDurumu();
+    },
     /** Yerleştirme kipi bittiğinde panel güncellensin. */
     yenile() { if (bolum) paneliDoldur(); boyaImleci(); },
     get acik() { return acik; },

@@ -1176,4 +1176,45 @@ class SyncTest < Minitest::Test
       end
     end
   end
+
+  # 1.3.0 Çevre (OpenStreetMap): veri .skp notunda (lens_cevre) durur, yeni görüntüleyiciye gider, Sil kaldırır,
+  # SketchUp'a gönder "Lens · Çevre" grubu kurar ve notu siler; bozuk veri yazılmaz.
+  def test_cevre_stored_resent_deleted_and_sent_to_sketchup
+    c = @server.websocket_clients.first
+    veri = { 'v' => 1, 'lat' => 41.0422, 'lon' => 29.0083, 'r' => 250, 'ox' => 0, 'oy' => 0,
+             'b' => [[96, [0, 0, 120, 0, 120, 160, 0, 160]]], 'y' => [['a', 60, 1, 1, [-500, 0, 500, 0]]], 'a' => [] }
+    @server.receive(c, t: 'cevre_kaydet', veri: { 'lat' => 'x' })
+    assert_equal false, @server.take.find { |m| m['t'] == 'cevre_sonuc' }['ok'], 'bozuk veri yazılmaz'
+    @server.receive(c, t: 'cevre_kaydet', veri: veri)
+    assert @server.take.find { |m| m['t'] == 'cevre_sonuc' }['ok']
+    assert_equal veri, JSON.parse(@model.get_attribute('LensRender', 'lens_cevre'))
+    @server.receive(c, t: 'resync')
+    gelen = @server.take.find { |m| m['t'] == 'cevre' }
+    assert_equal 1, gelen['veri']['b'].length, 'yeni açılışta çevre gelir'
+    geo = { 'bina' => [[9.6, [0, 0, 12, 0, 12, 16, 0, 16]], [6.0, [20, 0, 40, 0, 40, 20, 20, 20], [25, 5, 25, 15, 35, 15, 35, 5]]],
+            'yuzey' => { 'asfalt' => { 'z' => 0.07, 'parca' => [[[-50, -3, 0, -3, 0, 3, -50, 3], [0, -3, 50, -3, 50, 3, 0, 3]]] },
+                         'cizgi' => { 'z' => 0.09, 'parca' => [[[-10, -0.08, -7, -0.08, -7, 0.08, -10, 0.08]]] } } }
+    n0 = @model.entities.count
+    @server.receive(c, t: 'cevre_gonder', geo: geo)
+    sonuc = @server.take
+    s = sonuc.find { |m| m['t'] == 'cevre_sonuc' }
+    assert s['ok']
+    assert_operator s['n'], :>=, 4
+    assert_equal n0 + 1, @model.entities.count, 'tek "Lens · Çevre" grubu'
+    kok = @model.entities.to_a.last
+    assert_equal 'Lens · Çevre (OpenStreetMap)', kok.name
+    binalar = kok.entities.find { |g| g.respond_to?(:name) && g.name == 'Binalar' }
+    assert_equal 2, binalar.entities.count
+    cati = binalar.entities.to_a.first.entities.grep(Sketchup::Face).max_by { |f| f.normal.z }
+    assert_in_delta 9.6 / 0.0254, cati.vertices.map { |v| v.position.z }.max, 1e-6 if cati.respond_to?(:vertices)
+    duvar = binalar.entities.to_a.first.entities.grep(Sketchup::Face).find { |f| f.normal.y < -0.9 }
+    refute_nil duvar, 'güney duvarı dışa (-y) bakar'
+    assert_nil @model.get_attribute('LensRender', 'lens_cevre').then { |v| v.to_s.empty? ? nil : v }, 'not silinir'
+    assert(sonuc.any? { |m| m['t'] == 'cevre' && m['veri'].nil? })
+    @server.receive(c, t: 'cevre_kaydet', veri: veri)
+    @server.take
+    @server.receive(c, t: 'cevre_sil')
+    assert(@server.take.any? { |m| m['t'] == 'cevre' && m['veri'].nil? })
+    assert @model.get_attribute('LensRender', 'lens_cevre').to_s.empty?
+  end
 end

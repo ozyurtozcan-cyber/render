@@ -21,10 +21,11 @@ import { createIsiklar } from './isiklar.js';
 import { initYerlestirme, TAKIMLAR } from './yerlestirme.js';
 import { URETILEN, uret } from './nesne_uret.js';
 import { createLensNesneler } from './lens_nesneler.js';
+import { createCevre, indir as cevreWeb, cozumle as cevreCozumle, sorgu as cevreSorgu } from './cevre.js';
 import { SIVA_RENK, KAPLAMA_URET, desen as cepheDeseni } from './cephe_doku.js';
 
 // Görüntüleyicinin sürümü: SketchUp'taki Ruby'nin sürümüyle (hello.surum) aynı olmalı. 000_lens_render.rb ile birlikte artar.
-const LENS_SURUM = '1.2.3';
+const LENS_SURUM = '1.3.0';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 
@@ -827,9 +828,12 @@ function casterBounds(groundZ) {
   return out;
 }
 
+let sonKutu = null; // çevre: modelin alanı (orada OSM binası çizilmez)
 function updateBounds() {
   const box = worldBounds();
   if (box.isEmpty()) return;
+  sonKutu = box;
+  cevreRef?.kutuDegisti();
   const size = box.getSize(new THREE.Vector3());
   const center = box.getCenter(new THREE.Vector3());
   const radius = Math.max(size.length() / 2, 1);
@@ -1422,6 +1426,7 @@ const stage = initSceneStage($('stage'), { scenes, getThumb: (n) => thumbs.get(n
 // Sol alttaki Sahne düğmesi: üstünde görünüm paneli, sahne kartları ve "Sahne ekle" açılır/kapanır.
 const DOCK_KEY = 'lens.sahneSol';
 let kutupRef = null; // Kütüphane aşağıda kurulur; Sahne açılınca kapanır (Özcan 06.12 01:08)
+let cevreRef = null; // çevre aşağıda kurulur; model kutusu değişince kesimi yenilenir
 function setDock(on) {
   if (on && kutupRef?.acik) kutupRef.ac(false);
   $('dock-body').classList.toggle('hidden', !on);
@@ -2514,7 +2519,51 @@ const nesneApi = {
     if (env.suShade) flash('Armatür ışıkları SketchUp tonunda yanmaz; Görüntü > Ton > Sinematik ile görünür.', 5000);
   },
 };
-const kutuphane = initKutuphane({ $, send, flash, malzeme: malzemeApi, nesne: nesneApi, digerleriniKapat: () => { for (const f of popShows) f(false); if (!$('dock-body').classList.contains('hidden')) setDock(false); } });
+// Çevre (1.3.0, Özcan 09.12): OpenStreetMap'ten yollar, kaldırımlar, yeşil alanlar ve binalar; yalnız Lens'te
+// (SketchUp .skp içinde not olarak saklar). İndirme önce buradan; olmazsa SketchUp indirir (cevre_indir).
+const cevre = createCevre({ scene, patchMaterial, modelKutusu: () => sonKutu, kuzey: () => env.currentSolar().north,
+  degisti: () => { golgeSurum++; kutupRef?.cevreCizildi?.(); } });
+cevreRef = cevre;
+{
+  let k = null;
+  env.onChange(() => { const n = env.currentSolar().north; if (n !== k) { k = n; cevre.kuzeyDegisti(); } });
+}
+let cevreHam = null;
+const cevreApi = {
+  get veri() { return cevre.mevcut; },
+  get ozet() { return cevre.ozet; },
+  get gizli() { return cevre.gizli; },
+  get katmanlar() { return cevre.katmanlar; },
+  katman: (k, v) => cevre.katman(k, v),
+  /** SketchUp modeline coğrafi konum verilmişse orijinin enlem/boylamı. */
+  suKonum() { const s = env.su; return s && s.geo && Number.isFinite(s.lat) && Number.isFinite(s.lon) ? { lat: s.lat, lon: s.lon } : null; },
+  async indir(k, r, kaynak) {
+    let json;
+    try {
+      json = await cevreWeb(k.lat, k.lon, r);
+    } catch (e) {
+      json = await new Promise((tamam, olmadi) => {
+        const z = setTimeout(() => { cevreHam = null; olmadi(e); }, 120000);
+        cevreHam = (m) => { clearTimeout(z); cevreHam = null; if (m.ok && m.veri) tamam(m.veri); else olmadi(e); };
+        send({ t: 'cevre_indir', sorgu: cevreSorgu(k.lat, k.lon, r) });
+      });
+    }
+    const d = cevreCozumle(json, k.lat, k.lon, r);
+    const [ox, oy] = kaynak === 'su' ? [0, 0] : cevre.modelOrtasi();
+    Object.assign(d, { ox, oy, kaynak, tarih: new Date().toISOString().slice(0, 10) });
+    cevre.veri(d);
+    send({ t: 'cevre_kaydet', veri: d });
+    return d;
+  },
+  sil() { send({ t: 'cevre_sil' }); },
+  gonder() {
+    const geo = cevre.gonderi();
+    if (!geo || (!geo.bina.length && !Object.keys(geo.yuzey).length)) return false;
+    send({ t: 'cevre_gonder', geo });
+    return true;
+  },
+};
+const kutuphane = initKutuphane({ $, send, flash, malzeme: malzemeApi, nesne: nesneApi, cevre: cevreApi, digerleriniKapat: () => { for (const f of popShows) f(false); if (!$('dock-body').classList.contains('hidden')) setDock(false); } });
 kutupRef = kutuphane;
 // Boyama ve pipet: görüntüde sol tuşla sürüklemeden tıklama (sürükleme gezinmeye kalır). Pencere düzeyinde
 // yakalanır: gezinme olayları durdursa da kaçmaz.
@@ -2674,7 +2723,15 @@ function handle(msg) {
       kutuphane.kullanimDegisti();
       break;
     case 'lens_nesne_silindi':
+    case 'cevre_sonuc':
       kutuphane.sonuc(msg);
+      break;
+    case 'cevre':
+      cevre.veri(msg.veri);
+      kutuphane.cevreDegisti();
+      break;
+    case 'cevre_ham':
+      cevreHam?.(msg);
       break;
     case 'doku':
       dokuGeldi(msg);
@@ -3181,4 +3238,4 @@ $('perf-run').addEventListener('click', () => perf.run());
 requestAnimationFrame(frame);
 
 // Test ve hata ayıklama için.
-window.lens = { yer, isiklar, nesneApi, lensNesne, materials, malzemeApi, effects, defaultMaterial, panel, nav, axes, setView, viewPad, stage, thumbs, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get golgeYenileme() { return golgeYenileme; }, get kurulumKuyrugu() { return kurulumKuyrugu.length; }, kutuphane, isinma, cocukKaydi, gpuPick, secim, get pixelRatio() { return pixelRatio; }, ekran, setResolution, batch, get suCam() { return lastCamMsg; }, get viewport() { return { ...viewport, suAspect, suFov, suScale2d, fov: perspCamera.fov }; } };
+window.lens = { yer, isiklar, nesneApi, lensNesne, cevre, cevreApi, materials, malzemeApi, effects, defaultMaterial, panel, nav, axes, setView, viewPad, stage, thumbs, pickAt: (x, y) => nav.pickAt(x, y), Box3: THREE.Box3, scenes, groups, handle, ground, north, scene, world, defs, instNodes, defNodes, tagVisible, env, renderer, get camera() { return camera; }, controls, fitView, layoutView, get bufferResizes() { return bufferResizes; }, get golgeYenileme() { return golgeYenileme; }, get kurulumKuyrugu() { return kurulumKuyrugu.length; }, kutuphane, isinma, cocukKaydi, gpuPick, secim, get pixelRatio() { return pixelRatio; }, ekran, setResolution, batch, get suCam() { return lastCamMsg; }, get viewport() { return { ...viewport, suAspect, suFov, suScale2d, fov: perspCamera.fov }; } };
