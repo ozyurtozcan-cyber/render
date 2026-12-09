@@ -1217,4 +1217,26 @@ class SyncTest < Minitest::Test
     assert(@server.take.any? { |m| m['t'] == 'cevre' && m['veri'].nil? })
     assert @model.get_attribute('LensRender', 'lens_cevre').to_s.empty?
   end
+
+  # 1.3.2 Kaydedilen görüntü: düğmeyle modele yazılmaz (kaydet sorusu çıkmaz), model kaydedilirken saydam işlemle
+  # yazılır, sonraki açılışta görüntüleyiciye ortamdan önce gider; başka oturumun isteği yok sayılır.
+  def test_gorunum_saved_with_model_and_sent_before_env
+    c = @server.websocket_clients.first
+    @server.receive(c, t: 'resync')
+    ilk = @server.take
+    assert_nil ilk.find { |m| m['t'] == 'gorunum' }['ayar'], 'kaydedilmemiş modelde görüntü yok'
+    ayar = { 'kip' => 'keskin', 'renk' => 'sinematik', 'ortam' => { 'zaman' => 'aksam' }, 'grup' => { 'Gölgeler' => true }, 'konum' => { 'month' => 6, 'day' => 21 } }
+    @server.receive(c, t: 'gorunum', ayar: ayar)
+    assert_nil @model.get_attribute('LensRender', 'gorunum'), 'değişiklikle modele yazılmaz'
+    assert_empty @model.operations
+    @model.notify(:onPreSaveModel, @model)
+    assert_equal ayar, JSON.parse(@model.get_attribute('LensRender', 'gorunum'))
+    assert_equal [true, false, true], @model.op_flags.last, 'saydam işlem'
+    @server.receive(c, t: 'gorunum', ayar: { 'kip' => 'hizli' }, oturum: -1)
+    @server.receive(c, t: 'resync')
+    msgs = @server.take
+    i = msgs.index { |m| m['t'] == 'gorunum' }
+    assert_equal ayar, msgs[i]['ayar']
+    assert_operator i, :<, msgs.index { |m| m['t'] == 'env' }, 'görüntü ortamdan önce'
+  end
 end

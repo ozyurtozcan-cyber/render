@@ -35,6 +35,7 @@ module LensRender
     ENV_DICT = 'LensRender'
     ENV_KEY = 'env'
     LSCENES_KEY = 'scenes'      # Lens sahneleri (SketchUp sahnesi değil; 0.4.72)
+    GORUNUM_KEY = 'gorunum'     # kaydedilen görüntü (1.3.2): kip, renk, ortam, gölge düğmeleri, konum ve tarih
     MAX_LSCENES_BYTES = 128 * 1024
     MAX_LSCENES = 200 # Lens sahnesi üst sınırı (görüntüleyici de bu sınırı bilir)
     OLD_LENS_SCENE = /\ALens sahne \d+\z/ # 0.4.72 öncesi Lens'in SketchUp'a eklediği sahneler
@@ -108,6 +109,7 @@ module LensRender
       @sun_dirty = false
       @env_json = nil       # modelde kayıtlı ortam ayarı (JSON metni)
       @lscenes_json = nil   # Lens sahneleri (JSON dizi metni)
+      @gorunum_json = nil   # Lens görüntüsü (1.3.2), model kaydedilirken yazılır
       @scenes_sig = nil     # son gönderilen sahne listesi imzası
       @scenes_next = 0.0
       @style_sig = nil      # son gönderilen stil renkleri
@@ -191,6 +193,7 @@ module LensRender
       @vis_scan = nil
       @env_json = read_env
       @lscenes_json = read_lscenes
+      @gorunum_json = read_gorunum
       model.active_view.add_observer(@view_observer) if model.respond_to?(:active_view) && model.active_view
       log("modele bağlanıldı: #{model_title}")
       @server.websocket_clients.each { |c| start_initial_sync(c) }
@@ -412,7 +415,8 @@ module LensRender
       send_to(client, t: 'reset')
       sun = SceneExporter.sun_message(@model)
       send_to(client, sun) if sun
-      # Boş olsa da gönderilir: yeni modelde eski modelin sahneleri/kuzeyi kalmasın.
+      # Boş olsa da gönderilir: yeni modelde eski modelin sahneleri/kuzeyi kalmasın. Görüntü ortamdan önce gider.
+      send_gorunum(client)
       send_env(client)
       send_lscenes(client)
       send_onayar(client)
@@ -833,11 +837,12 @@ module LensRender
     def handle_client_message(client, text)
       msg = JSON.parse(text)
       # Başka bir model oturumunda yazılmış ayar bu modele geçmez.
-      return if %w[env lscenes].include?(msg['t']) && msg.key?('oturum') && msg['oturum'] != @oturum
+      return if %w[env lscenes gorunum].include?(msg['t']) && msg.key?('oturum') && msg['oturum'] != @oturum
       case msg['t']
       when 'resync' then start_initial_sync(client)
       when 'camera' then send_to(client, camera_payload) if @model
       when 'env' then save_env(client, msg['env'])
+      when 'gorunum' then save_gorunum(msg['ayar'])
       when 'scene_go' then go_scene(msg['name'])
       when 'scene_add' then add_scene(msg['name'], msg['cam'])
       when 'lscenes' then save_lscenes(client, msg['list'])
@@ -901,6 +906,7 @@ module LensRender
       return unless @model && model.equal?(@model)
       write_env if @env_json && read_env != @env_json
       write_lscenes if @lscenes_json && read_lscenes != @lscenes_json
+      write_gorunum if @gorunum_json && read_gorunum != @gorunum_json
     end
 
     # Saydam işlem: önceki SketchUp işlemine katılır, Geri Al'da ayrı adım olmaz.
@@ -977,6 +983,34 @@ module LensRender
       @model.commit_operation
       broadcast(t: 'scene_moved', name: name, cam: cam)
       scenes_changed
+    end
+
+    # Kaydedilen görüntü (1.3.2, Özcan 09.12 21:51 "model kaydedilirse varsayılan görüntü ile başlamasın kaydedilenle
+    # başlasın"): görüntüleyici son hâlini yollar, bellekte tutulur; yalnız model kaydedilirken saydam işlemle yazılır.
+    # Görüntü değişikliği tek başına modeli "değişti" yapmaz (kaydet sorusu çıkmaz, Geri Al'a adım eklemez).
+    def save_gorunum(ayar)
+      return unless @model && ayar.is_a?(Hash)
+      json = JSON.generate(ayar)
+      return if json.bytesize > MAX_ENV_BYTES
+      @gorunum_json = json
+    end
+
+    def write_gorunum
+      @model.start_operation('Lens görüntüsü', true, false, true)
+      @model.set_attribute(ENV_DICT, GORUNUM_KEY, @gorunum_json)
+      @model.commit_operation
+    end
+
+    def read_gorunum
+      v = @model.get_attribute(ENV_DICT, GORUNUM_KEY)
+      return nil unless v.is_a?(String) && !v.empty? && v.bytesize <= MAX_ENV_BYTES
+      JSON.parse(v).is_a?(Hash) ? v : nil
+    rescue JSON::ParserError
+      nil
+    end
+
+    def send_gorunum(client)
+      @server.send_text(client, %({"t":"gorunum","ayar":#{@gorunum_json || 'null'}}))
     end
 
     def read_env

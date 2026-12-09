@@ -25,7 +25,7 @@ import { createCevre, indir as cevreWeb, cozumle as cevreCozumle, sorgu as cevre
 import { SIVA_RENK, KAPLAMA_URET, desen as cepheDeseni } from './cephe_doku.js';
 
 // Görüntüleyicinin sürümü: SketchUp'taki Ruby'nin sürümüyle (hello.surum) aynı olmalı. 000_lens_render.rb ile birlikte artar.
-const LENS_SURUM = '1.3.1';
+const LENS_SURUM = '1.3.2';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 
@@ -2348,6 +2348,38 @@ if (panel.compass) panel.setCompass(false); // büyük pusula yalnız Güneş ş
 // Açılış ayarı: varsayılan görüntü (Görüntü kipi, Renkler, ortam, gölge düğmeleri); bkz. onAyar.
 let ortamGeldi = false;
 function acilisAyari() { onAyar.uygula(onAyar.acilisVarsayilani()); }
+// Kaydedilen görüntü (1.3.2, Özcan 09.12 21:51 "model kaydedilirse varsayılan görüntü ile başlamasın kaydedilenle
+// başlasın"): kip, renkler, ortam (saat, hava, gökyüzü, pozlama), gölge düğmeleri, il ve tarih. SketchUp bellekte
+// tutar, model kaydedilirken .skp'ye yazar. Kaydedilmemiş modelde açılış fabrika görüntüsü.
+let kayitliGorunum = null;
+const KONUM_ALANLARI = ['month', 'day', 'city', 'lat', 'lon', 'tz'];
+function gorunumTopla() {
+  const a = onAyar.topla();
+  a.konum = {};
+  for (const k of KONUM_ALANLARI) if (env.settings[k] !== undefined) a.konum[k] = env.settings[k];
+  return a;
+}
+function kayitliGorunumuUygula(a) {
+  onAyar.uygula(a);
+  const k = {};
+  for (const x of KONUM_ALANLARI) if (a.konum?.[x] !== undefined) k[x] = a.konum[x];
+  if (Object.keys(k).length) env.set(k);
+}
+let sonGorunum = '';
+let gorunumZaman = 0;
+function gorunumBak() {
+  if (!ortamGeldi) return; // açılış uygulanmadan gönderilmez
+  clearTimeout(gorunumZaman);
+  gorunumZaman = setTimeout(() => {
+    const a = gorunumTopla();
+    const j = JSON.stringify(a);
+    if (j === sonGorunum) return;
+    sonGorunum = j;
+    send({ t: 'gorunum', ayar: a });
+  }, 800);
+}
+env.onChange(gorunumBak);
+for (const t of ['click', 'change', 'pointerup']) document.addEventListener(t, gorunumBak, true);
 queueMicrotask(() => { acilisAyari(); clearTimeout(saveTimer); }); // modül sonuna kadar beklenir (kip ayarı FPS yazısını da günceller); açılış ayarı SketchUp'a gönderilmez
 let saveTimer = 0;
 env.onChange((settings, meta) => {
@@ -2366,7 +2398,7 @@ let ws = null;
 
 let oturum; // eklentinin model oturumu (hello)
 function send(obj) {
-  if (oturum !== undefined && (obj.t === 'env' || obj.t === 'lscenes')) obj = { ...obj, oturum };
+  if (oturum !== undefined && (obj.t === 'env' || obj.t === 'lscenes' || obj.t === 'gorunum')) obj = { ...obj, oturum };
   if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
 }
 
@@ -2530,6 +2562,10 @@ cevreRef = cevre;
 }
 let cevreHam = null;
 let cevreKayit = 0;
+// Kaydırılan yer kısa beklemeyle yazılır; pencere kapanırken bekleyen kayıt hemen gider (1.3.2).
+function cevreYerYaz() { if (!cevreKayit) return; clearTimeout(cevreKayit); cevreKayit = 0; if (cevre.mevcut) send({ t: 'cevre_kaydet', veri: cevre.mevcut }); }
+window.addEventListener('pagehide', cevreYerYaz);
+window.addEventListener('beforeunload', cevreYerYaz);
 const cevreApi = {
   get veri() { return cevre.mevcut; },
   get ozet() { return cevre.ozet; },
@@ -2568,7 +2604,7 @@ const cevreApi = {
     if (l < 1e-6) { rx = 1; ry = 0; } else { rx /= l; ry /= l; }
     cevre.kaydir(sag * rx - ileri * ry, sag * ry + ileri * rx, yukari);
     clearTimeout(cevreKayit);
-    cevreKayit = setTimeout(() => { if (cevre.mevcut) send({ t: 'cevre_kaydet', veri: cevre.mevcut }); }, 1000);
+    cevreKayit = setTimeout(cevreYerYaz, 300);
   },
   gorunur: (x) => cevre.gorunur(x),
   gonder() {
@@ -2643,7 +2679,7 @@ function handle(msg) {
       // Başka modele geçildi (0.4.98): açılış gibi davranılır; eski modelin sahneleri, küçük resimleri ve bekleyen
       // ortam kaydı yeni modele taşınmaz.
       if (msg.oturum !== undefined && oturum !== undefined && msg.oturum !== oturum) {
-        ortamGeldi = false; clearTimeout(saveTimer); scenes.setLens([]); thumbs.clear(); thumbQueue.length = 0;
+        ortamGeldi = false; kayitliGorunum = null; clearTimeout(saveTimer); clearTimeout(gorunumZaman); scenes.setLens([]); thumbs.clear(); thumbQueue.length = 0;
         // Eski modelin malzemeleri bırakılır (paylaşılan varsayılan malzeme kalır); yeni model kendi malzemelerini yollar.
         for (const m of materials.values()) m.dispose();
         materials.clear();
@@ -2767,13 +2803,17 @@ function handle(msg) {
       if (msg.error) flash(`HDRI kopyalanamadı: ${msg.error}`);
       else hdriFromLibrary(msg.name, msg.url, false);
       break;
+    case 'gorunum':
+      kayitliGorunum = msg.ayar && typeof msg.ayar === 'object' ? msg.ayar : null;
+      break;
     case 'env':
-      // Her açılış varsayılan görüntüyle başlar; modelde ya da önceki oturumda kalan ayar gelmez (Özcan 04.12 05:14
+      // Kaydedilmiş modelde kaydedilen görüntüyle (1.3.2, gorunum mesajı), değilse varsayılan görüntüyle başlar. Her açılış varsayılan görüntüyle başlar; modelde ya da önceki oturumda kalan ayar gelmez (Özcan 04.12 05:14
       // "her açılışta default olsun bir önceki ayarlar gelmesin"). Modelin kuzeyi korunur. Açılıştan sonra başka
       // bir Lens penceresinde değişen ayar ise uygulanır.
       if (!ortamGeldi) {
         ortamGeldi = true;
-        acilisAyari();
+        if (kayitliGorunum) kayitliGorunumuUygula(kayitliGorunum); else acilisAyari();
+        sonGorunum = JSON.stringify(gorunumTopla());
         const k = msg.env || {};
         if (Number.isFinite(k.north) || typeof k.northBadge === 'boolean') env.set({ ...(Number.isFinite(k.north) ? { north: k.north } : {}), ...(typeof k.northBadge === 'boolean' ? { northBadge: k.northBadge } : {}) });
         panel.refresh(); acilisKaydet();

@@ -1,5 +1,5 @@
-// Açılış ve Güneş şeridi listeleri (Özcan 04.12 05:14): her açılış varsayılan görüntüyle başlar, önceki
-// oturumun/modelin ayarı gelmez; Ay ve İl listeleri Sahne listesi gibi açılır, tekerlekle seçilir.
+// Açılış ve Güneş şeridi listeleri: 1.3.2 (Özcan 09.12) yeniden açılış son görüntüyle başlar (eski kural 04.12: her
+// açılış varsayılan); Ay ve İl listeleri Sahne listesi gibi açılır, tekerlekle seçilir.
 const { chromium } = require('playwright');
 (async () => {
   const browser = await chromium.launch();
@@ -22,8 +22,12 @@ const { chromium } = require('playwright');
   r.varsayilan = await page.evaluate(() => ({ golge: document.getElementById('c-shadows').checked, gorSecimYok: !document.querySelector('#goruntu-pop .pi.on'),
     gorTuruncuDegil: !document.querySelector('#rail .rb.goruntu').classList.contains('degisti'), kip: window.lens.pixelRatio }));
   r.varsayilanOk = r.varsayilan.golge && r.varsayilan.gorSecimYok && r.varsayilan.gorTuruncuDegil;
-  r.acilisOk = r.acilis.zaman === 'ogle' && r.acilis.hava === '' && r.acilis.exposure === 0 && r.acilis.sky === 'fiziksel' && r.acilis.skyPower === 1 && r.acilis.city === 'İstanbul'
-    && Math.round(r.acilis.north) === 25 /* modelin kuzeyi kalır */ && r.acilis.turuncu.join() === 'rb ayar degisti' /* açılışta yalnız Ayarlar turuncu: kenar kapalı kaldı, çark fabrika ayarına bakar (Özcan 06.12 00:39); öbürleri renksiz (04.12 06:01) */;
+  // 1.3.2 (Özcan 09.12 21:51 "kaydedilenle başlasın"): yeniden açılınca son görüntüyle başlar (fabrika görüntüsü yalnız
+  // kaydedilmemiş yeni modelde); değişen menüler turuncu.
+  r.acilisOk = r.acilis.zaman === 'aksam' && r.acilis.hava === 'yagmur' && r.acilis.exposure === 1 && r.acilis.skyPower === 1.6 && r.acilis.city === 'İstanbul'
+    && Math.round(r.acilis.north) === 25 && ['saat', 'hava', 'ayar'].every((k) => r.acilis.turuncu.includes(`rb ${k} degisti`));
+  // Sonraki denemeler fabrika görüntüsünden başlasın.
+  await page.evaluate(() => { const e = window.lens.env; e.applyTime('ogle'); e.applyWeather(''); e.set({ exposure: 0, skyPower: 1 }); });
   await page.evaluate(() => localStorage.removeItem('lens.kenar'));
   await page.evaluate(() => window.lens.env.set({ north: 0 }));
   // Ay ve İl listeleri
