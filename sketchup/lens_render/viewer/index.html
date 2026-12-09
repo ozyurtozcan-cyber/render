@@ -380,6 +380,13 @@
     #kutup-panel .kp-indir { flex: 1 1 auto; color: var(--tx); }
     #kutup-panel .kp-indir.mesgul { opacity: .6; pointer-events: none; }
     #kutup-panel .kp-kat.kapali { opacity: .25; pointer-events: none; }
+    #kutup-panel .kp-cevre .kp-bas, #kutup-panel.kp-cevre .kp-bas > div { flex: 1 1 auto; min-width: 0; }
+    #kutup-panel .kp-cgoz { margin-left: auto; flex: none; }
+    #kutup-panel .kp-bas .kp-cgoz svg.i { color: inherit; }
+    #kutup-panel .kp-cgoz.gizli { color: #FF8A5F; opacity: 1; }
+    #kutup-panel .kp-ckaydir.kapali { opacity: .35; pointer-events: none; }
+    #kutup-panel .kp-cadim { flex: 0 0 auto; min-width: calc(var(--k2) * 1.6); }
+    #kutup-serit .rb.soluk:not(.on) { opacity: .25; }
     #kutup-panel .kp-kaynak { font-size: var(--y4); color: var(--mut); opacity: .7; text-align: right; margin-top: calc(var(--ga) * -1.5); }
     /* Tema düğmesi Ayarlar şeridine taşındı (Özcan 05.12 23:08 "temayı ayarlar içine koy"). */
     #rail .rb.gok.on { --ac-o: #F6A623; --ac-f: #FFD35A; --ac-g: #2ECC71; }
@@ -895,6 +902,10 @@
     <symbol id="i-kv-yol" viewBox="0 0 24 24"><path d="M8.5 3L4 21M15.5 3L20 21" vector-effect="non-scaling-stroke"/><path d="M12 4v2.6M12 10v3M12 16.5v3.5" vector-effect="non-scaling-stroke"/></symbol>
     <symbol id="i-kv-indir" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5" vector-effect="non-scaling-stroke"/><path d="M4.5 19.5h15" vector-effect="non-scaling-stroke"/></symbol>
     <symbol id="i-kv-sil" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7" vector-effect="non-scaling-stroke"/><path d="M6.5 7l1 13h9l1-13M10.2 10.5v6M13.8 10.5v6" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-kv-goz" viewBox="0 0 24 24"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z" vector-effect="non-scaling-stroke"/><circle cx="12" cy="12" r="3" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-kv-goz-kapali" viewBox="0 0 24 24"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z" vector-effect="non-scaling-stroke"/><circle cx="12" cy="12" r="3" vector-effect="non-scaling-stroke"/><path d="M4 20L20 4" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-kv-ok" viewBox="0 0 24 24"><path d="M5 12h13M13 6.5l5.5 5.5-5.5 5.5" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-kv-kat" viewBox="0 0 24 24"><path d="M12 20V9M7.5 13.5L12 9l4.5 4.5M5 4.5h14" vector-effect="non-scaling-stroke"/></symbol>
     <symbol id="i-k-cephe" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1.5" vector-effect="non-scaling-stroke"/><rect x="8" y="6" width="3" height="3" rx="0.5" vector-effect="non-scaling-stroke"/><rect x="13" y="6" width="3" height="3" rx="0.5" vector-effect="non-scaling-stroke"/><rect x="8" y="11" width="3" height="3" rx="0.5" vector-effect="non-scaling-stroke"/><rect x="13" y="11" width="3" height="3" rx="0.5" vector-effect="non-scaling-stroke"/><path d="M10.5 21v-4h3v4" vector-effect="non-scaling-stroke"/></symbol>
     <symbol id="i-bilgi" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" vector-effect="non-scaling-stroke"/><path d="M12 11v5.5M12 7.6v.1" vector-effect="non-scaling-stroke"/></symbol>
   </svg>

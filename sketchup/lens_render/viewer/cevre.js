@@ -484,7 +484,7 @@ export function createCevre({ scene, patchMaterial, modelKutusu = () => null, ku
     degisti();
   }
   function yerlestir() {
-    kok.position.set(veri?.ox || 0, veri?.oy || 0, 0);
+    kok.position.set(veri?.ox || 0, veri?.oy || 0, veri?.oz || 0);
     kok.rotation.set(0, 0, -(kuzey() || 0) * D);
     kok.updateMatrixWorld(true);
   }
@@ -514,6 +514,25 @@ export function createCevre({ scene, patchMaterial, modelKutusu = () => null, ku
       const k = JSON.stringify([kesim(), kuzey(), veri.ox, veri.oy]);
       if (k !== kesimAnahtar) yenile();
     },
+    /** İnce ayar (Özcan 09.12): model ekseninde dx, dy, dz metre kaydırır. Kesim kısa beklemeyle yenilenir. */
+    kaydir(dx, dy, dz) {
+      if (!veri) return;
+      const r3 = (v) => Math.round(v * 100) / 100;
+      veri.ox = r3((veri.ox || 0) + dx);
+      veri.oy = r3((veri.oy || 0) + dy);
+      veri.oz = r3((veri.oz || 0) + dz);
+      yerlestir();
+      degisti();
+      clearTimeout(this._kz);
+      this._kz = setTimeout(() => this.kutuDegisti(), 350);
+    },
+    /** Göz: çevrenin tamamını gösterir / gizler (oturumluk, her açılışta görünür). */
+    gorunur(v) {
+      if (v === undefined) return kok.visible;
+      kok.visible = !!v;
+      degisti();
+      return kok.visible;
+    },
     katman(ad, on) {
       if (!(ad in katmanlar)) return;
       katmanlar[ad] = !!on;
@@ -533,8 +552,9 @@ export function createCevre({ scene, patchMaterial, modelKutusu = () => null, ku
       if (!veri) return null;
       const tr = donusum();
       const duz = (p) => { const o = []; for (const v of p) { const q = tr(v); o.push(Math.round(q[0] * 100) / 100, Math.round(q[1] * 100) / 100); } return o; };
-      const out = { bina: [], yuzey: {} };
-      const yuzey = (ad, z) => (out.yuzey[ad] ||= { z, parca: [] });
+      const oz = veri.oz || 0;
+      const out = { bina: [], yuzey: {}, oz };
+      const yuzey = (ad, z) => (out.yuzey[ad] ||= { z: Math.round((z + oz) * 1000) / 1000, parca: [] });
       gez({
         bina: (h, d, ic) => { if (katmanlar.bina) out.bina.push([Math.round(h * 100) / 100, duz(d), ...ic.map(duz)]); },
         serit: (ad, q, w, z) => {

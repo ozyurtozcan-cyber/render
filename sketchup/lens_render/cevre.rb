@@ -123,7 +123,7 @@ module LensRender
     end
 
     # ---------------------------------------------------------------- SketchUp'a gönder
-    # Görüntüleyici görünen katmanları model ekseninde çokgen olarak yollar (geo: { bina: [[h, dış, iç...]],
+    # Görüntüleyici görünen katmanları model ekseninde çokgen olarak yollar (geo: { oz, bina: [[h, dış, iç...]],
     # yuzey: { ad: { z, parca: [[çokgen...]] } } }, metre). Hepsi "Lens · Çevre (OpenStreetMap)" grubunda: her bina
     # ayrı grup (komşu duvarlar birbirine yapışmasın), her yol ayrı grup; Lens'teki not silinir. Tek Ctrl+Z.
     def cevre_gonder(client, msg)
@@ -142,7 +142,8 @@ module LensRender
           g = kok.entities.add_group
           g.name = 'Binalar' if g.respond_to?(:name=)
           m = cevre_malzemesi('bina')
-          binalar.each { |b| n += 1 if cevre_bina(g.entities, b, m) }
+          oz = geo['oz'].is_a?(Numeric) ? geo['oz'].to_f : 0.0
+          binalar.each { |b| n += 1 if cevre_bina(g.entities, b, m, oz) }
         end
         yuzey.each do |ad, y|
           next unless y.is_a?(Hash) && CEVRE_RENK.key?(ad)
@@ -201,12 +202,12 @@ module LensRender
     end
 
     # Bina: çatı (avlular delik) + dış ve iç halkanın duvarları. Kendi grubunda.
-    def cevre_bina(ents, b, m)
+    def cevre_bina(ents, b, m, oz = 0.0)
       return false unless b.is_a?(Array) && b[0].is_a?(Numeric) && b[1].is_a?(Array)
       h = b[0].to_f
       g = ents.add_group
       e = g.entities
-      halkalar = b[1..].select { |r| r.is_a?(Array) && r.length >= 6 }.map { |r| cevre_noktalar(r, h) }
+      halkalar = b[1..].select { |r| r.is_a?(Array) && r.length >= 6 }.map { |r| cevre_noktalar(r, h + oz) }
       return false if halkalar.empty?
       cati = cevre_yuz(e, halkalar[0], m)
       return false unless cati

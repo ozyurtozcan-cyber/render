@@ -25,7 +25,7 @@ import { createCevre, indir as cevreWeb, cozumle as cevreCozumle, sorgu as cevre
 import { SIVA_RENK, KAPLAMA_URET, desen as cepheDeseni } from './cephe_doku.js';
 
 // Görüntüleyicinin sürümü: SketchUp'taki Ruby'nin sürümüyle (hello.surum) aynı olmalı. 000_lens_render.rb ile birlikte artar.
-const LENS_SURUM = '1.3.0';
+const LENS_SURUM = '1.3.1';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 
@@ -2529,6 +2529,7 @@ cevreRef = cevre;
   env.onChange(() => { const n = env.currentSolar().north; if (n !== k) { k = n; cevre.kuzeyDegisti(); } });
 }
 let cevreHam = null;
+let cevreKayit = 0;
 const cevreApi = {
   get veri() { return cevre.mevcut; },
   get ozet() { return cevre.ozet; },
@@ -2556,6 +2557,20 @@ const cevreApi = {
     return d;
   },
   sil() { send({ t: 'cevre_sil' }); },
+  /** İnce ayar (Özcan 09.12 "dört yönde ve düşeyde"): sağ/ileri ekrana göre (kameranın yere izdüşümü), metre.
+   * Son kaydırmadan 1 sn sonra yeni yer modele yazılır. */
+  kaydir(sag, ileri, yukari) {
+    const v = cevre.mevcut;
+    if (!v) return;
+    const e = camera.matrixWorld.elements;
+    let rx = e[0], ry = e[1];
+    const l = Math.hypot(rx, ry);
+    if (l < 1e-6) { rx = 1; ry = 0; } else { rx /= l; ry /= l; }
+    cevre.kaydir(sag * rx - ileri * ry, sag * ry + ileri * rx, yukari);
+    clearTimeout(cevreKayit);
+    cevreKayit = setTimeout(() => { if (cevre.mevcut) send({ t: 'cevre_kaydet', veri: cevre.mevcut }); }, 1000);
+  },
+  gorunur: (x) => cevre.gorunur(x),
   gonder() {
     const geo = cevre.gonderi();
     if (!geo || (!geo.bina.length && !Object.keys(geo.yuzey).length)) return false;

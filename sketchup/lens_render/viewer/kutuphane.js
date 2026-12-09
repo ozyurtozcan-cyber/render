@@ -153,6 +153,8 @@ export function initKutuphane({ $, send, flash = () => {}, malzeme = null, nesne
     e.setAttribute('aria-pressed', 'false');
     e.innerHTML = `<svg class="i"><use href="#${b.ikon}"/></svg>`;
     e.addEventListener('click', () => bolumAc(bolum === b.k ? null : b.k));
+    // Çevre düğmesine çift tık: çevreyi göster / gizle (iki tık paneli açıp kapattığı için panel durumu aynı kalır).
+    if (b.k === 'cevre') e.addEventListener('dblclick', () => cevreGozDegistir());
     serit.appendChild(e);
     btn[b.k] = e;
   }
@@ -613,7 +615,15 @@ export function initKutuphane({ $, send, flash = () => {}, malzeme = null, nesne
   // Çevre (1.3.0, Özcan 09.12, OpenStreetMap): konum (SketchUp'ın coğrafi konumu ya da yapıştırılan koordinat /
   // Google Haritalar bağlantısı), alan (250 m, 500 m, 1 km), katmanlar (bina, yol, yeşil/su), İndir, Sil,
   // SketchUp'a gönder. Çevre yalnız Lens'te durur.
-  const cv = { metin: null, r: 500, rElle: false, mesgul: false };
+  const cv = { metin: null, r: 500, rElle: false, mesgul: false, adim: 1 };
+  const CEVRE_ADIM = [0.1, 1, 10];
+  const CEVRE_ADIM_AD = ['10 cm', '1 m', '10 m'];
+  // [anahtar, ad, ikon, dönüş (derece), [sağ, ileri, yukarı]]
+  const CEVRE_OKLAR = [
+    ['sol', 'Sola kaydır', 'i-kv-ok', 180, [-1, 0, 0]], ['sag', 'Sağa kaydır', 'i-kv-ok', 0, [1, 0, 0]],
+    ['ileri', 'İleri kaydır (ekranın içine)', 'i-kv-ok', -90, [0, 1, 0]], ['geri', 'Geri kaydır', 'i-kv-ok', 90, [0, -1, 0]],
+    ['yukari', 'Yukarı taşı', 'i-kv-kat', 0, [0, 0, 1]], ['asagi', 'Aşağı taşı', 'i-kv-kat', 180, [0, 0, -1]],
+  ];
   const ayniKonum = (a, b) => a && b && Math.abs(a.lat - b.lat) < 2e-6 && Math.abs(a.lon - b.lon) < 2e-6;
   const konumYazi = (k) => `${k.lat.toFixed(6)}, ${k.lon.toFixed(6)}`;
   const alanAdi = (r) => (r >= 1000 ? `${sayiTr(r / 1000)} km` : `${r} m`);
@@ -622,7 +632,9 @@ export function initKutuphane({ $, send, flash = () => {}, malzeme = null, nesne
     const o = cevre?.ozet;
     if (!o) return 'Yollar, kaldırımlar, yeşil alanlar ve binalar';
     const g = cevre.gizli;
-    return `${o.bina} bina · ${sayiTr(o.km)} km yol · ${alanAdi(cevre.veri.r * 2)} alan${g ? ` · modelin yerindeki ${g} bina gizli` : ''}`;
+    const v = cevre.veri;
+    const kay = v.oz ? ` · yükseklik ${v.oz > 0 ? '+' : '−'}${sayiTr(Math.abs(v.oz), 2)} m` : '';
+    return `${o.bina} bina · ${sayiTr(o.km)} km yol · ${alanAdi(v.r * 2)} alan${g ? ` · modelin yerindeki ${g} bina gizli` : ''}${kay}`;
   }
   function cevrePaneli() {
     panel.classList.add('kp-cevre');
@@ -633,6 +645,16 @@ export function initKutuphane({ $, send, flash = () => {}, malzeme = null, nesne
     bas.className = 'kp-bas';
     bas.innerHTML = `<svg class="i"><use href="#i-k-cevre"/></svg><div><b>Çevre</b><small class="kp-cdurum"></small></div>`;
     bas.querySelector('small').textContent = cevreDurumu();
+    // Göz (Özcan 09.12): çevreyi tek tıkla gösterir / gizler.
+    const goz = document.createElement('button');
+    const gorunur = cevre.gorunur();
+    goz.className = 'kp-kat kp-cgoz' + (v ? '' : ' kapali') + (gorunur ? '' : ' gizli');
+    goz.dataset.tip = gorunur ? 'Çevreyi gizle (Çevre düğmesine çift tık da)' : 'Çevreyi göster';
+    goz.setAttribute('aria-label', gorunur ? 'Çevreyi gizle' : 'Çevreyi göster');
+    goz.setAttribute('aria-pressed', String(!gorunur));
+    goz.innerHTML = `<svg class="i"><use href="#${gorunur ? 'i-kv-goz' : 'i-kv-goz-kapali'}"/></svg>`;
+    goz.addEventListener('click', () => cevreGozDegistir());
+    bas.appendChild(goz);
 
     const konum = document.createElement('div');
     konum.className = 'kp-konum';
@@ -683,6 +705,27 @@ export function initKutuphane({ $, send, flash = () => {}, malzeme = null, nesne
       alan.appendChild(b);
     }
 
+    // Kaydırma (Özcan 09.12 "dört yönde ve düşeyde hareket"): oklar ekrana göre, ayrı tuşlar yukarı/aşağı.
+    const kay = document.createElement('div');
+    kay.className = 'kp-ust kp-ckaydir' + (v ? '' : ' kapali');
+    const adim = document.createElement('button');
+    adim.className = 'kp-sec kp-cadim';
+    adim.textContent = CEVRE_ADIM_AD[cv.adim];
+    adim.dataset.tip = 'Kaydırma adımı (tıkla: 10 cm / 1 m / 10 m)';
+    adim.addEventListener('click', () => { cv.adim = (cv.adim + 1) % CEVRE_ADIM.length; paneliDoldur(); });
+    kay.appendChild(adim);
+    for (const [k, ad, ikon, don, yon] of CEVRE_OKLAR) {
+      const b = document.createElement('button');
+      b.className = 'kp-kat kp-cok';
+      b.dataset.k = k;
+      b.dataset.tip = `${ad} (klavye: ${k === 'yukari' ? 'Page Up' : k === 'asagi' ? 'Page Down' : 'ok tuşları'})`;
+      b.setAttribute('aria-label', ad);
+      b.innerHTML = `<svg class="i" style="transform: rotate(${don}deg)"><use href="#${ikon}"/></svg>`;
+      b.addEventListener('click', () => cevreKaydir(...yon));
+      if (k === 'ileri' || k === 'yukari') { const a = document.createElement('span'); a.className = 'kp-ayrac'; kay.appendChild(a); }
+      kay.appendChild(b);
+    }
+
     const alt = document.createElement('div');
     alt.className = 'kp-alt';
     const indir = document.createElement('button');
@@ -707,7 +750,20 @@ export function initKutuphane({ $, send, flash = () => {}, malzeme = null, nesne
     const kaynak = document.createElement('small');
     kaynak.className = 'kp-kaynak';
     kaynak.textContent = '© OpenStreetMap katkıda bulunanlar (ODbL)';
-    panel.replaceChildren(bas, konum, alan, alt, kaynak);
+    panel.replaceChildren(bas, konum, alan, kay, alt, kaynak);
+  }
+
+  function cevreKaydir(sag, ileri, yukari) {
+    if (!cevre?.veri) return;
+    const a = CEVRE_ADIM[cv.adim];
+    cevre.kaydir(sag * a, ileri * a, yukari * a);
+  }
+  function cevreGozDegistir() {
+    if (!cevre?.veri) return;
+    const v = cevre.gorunur(!cevre.gorunur());
+    btn.cevre?.classList.toggle('soluk', !v);
+    flash(v ? 'Çevre görünür.' : 'Çevre gizlendi. Göstermek için Çevre düğmesine çift tıkla.', 5000);
+    if (bolum === 'cevre') paneliDoldur();
   }
 
   async function cevreIndir() {
@@ -791,6 +847,16 @@ export function initKutuphane({ $, send, flash = () => {}, malzeme = null, nesne
   }
 
   dugme.addEventListener('click', () => ac(!acik));
+  // Çevre paneli açıkken oklar ve Page Up / Page Down çevreyi kaydırır (yazı kutusundayken değil).
+  window.addEventListener('keydown', (e) => {
+    if (!acik || bolum !== 'cevre' || !cevre?.veri || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (/INPUT|SELECT|TEXTAREA/.test(e.target?.tagName || '')) return;
+    const yon = { ArrowLeft: [-1, 0, 0], ArrowRight: [1, 0, 0], ArrowUp: [0, 1, 0], ArrowDown: [0, -1, 0], PageUp: [0, 0, 1], PageDown: [0, 0, -1] }[e.key];
+    if (!yon) return;
+    e.preventDefault();
+    const k = e.shiftKey ? 10 : 1; // Shift: 10 kat
+    cevreKaydir(yon[0] * k, yon[1] * k, yon[2] * k);
+  });
   window.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || !acik) return;
     if (malzemeAcik() && (mz.firca || mz.pipet)) { mz.firca = null; mz.pipet = false; paneliDoldur(); return; }

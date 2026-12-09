@@ -62,11 +62,30 @@ const { osmOrnek } = require('./osm_ornek.js');
     await page.screenshot({ path: process.env.CEVRE_EKRAN });
     await page.click('#b-kutup');
   }
+  // Kaydırma: ok düğmesi ve klavye; yukarı tuşu; 1 sn sonra modele yazılır.
+  const p0 = await page.evaluate(() => window.lens.cevre.kok.position.toArray());
+  await page.click('#kutup-panel .kp-cok[data-k="sag"]');
+  await page.click('#kutup-panel .kp-cadim'); // 10 m
+  await page.click('#kutup-panel .kp-cok[data-k="yukari"]');
+  await page.click('#kutup-panel .kp-cadim'); // 10 cm
+  await page.mouse.move(5, 790);
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('PageDown');
+  const p1 = await page.evaluate(() => window.lens.cevre.kok.position.toArray());
+  r.kaydi = [p0, p1].map((p) => p.map((v) => +v.toFixed(2)));
+  r.kaydirma = Math.abs(Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) - Math.hypot(1, 0.1)) < 0.02 && Math.abs(p1[2] - p0[2] - 9.9) < 0.01;
+  // Göz: panelde ve Çevre düğmesine çift tık.
+  await page.click('#kutup-panel .kp-cgoz');
+  r.gozGizli = await page.evaluate(() => window.lens.cevre.kok.visible === false && document.querySelector('#kutup-serit .rb[data-k="cevre"]').classList.contains('soluk'));
+  await page.dblclick('#kutup-serit .rb[data-k="cevre"]');
+  r.gozAcik = await page.evaluate(() => window.lens.cevre.kok.visible === true);
+  await bekle(1500);
   // Sayfa yenilenince SketchUp'taki nottan geri gelir.
   await page.reload();
   await hazir();
   await page.waitForFunction(() => window.lens.cevre.kok.children.length > 0, null, { timeout: 10000 }).catch(() => {});
   r.yenidenGeldi = await page.evaluate(() => window.lens.cevre.ozet?.bina || 0);
+  r.yerKaldi = await page.evaluate(() => window.lens.cevre.kok.position.toArray().map((v) => +v.toFixed(2)));
   // Katman: binaları gizle.
   await page.click('#b-kutup');
   await page.click('#kutup-serit .rb[data-k="cevre"]');
@@ -85,7 +104,7 @@ const { osmOrnek } = require('./osm_ornek.js');
   r.flash = await page.evaluate(() => document.getElementById('flash')?.textContent || '');
   r.hatalar = hatalar;
   console.log(JSON.stringify(r, null, 1));
-  const ok = r.panel && r.istek >= 1 && r.ozet?.bina > 40 && r.yenidenGeldi === r.ozet.bina && r.binaGizli && r.gonderildi && /gönderilemedi/i.test(r.flash) === false && /geçti/i.test(r.flash) && !hatalar.length;
+  const ok = r.kaydirma && r.gozGizli && r.gozAcik && JSON.stringify(r.yerKaldi) === JSON.stringify(r.kaydi[1]) && r.panel && r.istek >= 1 && r.ozet?.bina > 40 && r.yenidenGeldi === r.ozet.bina && r.binaGizli && r.gonderildi && /gönderilemedi/i.test(r.flash) === false && /geçti/i.test(r.flash) && !hatalar.length;
   console.log(ok ? 'GEÇTİ' : 'KALDI');
   await browser.close();
   process.exit(ok ? 0 : 1);
