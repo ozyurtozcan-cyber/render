@@ -90,7 +90,7 @@ const { osmOrnek } = require('./osm_ornek.js');
   await page.click('#b-kutup');
   await page.click('#kutup-serit .rb[data-k="cevre"]');
   await page.click('#kutup-panel .kp-ckat[data-k="bina"]');
-  r.binaGizli = await page.evaluate(() => window.lens.cevre.kok.children.find((c) => c.name === 'cevre-bina')?.visible === false);
+  r.binaGizli = await page.evaluate(() => { const b = window.lens.cevre.kok.children.filter((c) => c.userData.katman === 'bina'); return b.length > 0 && b.every((c) => c.visible === false); });
   await page.click('#kutup-panel .kp-ckat[data-k="bina"]');
   // SketchUp'a gönder: SketchUp'ta "Lens · Çevre" grubu, Lens'teki not silinir.
   const say = () => page.evaluate(() => { let n = 0; window.lens.world.traverse((o) => { if (o.isMesh || o.isBatchedMesh) n++; }); return [window.lens.defs.size, n]; });

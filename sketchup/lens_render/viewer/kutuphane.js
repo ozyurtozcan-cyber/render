@@ -594,6 +594,14 @@ export function initKutuphane({ $, send, flash = () => {}, malzeme = null, nesne
       send({ t: 'cephe_derz', mat: x.m.id, png: b.png, w: b.w, h: b.h, derz: b.derz });
     }, 400);
   }
+  // Çevre binası boyandı (1.3.3): Shift bütün çevre binalarına uygular; ilk kez kısa bilgi.
+  let cevreBoyaBilgi = false;
+  function cevreBoyandi(f, shift) {
+    kullanimiGoster();
+    if (f === SILGI) flash(shift ? 'Çevre binalarının boyası kaldırıldı.' : 'Çevre binasının boyası kaldırıldı.', 5000);
+    else if (shift) flash('Bütün çevre binaları boyandı. Ctrl+Z geri alır.', 5000);
+    else if (!cevreBoyaBilgi) { cevreBoyaBilgi = true; flash('Çevre binası boyandı. Shift ile tıklarsan bütün çevre binaları boyanır.', 5000); }
+  }
   function cepheTikla(x, y, shift) {
     const ray = malzeme.isin(x, y);
     if (cp.pipet) { send({ t: 'mat_pipet', ray }); return; }
@@ -606,6 +614,7 @@ export function initKutuphane({ $, send, flash = () => {}, malzeme = null, nesne
       return;
     }
     if (!cp.firca) return;
+    if (cevre?.boyaTikla?.(x, y, cp.firca === SILGI ? null : cp.firca, shift)) { cevreBoyandi(cp.firca, shift); return; }
     if (cp.firca === SILGI) { boyaGonder(ray, { sil: true }, shift, false); return; }
     const [tur, id] = [cp.firca.slice(0, 1), cp.firca.slice(2)];
     boyaGonder(ray, tur === 'l' ? { lib: id } : { uret: uretBilgisi(uretilenCephe(id)) }, shift, false);
@@ -726,6 +735,30 @@ export function initKutuphane({ $, send, flash = () => {}, malzeme = null, nesne
       kay.appendChild(b);
     }
 
+    // Bina görünümü (1.3.3, Özcan 10.12 "diğer binalara görsel"): Cephe (varsayılan, pencereli) ya da Kütle (beyaz).
+    // Boya: Malzeme panelinde fırça seç, çevre binasına tıkla (Shift: bütün çevre binaları).
+    const gor = document.createElement('div');
+    gor.className = 'kp-ust kp-cgor' + (v ? '' : ' kapali');
+    const simdi = cevre.gorunum();
+    for (const [k, ad, tip] of [['cephe', 'Cephe', 'Pencereli cephe: kat yüksekliğine göre pencere sıraları, açık renkler'], ['kutle', 'Kütle', 'Sade beyaz kütle']]) {
+      const b = document.createElement('button');
+      b.className = 'kp-sec' + (simdi === k ? (k === 'cephe' ? ' secili' : ' on') : '');
+      b.dataset.g = k;
+      b.textContent = ad;
+      b.dataset.tip = tip;
+      b.addEventListener('click', () => { if (cevre.veri) { cevre.gorunum(k); paneliDoldur(); } });
+      gor.appendChild(b);
+    }
+    const gay = document.createElement('span');
+    gay.className = 'kp-ayrac';
+    const boya = document.createElement('button');
+    boya.className = 'kp-kat kp-cboya' + (cevre.boyali ? ' on' : '');
+    boya.dataset.tip = 'Binayı boya: Malzeme panelinde fırça seç, çevre binasına tıkla (Shift: hepsi, Silgi: boyayı kaldırır)';
+    boya.setAttribute('aria-label', 'Çevre binasını boya');
+    boya.innerHTML = '<svg class="i"><use href="#i-k-malzeme"/></svg>';
+    boya.addEventListener('click', () => bolumAc('malzeme'));
+    gor.append(gay, boya);
+
     const alt = document.createElement('div');
     alt.className = 'kp-alt';
     const indir = document.createElement('button');
@@ -750,7 +783,7 @@ export function initKutuphane({ $, send, flash = () => {}, malzeme = null, nesne
     const kaynak = document.createElement('small');
     kaynak.className = 'kp-kaynak';
     kaynak.textContent = '© OpenStreetMap katkıda bulunanlar (ODbL)';
-    panel.replaceChildren(bas, konum, alan, kay, alt, kaynak);
+    panel.replaceChildren(bas, konum, alan, gor, kay, alt, kaynak);
   }
 
   function cevreKaydir(sag, ileri, yukari) {
@@ -938,6 +971,7 @@ export function initKutuphane({ $, send, flash = () => {}, malzeme = null, nesne
       if (mz.pipet) { send({ t: 'mat_pipet', ray }); return; }
       if (!mz.firca) return;
       const f = mz.firca;
+      if (cevre?.boyaTikla?.(x, y, f === SILGI ? null : f, shift)) { cevreBoyandi(f, shift); return; }
       boyaGonder(ray, f === SILGI ? { sil: true } : f.startsWith('l:') ? { lib: f.slice(2) } : { mat: f.slice(2) }, shift, ctrl);
     },
     /** SketchUp'ın cevabı: mat_sonuc (boyandı) ya da pipet. */

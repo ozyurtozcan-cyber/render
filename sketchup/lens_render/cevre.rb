@@ -143,7 +143,13 @@ module LensRender
           g.name = 'Binalar' if g.respond_to?(:name=)
           m = cevre_malzemesi('bina')
           oz = geo['oz'].is_a?(Numeric) ? geo['oz'].to_f : 0.0
-          binalar.each { |b| n += 1 if cevre_bina(g.entities, b, m, oz) }
+          bm = Array(geo['bm'])
+          duvarlar = {}
+          binalar.each_with_index do |b, i|
+            d = bm[i]
+            duvar = d.is_a?(Hash) ? (duvarlar[JSON.generate(d)] ||= [cevre_duvar_malzemesi(d)])[0] : nil
+            n += 1 if cevre_bina(g.entities, b, m, oz, duvar)
+          end
         end
         yuzey.each do |ad, y|
           next unless y.is_a?(Hash) && CEVRE_RENK.key?(ad)
@@ -202,7 +208,32 @@ module LensRender
     end
 
     # Bina: çatı (avlular delik) + dış ve iç halkanın duvarları. Kendi grubunda.
-    def cevre_bina(ents, b, m, oz = 0.0)
+    # Duvar malzemesi (1.3.3): Cephe görünümünün rengi, ya da çevre binasına Lens'te verilen boya (kütüphane
+    # malzemesi, model malzemesi, cephe deseni). Bulunamazsa nil (bina rengi).
+    def cevre_duvar_malzemesi(d)
+      if d['renk'].is_a?(Array) && d['renk'].length == 3
+        r = d['renk'].map { |v| [[v.to_i, 0].max, 255].min }
+        isim = format('Lens çevre cephe %02X%02X%02X', *r)
+        m = malzeme_adla(isim)
+        return m if m
+        m = @model.materials.add(isim)
+        m.color = Sketchup::Color.new(*r)
+        m
+      elsif d['lib'].is_a?(String)
+        oge = katalog_oge(d['lib'])
+        renk = oge && harita(oge, 'Color')
+        oge && oge['tur'] == 'malzeme' && renk && File.file?(renk) ? kutup_malzemesi(oge) : nil
+      elsif d['mat'].is_a?(String)
+        malzeme_bul(d['mat'])
+      elsif d['uret'].is_a?(Hash) && respond_to?(:uretilen_malzeme, true)
+        uretilen_malzeme(d['uret'])
+      end
+    rescue StandardError => e
+      log("çevre duvar malzemesi: #{e.message}")
+      nil
+    end
+
+    def cevre_bina(ents, b, m, oz = 0.0, duvar = nil)
       return false unless b.is_a?(Array) && b[0].is_a?(Numeric) && b[1].is_a?(Array)
       h = b[0].to_f
       g = ents.add_group
@@ -218,7 +249,7 @@ module LensRender
         r.each_with_index do |a, i|
           b2 = r[(i + 1) % r.length]
           next if (a[0] - b2[0]).abs + (a[1] - b2[1]).abs < 0.05 / SceneExporter::INCH
-          cevre_yuz(e, [[a[0], a[1], a[2] - taban], [b2[0], b2[1], b2[2] - taban], b2, a], m)
+          cevre_yuz(e, [[a[0], a[1], a[2] - taban], [b2[0], b2[1], b2[2] - taban], b2, a], duvar || m)
         end
       end
       true

@@ -25,7 +25,7 @@ import { createCevre, indir as cevreWeb, cozumle as cevreCozumle, sorgu as cevre
 import { SIVA_RENK, KAPLAMA_URET, desen as cepheDeseni } from './cephe_doku.js';
 
 // Görüntüleyicinin sürümü: SketchUp'taki Ruby'nin sürümüyle (hello.surum) aynı olmalı. 000_lens_render.rb ile birlikte artar.
-const LENS_SURUM = '1.3.2';
+const LENS_SURUM = '1.3.3';
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 
@@ -302,6 +302,7 @@ function applyMaterial(msg) {
   isiklar.malzeme(m, !!msg.isik);
   dokuUygula(m, msg);
   kutuphane.malzemelerDegisti(msg.id);
+  cevreRef?.malzemeGeldi();
 }
 
 // ---------------------------------------------------------------------------
@@ -437,6 +438,7 @@ function kutupKatalogGeldi(msg) {
   kutupKatalog.kok = msg.kok || '/kutuphane/';
   // Katalogdan önce gelen kütüphane malzemeleri şimdi haritalarıyla kurulur.
   for (const [id, mm] of matMesaj) if (mm.lib) { const m = materials.get(id); if (m) { m.userData.dokuImza = null; dokuUygula(m, mm); } }
+  for (const [a, m] of cevreMalz) if (a[0] === 'l') { m.userData.dokuImza = null; cevreMalzKur(m, a); }
 }
 
 // ---------------------------------------------------------------------------
@@ -2553,8 +2555,33 @@ const nesneApi = {
 };
 // Çevre (1.3.0, Özcan 09.12): OpenStreetMap'ten yollar, kaldırımlar, yeşil alanlar ve binalar; yalnız Lens'te
 // (SketchUp .skp içinde not olarak saklar). İndirme önce buradan; olmazsa SketchUp indirir (cevre_indir).
+// Boyanan çevre binalarının malzemesi (1.3.3): model malzemesi aynen; kütüphane malzemesi ve cephe deseni yalnız
+// Lens'te kurulan ayrı malzeme (SketchUp modeline malzeme eklenmez).
+const cevreMalz = new Map();
+function cevreMalzemeAl(a) {
+  const [tur, id] = [a.slice(0, 1), a.slice(2)];
+  if (tur === 'm') return materials.get(id) || null;
+  if (tur !== 'l' && tur !== 'u') return null;
+  let m = cevreMalz.get(a);
+  if (!m) {
+    m = patchMaterial(new THREE.MeshStandardMaterial({ color: 0xd8d4cc, roughness: 0.8, side: THREE.DoubleSide }));
+    m.userData.matId = a;
+    cevreMalz.set(a, m);
+    cevreMalzKur(m, a);
+  }
+  return m;
+}
+function cevreMalzKur(m, a) {
+  const [tur, id] = [a.slice(0, 1), a.slice(2)];
+  if (tur === 'u') { dokuUygula(m, { id: a, uret: { id } }); return; }
+  const oge = kutupKatalog.ogeler.get(id);
+  if (!oge) return; // katalog gelince kurulur (kutupKatalogGeldi)
+  const o = oge.olcek > 0 ? oge.olcek : /traverten|mermer/i.test(oge.ad || '') ? 1.2 : 1;
+  dokuUygula(m, { id: a, lib: id, tex: true, tw: o, th: o });
+}
 const cevre = createCevre({ scene, patchMaterial, modelKutusu: () => sonKutu, kuzey: () => env.currentSolar().north,
-  degisti: () => { golgeSurum++; kutupRef?.cevreCizildi?.(); } });
+  degisti: () => { golgeSurum++; kutupRef?.cevreCizildi?.(); }, malzemeAl: cevreMalzemeAl,
+  aniz: Math.min(8, renderer.capabilities.getMaxAnisotropy()) });
 cevreRef = cevre;
 {
   let k = null;
@@ -2607,6 +2634,36 @@ const cevreApi = {
     cevreKayit = setTimeout(cevreYerYaz, 300);
   },
   gorunur: (x) => cevre.gorunur(x),
+  /** Bina görünümü: 'cephe' ya da 'kutle'; değişince modele yazılır. */
+  gorunum(v) {
+    if (v === undefined) return cevre.gorunum();
+    if (!cevre.mevcut || cevre.gorunum() === v) return cevre.gorunum();
+    cevre.gorunum(v);
+    send({ t: 'cevre_kaydet', veri: cevre.mevcut });
+    return v;
+  },
+  get boyali() { return cevre.boyali; },
+  /** Boya kovası çevre binasında (1.3.3): tıklanan yerde model yüzeyi daha yakınsa false (SketchUp'a gider).
+   * anahtar: 'l:' / 'm:' / 'u:' fırça, null: Silgi. hepsi: bütün çevre binaları. */
+  /** Ekrandaki noktada (önünde model yüzeyi yoksa) çevre binasının sırası; yoksa -1. */
+  binaAt(x, y) {
+    if (!cevre.mevcut) return -1;
+    const r = canvas.getBoundingClientRect();
+    isinci.setFromCamera(new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1), camera);
+    const v = cevre.sec(isinci);
+    if (!v) return -1;
+    const o = isinci.ray.origin.clone();
+    let p = gpuPick(x, y, r);
+    if (p === undefined) p = nav.pickAt(x, y);
+    return p && o.distanceTo(p) < v.mesafe - 0.05 ? -1 : v.i;
+  },
+  boyaTikla(x, y, anahtar, hepsi) {
+    const i = this.binaAt(x, y);
+    if (i < 0) return false;
+    cevre.boya(i, anahtar, hepsi);
+    send({ t: 'cevre_kaydet', veri: cevre.mevcut });
+    return true;
+  },
   gonder() {
     const geo = cevre.gonderi();
     if (!geo || (!geo.bina.length && !Object.keys(geo.yuzey).length)) return false;

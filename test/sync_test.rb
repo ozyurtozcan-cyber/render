@@ -1193,7 +1193,8 @@ class SyncTest < Minitest::Test
     assert_equal 1, gelen['veri']['b'].length, 'yeni açılışta çevre gelir'
     geo = { 'bina' => [[9.6, [0, 0, 12, 0, 12, 16, 0, 16]], [6.0, [20, 0, 40, 0, 40, 20, 20, 20], [25, 5, 25, 15, 35, 15, 35, 5]]],
             'yuzey' => { 'asfalt' => { 'z' => 0.07, 'parca' => [[[-50, -3, 0, -3, 0, 3, -50, 3], [0, -3, 50, -3, 50, 3, 0, 3]]] },
-                         'cizgi' => { 'z' => 0.09, 'parca' => [[[-10, -0.08, -7, -0.08, -7, 0.08, -10, 0.08]]] } } }
+                         'cizgi' => { 'z' => 0.09, 'parca' => [[[-10, -0.08, -7, -0.08, -7, 0.08, -10, 0.08]]] } },
+            'bm' => [{ 'renk' => [235, 214, 181] }, nil] } # 1.3.3: Cephe rengi duvara
     n0 = @model.entities.count
     @server.receive(c, t: 'cevre_gonder', geo: geo)
     sonuc = @server.take
@@ -1209,6 +1210,9 @@ class SyncTest < Minitest::Test
     assert_in_delta 9.6 / 0.0254, cati.vertices.map { |v| v.position.z }.max, 1e-6 if cati.respond_to?(:vertices)
     duvar = binalar.entities.to_a.first.entities.grep(Sketchup::Face).find { |f| f.normal.y < -0.9 }
     refute_nil duvar, 'güney duvarı dışa (-y) bakar'
+    assert_equal 'Lens çevre cephe EBD6B5', duvar.material.name, 'Cephe rengi duvarda'
+    duvar2 = binalar.entities.to_a.last.entities.grep(Sketchup::Face).find { |f| f.normal.y < -0.9 }
+    assert_equal 'Lens çevre bina', duvar2.material.name, 'boyasız (Kütle) bina beyaz'
     assert_nil @model.get_attribute('LensRender', 'lens_cevre').then { |v| v.to_s.empty? ? nil : v }, 'not silinir'
     assert(sonuc.any? { |m| m['t'] == 'cevre' && m['veri'].nil? })
     @server.receive(c, t: 'cevre_kaydet', veri: veri)

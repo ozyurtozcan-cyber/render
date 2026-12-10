@@ -287,15 +287,30 @@ export function ozet(d) {
 }
 
 // ---------------------------------------------------------------- çizim
+// uv / renk: doku koordinatı ve köşe rengi de taşır (v() o anki this.uv ve this.renk'i yazar). Binaların üçgen
+// aralıkları (araliklar: [ilk üçgen, bina sırası]) tıklanan binayı bulmak için.
 class Yapici {
-  constructor() { this.P = []; this.N = []; this.I = []; }
+  constructor({ uv = false, renk = false } = {}) {
+    this.P = []; this.N = []; this.I = [];
+    this.U = uv ? [] : null; this.C = renk ? [] : null;
+    this.uv = [0, 0]; this.renk = [1, 1, 1];
+    this.araliklar = [];
+  }
   get n() { return this.P.length / 3; }
-  v(x, y, z, nx = 0, ny = 0, nz = 1) { this.P.push(x, y, z); this.N.push(nx, ny, nz); return this.n - 1; }
+  v(x, y, z, nx = 0, ny = 0, nz = 1) {
+    this.P.push(x, y, z); this.N.push(nx, ny, nz);
+    if (this.U) this.U.push(this.uv[0], this.uv[1]);
+    if (this.C) this.C.push(this.renk[0], this.renk[1], this.renk[2]);
+    return this.n - 1;
+  }
+  bina(i) { if (this.araliklar.length && this.araliklar[this.araliklar.length - 1][0] === this.I.length / 3) this.araliklar.pop(); this.araliklar.push([this.I.length / 3, i]); }
   geometri() {
     if (!this.I.length) return null;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.P, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.N, 3));
+    if (this.U) g.setAttribute('uv', new THREE.Float32BufferAttribute(this.U, 2));
+    if (this.C) g.setAttribute('color', new THREE.Float32BufferAttribute(this.C, 3));
     g.setIndex(this.n > 65535 ? new THREE.Uint32BufferAttribute(this.I, 1) : new THREE.Uint16BufferAttribute(this.I, 1));
     g.computeBoundingBox();
     g.computeBoundingSphere();
@@ -363,19 +378,137 @@ function duzAlan(Y, p, z, delikler = []) {
   }
 }
 
-function binaYap(Y, h, dis, icler) {
-  duzAlan(Y, dis, h, icler);
-  for (const halka of [dis, ...icler]) {
+// Duvarlar. uv: duvar doku koordinatı ({ vAlt, vUst, kenar(uzunluk) -> [u0, u1] }); yoksa Y.uv olduğu gibi.
+function duvarYap(Y, h, halkalar, uv) {
+  for (const halka of halkalar) {
     for (let i = 0; i < halka.length; i++) {
       const a = halka[i], b = halka[(i + 1) % halka.length];
       const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy);
       if (l < 1e-3) continue;
       const nx = dy / l, ny = -dx / l; // dış halka saat yönü tersine: dışa bakan
-      const s = Y.v(a[0], a[1], 0, nx, ny, 0), t = Y.v(b[0], b[1], 0, nx, ny, 0);
-      const u = Y.v(b[0], b[1], h, nx, ny, 0), w = Y.v(a[0], a[1], h, nx, ny, 0);
+      const [u0, u1] = uv ? uv.kenar(l) : Y.uv;
+      if (uv) Y.uv = [u0, uv.vAlt];
+      const s = Y.v(a[0], a[1], 0, nx, ny, 0);
+      if (uv) Y.uv = [u1, uv.vAlt];
+      const t = Y.v(b[0], b[1], 0, nx, ny, 0);
+      if (uv) Y.uv = [u1, uv.vUst];
+      const u = Y.v(b[0], b[1], h, nx, ny, 0);
+      if (uv) Y.uv = [u0, uv.vUst];
+      const w = Y.v(a[0], a[1], h, nx, ny, 0);
       Y.I.push(s, t, u, s, u, w);
     }
   }
+}
+function binaYap(Y, h, dis, icler) {
+  duzAlan(Y, dis, h, icler);
+  duvarYap(Y, h, [dis, ...icler]);
+}
+
+// ---------------------------------------------------------------- cephe (1.3.3)
+// Özcan 10.12 "diğer binalara görsel atamak": Cephe görünümünde her bina kat yüksekliğine göre pencere sıraları olan
+// sade bir cephe giyer. Doku bir pencere modülü (BAY m en, KAT m kat); duvar doku koordinatı modül biriminde:
+// her kenara tam sayıda modül sığar (pencere köşede kesilmez), kat sayısı yuvarlanır (en üst sıra çatıya oturur).
+// Dört cephe tipi (kare pencere, boy pencere + korkuluk, şerit pencere, ikili küçük pencere), sekiz açık renk;
+// bina sırasına göre sabit seçilir. Camlar dokunun alfasında (0,5): gündüz koyu cam, gece bir kısmı yanar.
+const KAT = 3.2, BAY = 3.0;
+const CEPHE_RENK = [[0.94, 0.92, 0.87], [0.96, 0.95, 0.93], [0.89, 0.85, 0.77], [0.86, 0.86, 0.84],
+  [0.91, 0.83, 0.71], [0.88, 0.79, 0.73], [0.83, 0.85, 0.81], [0.93, 0.89, 0.80]];
+const CATI_RENK = [0.62, 0.61, 0.59];
+const dogrusal = (c) => { const k = new THREE.Color().setRGB(c[0], c[1], c[2], THREE.SRGBColorSpace); return [k.r, k.g, k.b]; };
+/** Bina sırasından sabit sayı (aynı veri her açılışta aynı görünür). */
+function karis(i) { let x = (i + 1) * 2654435761 >>> 0; x ^= x >>> 15; x = Math.imul(x, 2246822519) >>> 0; x ^= x >>> 13; return x >>> 0; }
+export function cepheTipi(i, h) {
+  const x = karis(i);
+  if (h >= 30) return x % 10 < 7 ? 2 : 0;
+  if (h < 8) return [0, 3, 1][x % 3];
+  return [0, 1, 3, 0, 2][x % 5];
+}
+const PENCERE = [
+  [[0.29, 0.71, 0.28, 0.73]],
+  [[0.34, 0.66, 0.05, 0.74]],
+  [[0, 1, 0.3, 0.75]],
+  [[0.15, 0.37, 0.32, 0.72], [0.63, 0.85, 0.32, 0.72]],
+];
+const dokular = new Map();
+function cepheDokusu(tip, aniz) {
+  if (dokular.has(tip)) return dokular.get(tip);
+  const N = 256;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = N;
+  const g = cv.getContext('2d');
+  const y = (v) => (1 - v) * N;
+  const kutu = (u0, u1, v0, v1, renk) => { g.fillStyle = renk; g.fillRect(u0 * N, y(v1), (u1 - u0) * N, (v1 - v0) * N); };
+  kutu(0, 1, 0, 1, 'rgb(246,245,242)');
+  // İnce sıva dokusu (çok hafif).
+  for (let k = 0; k < 900; k++) { const c = 238 + ((k * 37) % 14); g.fillStyle = `rgb(${c},${c},${c - 2})`; g.fillRect((k * 97) % N, (k * 61) % N, 2, 2); }
+  kutu(0, 1, 0, 0.035, 'rgb(226,224,220)'); // döşeme bandı
+  for (const [u0, u1, v0, v1] of PENCERE[tip]) {
+    const tam = u0 === 0 && u1 === 1;
+    if (!tam) kutu(u0 - 0.025, u1 + 0.025, v0 - 0.03, v0, 'rgb(222,220,215)'); // denizlik
+    kutu(u0, u1, v0, v1, 'rgb(208,208,205)'); // kasa
+    const c = 3 / N;
+    const [a0, a1] = tam ? [u0, u1] : [u0 + c, u1 - c];
+    g.clearRect(a0 * N, y(v1 - c), (a1 - a0) * N, (v1 - v0 - 2 * c) * N);
+    const gr = g.createLinearGradient(0, y(v1), 0, y(v0));
+    gr.addColorStop(0, 'rgba(128,142,156,0.5)');
+    gr.addColorStop(1, 'rgba(60,72,86,0.5)');
+    g.fillStyle = gr;
+    g.fillRect(a0 * N, y(v1 - c), (a1 - a0) * N, (v1 - v0 - 2 * c) * N);
+    if (tam) { kutu(0, 4 / N, v0, v1, 'rgb(208,208,205)'); kutu(0.5 - 2 / N, 0.5 + 2 / N, v0, v1, 'rgb(208,208,205)'); }
+    else kutu((u0 + u1) / 2 - 1.5 / N, (u0 + u1) / 2 + 1.5 / N, v0, v1, 'rgb(208,208,205)'); // orta kayıt
+  }
+  if (tip === 1) { // korkuluk
+    kutu(0.3, 0.7, 0.29, 0.31, 'rgb(70,72,76)');
+    for (let u = 0.31; u < 0.7; u += 0.035) kutu(u, u + 0.007, 0.05, 0.29, 'rgb(70,72,76)');
+  }
+  const t = new THREE.CanvasTexture(cv);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = aniz;
+  dokular.set(tip, t);
+  return t;
+}
+/** Cephe malzemesi: cam (doku alfası) gündüz koyu, gece bir kısmı sıcak ışıkla yanar (pencere başına rastgele). */
+function cepheMalzemesi(patchMaterial, tip, aniz) {
+  const m = patchMaterial(new THREE.MeshStandardMaterial({ map: cepheDokusu(tip, aniz), vertexColors: true, roughness: 0.86, metalness: 0 }));
+  const ana = m.onBeforeCompile;
+  m.onBeforeCompile = (sh, r) => {
+    ana(sh, r);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <map_fragment>', `#include <map_fragment>
+      float lensCam = smoothstep(0.85, 0.6, diffuseColor.a);
+      diffuseColor.a = 1.0;`)
+      .replace('#include <opaque_fragment>', `if (uLensGece > 0.001 && lensCam > 0.01) {
+        // Köşe rengi aradeğerlemede titrer: tohum tamsayıya yuvarlanır (yoksa pencere içinde çizgi çizgi yanar).
+        vec3 lensT = vec3(floor(vMapUv), floor(vColor.r * 255.0 + 0.5) + floor(vColor.b * 255.0 + 0.5) * 0.37);
+        float lensH = fract(sin(dot(lensT, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+        if (lensH < uLensPencere) outgoingLight += vec3(1.0, 0.72, 0.42) * (0.15 + 0.15 * fract(lensH * 91.7)) * uLensGece * lensCam * lensCam;
+      }
+      #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => 'lens-cevre-cephe-1';
+  return m;
+}
+/** Cephe tipinin duvar doku koordinatı. Alçak yapı (< 2,2 m: garaj, sundurma) penceresiz. */
+function cepheUv(tip, h, tohum) {
+  const k = Math.max(1, Math.round(h / KAT));
+  if (h < 2.2) return { vAlt: 0.6, vUst: 0.6, kenar: () => [0.03, 0.03] };
+  let cum = tohum % 61;
+  return {
+    vAlt: 0, vUst: k,
+    kenar(l) {
+      if (tip !== 2 && l < 1.6) return [0.03, 0.03];
+      const n = tip === 2 ? l / BAY : Math.max(1, Math.round(l / BAY));
+      const a = cum;
+      cum += Math.ceil(n);
+      return [a, a + n];
+    },
+  };
+}
+/** Boyanan bina: doku koordinatı metre (malzemenin kendi ölçeği: repeat = 1 / doku boyu), çevre boyunca sürekli. */
+function metreUv(h) {
+  let cum = 0;
+  return { vAlt: 0, vUst: h, kenar(l) { const a = cum; cum += l; return [a, a + l]; } };
 }
 
 const RENK = {
@@ -383,7 +516,8 @@ const RENK = {
   cizgi: [0.93, 0.93, 0.9], yesil: [0.38, 0.52, 0.29], su: [0.27, 0.45, 0.56], kum: [0.86, 0.79, 0.62],
 };
 
-export function createCevre({ scene, patchMaterial, modelKutusu = () => null, kuzey = () => 0, degisti = () => {} }) {
+// malzemeAl(anahtar): boyanan binanın malzemesi ('l:' kütüphane, 'm:' model, 'u:' cephe deseni); yoksa null.
+export function createCevre({ scene, patchMaterial, modelKutusu = () => null, kuzey = () => 0, degisti = () => {}, malzemeAl = () => null, aniz = 4 }) {
   const kok = new THREE.Group();
   kok.name = 'lens-cevre';
   scene.add(kok);
@@ -398,6 +532,9 @@ export function createCevre({ scene, patchMaterial, modelKutusu = () => null, ku
   };
   yap('bina', 0, 0.9); yap('kaldirim', 2); yap('yaya', 2); yap('asfalt', 3, 0.95); yap('cizgi', 4, 0.7);
   yap('yesil', 1); yap('su', 1, 0.25); yap('kum', 1);
+  let cepheMalz = null; // ilk Cephe çiziminde kurulur
+  malz.cati = patchMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 }));
+  let eksikMalzeme = false;
   let veri = null;
   let kesimAnahtar = '';
   let bekleyen = 0;
@@ -429,15 +566,15 @@ export function createCevre({ scene, patchMaterial, modelKutusu = () => null, ku
     const tr = donusum();
     const icinde = (v) => kes && v[0] >= kes[0] && v[0] <= kes[2] && v[1] >= kes[1] && v[1] <= kes[3];
     let gizli = 0;
-    for (const [hdm, dis, ...ic] of veri.b || []) {
+    (veri.b || []).forEach(([hdm, dis, ...ic], i) => {
       const d = noktalar(dis);
       if (kes) {
         const m = d.map(tr);
         const kose = [[kes[0], kes[1]], [kes[2], kes[1]], [kes[2], kes[3]], [kes[0], kes[3]]];
-        if (m.some(icinde) || kose.some((q) => noktaIcinde(q[0], q[1], m))) { gizli++; continue; }
+        if (m.some(icinde) || kose.some((q) => noktaIcinde(q[0], q[1], m))) { gizli++; return; }
       }
-      bina(hdm / 10, d, ic.map(noktalar));
-    }
+      bina(hdm / 10, d, ic.map(noktalar), i);
+    });
     // Önce kaldırımlar (altta), sonra asfalt, en üstte çizgi.
     for (const [tur, wdm, kald, cizgi, p] of veri.y || []) {
       const parcalar = kes ? cizgiKes(noktalar(p), kes, false, tr) : [noktalar(p)];
@@ -458,18 +595,51 @@ export function createCevre({ scene, patchMaterial, modelKutusu = () => null, ku
     temizle();
     if (!veri) { degisti(); return; }
     const Y = { bina: new Yapici(), asfalt: new Yapici(), kaldirim: new Yapici(), yaya: new Yapici(), cizgi: new Yapici(), yesil: new Yapici(), su: new Yapici(), kum: new Yapici() };
+    const cephe = veri.gor !== 'kutle';
+    const C = cephe ? [0, 1, 2, 3].map(() => new Yapici({ uv: true, renk: true })) : null;
+    const cati = new Yapici({ renk: true });
+    const boyali = new Map(); // anahtar -> [malzeme, Yapici]
+    eksikMalzeme = false;
+    if (cephe && !cepheMalz) cepheMalz = [0, 1, 2, 3].map((t) => cepheMalzemesi(patchMaterial, t, aniz));
+    const binaCiz = (h, d, ic, i) => {
+      const anahtar = boyasi(i);
+      const m = anahtar && malzemeAl(anahtar);
+      if (anahtar && !m) eksikMalzeme = true;
+      const x = karis(i);
+      if (m) {
+        let b = boyali.get(anahtar);
+        if (!b) boyali.set(anahtar, (b = [m, new Yapici({ uv: true })]));
+        b[1].bina(i);
+        duvarYap(b[1], h, [d, ...ic], metreUv(h));
+      } else if (cephe) {
+        const tip = cepheTipi(i, h), Yc = C[tip];
+        Yc.bina(i);
+        Yc.renk = dogrusal(CEPHE_RENK[(x >>> 8) % CEPHE_RENK.length]);
+        duvarYap(Yc, h, [d, ...ic], cepheUv(tip, h, x >>> 4));
+      } else {
+        Y.bina.bina(i);
+        binaYap(Y.bina, h, d, ic);
+        return;
+      }
+      if (!cephe) { Y.bina.bina(i); duzAlan(Y.bina, d, h, ic); return; }
+      const k = 0.93 + ((x >>> 16) % 13) / 100;
+      cati.bina(i);
+      cati.renk = dogrusal(CATI_RENK.map((c) => c * k));
+      duzAlan(cati, d, h, ic);
+    };
     const { kes, gizli } = gez({
-      bina: (h, d, ic) => binaYap(Y.bina, h, d, ic),
+      bina: binaCiz,
       serit: (ad, q, w, z) => serit(Y[ad], q, w, z),
       alan: (ad, p, z) => duzAlan(Y[ad], p, z),
     });
     kesimAnahtar = JSON.stringify([kes, kuzey(), veri.ox, veri.oy]);
-    const ekle = (ad, katman, golge) => {
-      const g = Y[ad].geometri();
+    const ekle = (ad, katman, golge, y = Y[ad], mt = malz[ad]) => {
+      const g = y.geometri();
       if (!g) return;
-      const m = new THREE.Mesh(g, malz[ad]);
+      const m = new THREE.Mesh(g, mt);
       m.name = `cevre-${ad}`;
       m.userData.katman = katman;
+      if (katman === 'bina') m.userData.araliklar = y.araliklar;
       m.castShadow = golge;
       m.receiveShadow = true;
       m.visible = katmanlar[katman];
@@ -479,6 +649,9 @@ export function createCevre({ scene, patchMaterial, modelKutusu = () => null, ku
     ekle('yesil', 'alan', false); ekle('kum', 'alan', false); ekle('su', 'alan', false);
     ekle('yaya', 'yol', false); ekle('kaldirim', 'yol', false); ekle('asfalt', 'yol', false); ekle('cizgi', 'yol', false);
     ekle('bina', 'bina', true);
+    if (C) C.forEach((y, t) => ekle(`cephe${t}`, 'bina', true, y, cepheMalz[t]));
+    ekle('cati', 'bina', true, cati, malz.cati);
+    for (const [, [mt, y]] of boyali) ekle('boya', 'bina', true, y, mt);
     yerlestir();
     kok.userData.gizli = gizli;
     degisti();
@@ -489,6 +662,8 @@ export function createCevre({ scene, patchMaterial, modelKutusu = () => null, ku
     kok.updateMatrixWorld(true);
   }
   const yenile = () => { if (!bekleyen) bekleyen = requestAnimationFrame(kur); };
+  /** Binanın boyası: tek tek (bm) ya da hepsi (bh); '' = kendi cephesi. */
+  const boyasi = (i) => (veri?.bm && i in veri.bm ? veri.bm[i] : veri?.bh) || null;
 
   return {
     kok,
@@ -553,10 +728,18 @@ export function createCevre({ scene, patchMaterial, modelKutusu = () => null, ku
       const tr = donusum();
       const duz = (p) => { const o = []; for (const v of p) { const q = tr(v); o.push(Math.round(q[0] * 100) / 100, Math.round(q[1] * 100) / 100); } return o; };
       const oz = veri.oz || 0;
-      const out = { bina: [], yuzey: {}, oz };
+      const out = { bina: [], bm: [], yuzey: {}, oz };
+      const cephe = veri.gor !== 'kutle';
+      const srgb = (c) => c.map((v) => Math.round(v * 255));
+      // Duvar malzemesi: boyalıysa o malzeme, Cephe görünümünde binanın rengi, Kütle'de yok (beyaz).
+      const duvar = (i) => {
+        const a = boyasi(i);
+        if (a && a[1] === ':') return a[0] === 'l' ? { lib: a.slice(2) } : a[0] === 'm' ? { mat: a.slice(2) } : { uret: { id: a.slice(2) } };
+        return cephe ? { renk: srgb(CEPHE_RENK[(karis(i) >>> 8) % CEPHE_RENK.length]) } : null;
+      };
       const yuzey = (ad, z) => (out.yuzey[ad] ||= { z: Math.round((z + oz) * 1000) / 1000, parca: [] });
       gez({
-        bina: (h, d, ic) => { if (katmanlar.bina) out.bina.push([Math.round(h * 100) / 100, duz(d), ...ic.map(duz)]); },
+        bina: (h, d, ic, i) => { if (katmanlar.bina) { out.bina.push([Math.round(h * 100) / 100, duz(d), ...ic.map(duz)]); out.bm.push(duvar(i)); } },
         serit: (ad, q, w, z) => {
           if (!katmanlar.yol || q.length < 2) return;
           const [L, R] = seritKose(q, w);
@@ -569,6 +752,43 @@ export function createCevre({ scene, patchMaterial, modelKutusu = () => null, ku
       });
       return out;
     },
+    /** Görünüm (1.3.3): 'cephe' (varsayılan, pencereli cephe) ya da 'kutle' (sade beyaz kütle). */
+    gorunum(v) {
+      if (v === undefined) return veri?.gor === 'kutle' ? 'kutle' : 'cephe';
+      if (!veri) return 'cephe';
+      if (v === 'kutle') veri.gor = 'kutle'; else delete veri.gor;
+      yenile();
+      return v;
+    },
+    /** Tıklanan çevre binası: { i, mesafe, nokta } ya da null. isinci: THREE.Raycaster (dünya ekseninde). */
+    sec(isinci) {
+      if (!veri || !kok.visible || !katmanlar.bina) return null;
+      const hedef = kok.children.filter((c) => c.visible && c.userData.araliklar);
+      const v = isinci.intersectObjects(hedef, false)[0];
+      if (!v) return null;
+      const a = v.object.userData.araliklar;
+      let lo = 0, hi = a.length - 1;
+      while (lo < hi) { const m = (lo + hi + 1) >> 1; if (a[m][0] <= v.faceIndex) lo = m; else hi = m - 1; }
+      return a.length ? { i: a[lo][1], mesafe: v.distance, nokta: v.point } : null;
+    },
+    /** Binayı boyar (anahtar null: boyayı kaldırır). hepsi: bütün çevre binaları. */
+    boya(i, anahtar, hepsi = false) {
+      if (!veri) return false;
+      if (hepsi) {
+        if (anahtar) veri.bh = anahtar; else delete veri.bh;
+        delete veri.bm;
+      } else {
+        veri.bm ||= {};
+        if (anahtar) veri.bm[i] = anahtar; else if (veri.bh) veri.bm[i] = ''; else delete veri.bm[i];
+        if (!Object.keys(veri.bm).length) delete veri.bm;
+      }
+      yenile();
+      return true;
+    },
+    boyasi,
+    get boyali() { return !!(veri && (veri.bh || (veri.bm && Object.values(veri.bm).some(Boolean)))); },
+    /** Modelin malzemeleri geldi: boyası bulunamayan bina varsa yeniden çizilir. */
+    malzemeGeldi() { if (veri && eksikMalzeme) yenile(); },
     get ucgen() { let n = 0; for (const c of kok.children) n += (c.geometry.index?.count || 0) / 3; return n; },
   };
 }
